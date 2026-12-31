@@ -20,14 +20,14 @@ static class Program
         if (child.StandardOutput.ReadExactly(new Span<byte>(buffer, 3)).IsError) return 2;
         if (!Mem.Eql<byte>(new ReadOnlySpan<byte>(buffer, 3), "fed"u8)) return 3;
         if (child.WaitForExit().IsError) return 4;
-        if (child.ExitCode() != 0 || child.Id() <= 0) return 5;
+        if (child.ExitCode != 0 || child.Id <= 0) return 5;
         arguments[1] = "exit";
         arguments[2] = "4";
         info.RedirectStandardOutput = false;
         if (!Process.Start(heap, in info, new ReadOnlySpan<string>(arguments, 3)).TryGet(out Process failing, out _)) return 6;
         Defer(() => failing.Dispose());
         if (failing.WaitForExit().IsError) return 7;
-        if (failing.ExitCode() != 4) return 8;
+        if (failing.ExitCode != 4) return 8;
         info.FileName = "cdelta-no-such-program";
         if (Process.Start(heap, in info, default).TryGet(out _, out IoError error) || error != IoError.NotFound) return 9;
         return 0;
@@ -41,7 +41,7 @@ static class Program
         var debug = new DebugAllocator(Interface<IAllocator>.Of(ref c));
         int echoed = Echo(Interface<IAllocator>.Of(ref debug));
         if (echoed != 0) return echoed;
-        int live = debug.LiveCount();
+        int live = debug.LiveCount;
         debug.Dispose();
         return live == 0 ? 0 : 10;
 #else

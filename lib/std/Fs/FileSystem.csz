@@ -331,7 +331,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "data.bin").Try();
         File file = Assert.Ok(File.Open(path, FileMode.Create, FileAccess.ReadWrite)).Try();
         Assert.Ok(file.Write("hello world"u8)).Try();
@@ -353,7 +353,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         File file = Assert.Ok(File.Create(path)).Try();
         Assert.Error(IoError.InvalidSeek, file.Seek(-1, SeekOrigin.Begin)).Try();
@@ -367,7 +367,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         Assert.Error(IoError.NotFound, File.Open(path, FileMode.Open, FileAccess.Read)).Try();
         Assert.Error(IoError.NotFound, File.Open(path, FileMode.Truncate, FileAccess.Write)).Try();
@@ -390,14 +390,14 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "abc").Try();
         File file = Assert.Ok(File.Open(path, FileMode.Append, FileAccess.Write)).Try();
         Assert.Equal(0L, Assert.Ok(file.Seek(0, SeekOrigin.Begin)).Try()).Try();
         Assert.Ok(file.Write("def"u8)).Try();
         file.Dispose();
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string text = Assert.Ok(File.ReadAllText(allocator, path)).Try();
         Assert.Equal("abcdef", text).Try();
         allocator.Free(text);
@@ -410,7 +410,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         Assert.Error(IoError.NotFound, File.OpenRead(path)).Try();
         File.Create(path).Try().Dispose();
@@ -432,7 +432,7 @@ static unsafe class FileSystemTests
     static Result OpenOnADirectoryFailsToWrite()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         Assert.Error(IoError.IsDirectory, File.Open(dir, FileMode.Open, FileAccess.Write)).Try();
         temp.Dispose();
         return default;
@@ -443,7 +443,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         Assert.Ok(File.Delete(path)).Try();
         File.WriteAllText(path, "x").Try();
@@ -459,11 +459,11 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         byte* data = stackalloc byte[] { 0, 1, 2, 255, 254 };
         File.WriteAllBytes(path, new ReadOnlySpan<byte>(data, 5)).Try();
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Span<byte> read = Assert.Ok(File.ReadAllBytes(allocator, path)).Try();
         Assert.True(Mem.Eql(new ReadOnlySpan<byte>(data, 5), read)).Try();
         Mem.FreeSpan<byte>(allocator, read);
@@ -478,10 +478,10 @@ static unsafe class FileSystemTests
     [Test]
     static Result ReadAllBytesOfAMissingFileFailsWithoutAllocating()
     {
-        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        var counting = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         Assert.Error(IoError.NotFound, File.ReadAllBytes(allocator, "cdelta-stdtest-missing/nothing")).Try();
-        return Assert.Equal(0, counting.Allocations());
+        return Assert.Equal(0, counting.Allocations);
     }
 
     [Test]
@@ -489,10 +489,10 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "some content").Try();
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         Assert.Error(IoError.OutOfMemory, File.ReadAllBytes(allocator, path)).Try();
         Assert.Error(IoError.OutOfMemory, File.ReadAllText(allocator, path)).Try();
@@ -505,9 +505,9 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         File.WriteAllText(path, "﻿café").Try();
         string text = Assert.Ok(File.ReadAllText(allocator, path)).Try();
         Assert.Equal("café", text).Try();
@@ -534,7 +534,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "long content").Try();
         File.WriteAllText(path, "ab").Try();
@@ -568,7 +568,7 @@ static unsafe class FileSystemTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "12345").Try();
         File file = Assert.Ok(File.OpenRead(path)).Try();
@@ -615,7 +615,7 @@ static unsafe class FileSystemTests
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         byte* b = stackalloc byte[TestPath.Capacity];
-        string path = TestPath.Child(b, temp.Path(), "f").Try();
+        string path = TestPath.Child(b, temp.Path, "f").Try();
         File.WriteAllText(path, "abc").Try();
         File file = Assert.Ok(File.OpenRead(path)).Try();
         Assert.Equal(0, Assert.Ok(file.Read(default(Span<byte>))).Try()).Try();

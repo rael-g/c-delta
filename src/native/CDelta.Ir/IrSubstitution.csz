@@ -9,7 +9,7 @@ public static class IrSubstitution
         TypeId id,
         ref Dictionary<int, TypeId> bindings)
     {
-        if (id.IsNone() || bindings.Count() == 0)
+        if (id.IsNone() || bindings.Count == 0)
         {
             return id;
         }

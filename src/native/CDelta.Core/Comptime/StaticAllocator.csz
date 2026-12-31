@@ -20,7 +20,7 @@ public partial struct Instantiator<TProvider>
     private ConstId StaticAllocatorConstant(TypeId dynamic)
     {
         int impl = -1;
-        for (int i = 0; i < _destination.Impls.Count() && impl < 0; i++)
+        for (int i = 0; i < _destination.Impls.Count && impl < 0; i++)
         {
             if (_destination.Text(_destination.Impls[i].Key) == StaticAllocatorKey)
             {
@@ -77,7 +77,7 @@ public partial struct Instantiator<TProvider>
         }
 
         _destination.DeclareImpl(StaticAllocatorKey, type, contract, methods.AsSpan());
-        return _destination.Impls.Count() - 1;
+        return _destination.Impls.Count - 1;
     }
 
     private string AllocatorParameterName(AllocatorMethod method, int index)
@@ -116,7 +116,7 @@ public partial struct Instantiator<TProvider>
             Type = self,
             Mode = ParamMode.Ref,
         });
-        for (int i = 0; i < parameters.Count(); i++)
+        for (int i = 0; i < parameters.Count; i++)
         {
             declared.Add(new ParamDecl
             {
@@ -142,7 +142,7 @@ public partial struct Instantiator<TProvider>
             default);
         var function = new FunctionBuilder(new Body(_allocator));
         var locals = new List<LocalId>(_allocator);
-        for (int i = 0; i < declared.Count(); i++)
+        for (int i = 0; i < declared.Count; i++)
         {
             locals.Add(function.NewLocal(
                 ref _destination,

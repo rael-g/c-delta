@@ -22,7 +22,7 @@ internal static class ComptimeResultCodec
         }
 
         var initializers = new List<byte>(module.Allocator);
-        for (int i = 0; i < created.Count(); i++)
+        for (int i = 0; i < created.Count; i++)
         {
             ConstId initializer = module.Globals[created[i]].Initializer;
             if (!WriteConstant(
@@ -38,7 +38,7 @@ internal static class ComptimeResultCodec
         }
 
         var output = new List<byte>(module.Allocator);
-        IrBinaryWriter.Int(ref output, created.Count());
+        IrBinaryWriter.Int(ref output, created.Count);
         foreach (int id in created)
         {
             GlobalDecl global = module.Globals[id];
@@ -70,7 +70,7 @@ internal static class ComptimeResultCodec
             }
 
             int alignment = cursor.Int();
-            int number = module.Globals.Count();
+            int number = module.Globals.Count;
             string key = string.Format(module.Allocator, $"{heapKeyPrefix}{number}");
             created[i] = module.DeclareGlobal(
                 key,
@@ -114,7 +114,7 @@ internal static class ComptimeResultCodec
         else if (node.Kind == ConstKind.Address && (int)node.Value >= firstNewGlobal)
         {
             int global = (int)node.Value;
-            if (Position(created.AsSpan(), global) == created.Count())
+            if (Position(created.AsSpan(), global) == created.Count)
             {
                 created.Add(global);
                 Number(ref module, module.Globals[global].Initializer, firstNewGlobal, ref created);

@@ -133,7 +133,7 @@ static unsafe class DirectoryEntriesTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string child = TestPath.Child(b, dir, "child").Try();
         Directory.CreateDirectory(child).Try();
         Assert.Ok(Directory.Delete(child, false)).Try();
@@ -149,7 +149,7 @@ static unsafe class DirectoryEntriesTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.Error(IoError.DirectoryNotEmpty, Directory.Delete(dir, false)).Try();
@@ -164,7 +164,7 @@ static unsafe class DirectoryEntriesTests
         byte* b = stackalloc byte[TestPath.Capacity];
         byte* c = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string deep = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/x/y/z").Try();
         Directory.CreateDirectory(deep).Try();
         string file = string.Format(new Span<byte>(c, TestPath.Capacity), $"{deep}/f").Try();
@@ -181,7 +181,7 @@ static unsafe class DirectoryEntriesTests
         byte* b = stackalloc byte[TestPath.Capacity];
         byte* c = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string target = TestPath.Child(b, dir, "target").Try();
         Directory.CreateDirectory(target).Try();
         string keep = string.Format(new Span<byte>(c, TestPath.Capacity), $"{target}/keep").Try();

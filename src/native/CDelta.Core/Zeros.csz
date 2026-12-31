@@ -105,7 +105,7 @@ static class ZerosTests
     [Test]
     static Result TheZeroOfAStructHoldsTheZeroOfEachField()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId i32 = module.Primitive(TypeKind.I32);

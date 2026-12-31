@@ -1,0 +1,178 @@
+using System.Diagnostics.CodeAnalysis;
+
+struct Counter
+{
+    private int _value;
+
+    public int Value
+    {
+        readonly get => _value;
+        set => _value = value < 0 ? 0 : value;
+    }
+
+    public readonly int Doubled => _value * 2;
+
+    public int Auto { get; set; }
+
+    public int Seeded { get; set; } = 7;
+
+    public int Frozen { get; }
+
+    public int Clamped { get; set => field = value > 10 ? 10 : value; }
+
+    public int Reads { get; private set; }
+
+    public int Lazy
+    {
+        get
+        {
+            Reads++;
+            return field + Reads;
+        }
+    }
+
+    public Counter(int frozen)
+    {
+        Frozen = frozen;
+        Auto = frozen;
+        Frozen += 1;
+    }
+}
+
+struct Settings
+{
+    public int Id { get; init; }
+
+    public required int Size { get; set; }
+
+    public int? Limit { get; set; }
+
+    [SetsRequiredMembers]
+    public Settings(int id, int size)
+    {
+        Id = id;
+        Size = size;
+    }
+}
+
+struct Boxed(int start, int other)
+{
+    public int Start { get; } = start;
+
+    public int Live => other;
+
+    public int Local
+    {
+        get
+        {
+            int copy = other;
+            return copy + 1;
+        }
+    }
+}
+
+struct Holder
+{
+    public Counter Inner { get; set; }
+
+    public void Bump() => Inner = new Counter(5);
+}
+
+static class Program
+{
+    static int _calls;
+
+    static int Next()
+    {
+        _calls++;
+        return 1;
+    }
+
+    static unsafe int Main()
+    {
+        Counter counter = new(4);
+        if (counter.Frozen != 5 || counter.Auto != 4 || counter.Seeded != 7)
+        {
+            return 1;
+        }
+
+        counter.Value = -3;
+        if (counter.Value != 0)
+        {
+            return 2;
+        }
+
+        counter.Value += 6;
+        counter.Value++;
+        int before = counter.Value++;
+        int after = ++counter.Value;
+        if (before != 7 || after != 9 || counter.Doubled != 18)
+        {
+            return 3;
+        }
+
+        int stored = counter.Value = -1;
+        if (stored != -1 || counter.Value != 0)
+        {
+            return 4;
+        }
+
+        counter.Clamped = 4;
+        counter.Clamped += 100;
+        if (counter.Clamped != 10)
+        {
+            return 5;
+        }
+
+        if (counter.Lazy != 1 || counter.Lazy != 2 || counter.Reads != 2)
+        {
+            return 6;
+        }
+
+        bool high = counter.Value == 0;
+        counter.Auto += high ? 3 : 100;
+        counter.Auto = high ? counter.Auto + 1 : 0;
+        if (counter.Auto != 8)
+        {
+            return 7;
+        }
+
+        Settings settings = new() { Id = high ? 3 : 4, Size = 9 };
+        settings.Limit ??= high ? 12 : 13;
+        settings.Limit ??= 99;
+        Settings copy = settings with { Size = high ? 20 : 30 };
+        Settings built = new(1, 2);
+        if (settings.Id != 3 || settings.Size != 9 || settings.Limit != 12 || copy.Size != 20 || copy.Id != 3 || built.Size != 2)
+        {
+            return 8;
+        }
+
+        Boxed boxed = new(11, 11);
+        if (boxed.Start != 11 || boxed.Live != 11 || boxed.Local != 12)
+        {
+            return 9;
+        }
+
+        Counter* storage = stackalloc Counter[2];
+        System.Span<Counter> items = new(storage, 2);
+        items[0] = new(0);
+        items[1] = new(10);
+        items[Next()].Auto += 5;
+        items[Next()].Auto += high ? 5 : 0;
+        if (items[1].Auto != 20 || _calls != 2)
+        {
+            return 10;
+        }
+
+        (counter.Auto, items[0].Auto) = (high ? 40 : 0, 41);
+        (counter.Auto, items[0].Auto) = (items[0].Auto, counter.Auto);
+        if (counter.Auto != 41 || items[0].Auto != 40)
+        {
+            return 11;
+        }
+
+        Holder holder = default;
+        holder.Bump();
+        return holder.Inner.Frozen == 6 ? 0 : 12;
+    }
+}

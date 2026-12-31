@@ -15,7 +15,7 @@ public static class LoopForest
     public static List<Loop> Find(IAllocator allocator, ref Body body)
     {
         List<int> order = ReversePostorder(allocator, ref body);
-        int count = body.Blocks.Count();
+        int count = body.Blocks.Count;
         var predecessors = new List<List<int>>(allocator);
         for (int i = 0; i < count; i++)
         {
@@ -44,7 +44,7 @@ public static class LoopForest
 
                 if (!indices.TryGetValue(target.Index, out int index))
                 {
-                    index = loops.Count();
+                    index = loops.Count;
                     var members = new HashSet<int>(allocator);
                     _ = members.Add(target.Index);
                     loops.Add(new Loop { Header = target.Index, Blocks = members });
@@ -53,10 +53,10 @@ public static class LoopForest
 
                 var pending = new List<int>(allocator);
                 pending.Add(block);
-                while (pending.Count() > 0)
+                while (pending.Count > 0)
                 {
-                    int next = pending[pending.Count() - 1];
-                    pending.RemoveAt(pending.Count() - 1);
+                    int next = pending[pending.Count - 1];
+                    pending.RemoveAt(pending.Count - 1);
                     if (loops[index].Blocks.Add(next))
                     {
                         pending.AddRange(predecessors[next].AsSpan());
@@ -86,11 +86,11 @@ public static class LoopForest
         var order = new List<int>(allocator);
         var pending = new List<Visit>(allocator);
         pending.Add(new Visit { Block = 0, Next = Successors(allocator, ref body, 0) });
-        while (pending.Count() > 0)
+        while (pending.Count > 0)
         {
-            int top = pending.Count() - 1;
+            int top = pending.Count - 1;
             Visit visit = pending[top];
-            if (visit.Taken == visit.Next.Count())
+            if (visit.Taken == visit.Next.Count)
             {
                 pending.RemoveAt(top);
                 order.Add(visit.Block);
@@ -110,7 +110,7 @@ public static class LoopForest
         }
 
         var reversed = new List<int>(allocator);
-        for (int i = order.Count() - 1; i >= 0; i--)
+        for (int i = order.Count - 1; i >= 0; i--)
         {
             reversed.Add(order[i]);
         }
@@ -195,7 +195,7 @@ internal struct OuterFirst : IComparer<Loop>
 {
     public int Compare(Loop x, Loop y)
     {
-        int bySize = y.Blocks.Count() - x.Blocks.Count();
+        int bySize = y.Blocks.Count - x.Blocks.Count;
         return bySize != 0 ? bySize : x.Header - y.Header;
     }
 }
@@ -228,17 +228,17 @@ static class LoopForestTests
     [Test]
     static Result AnOuterLoopComesBeforeTheLoopInside()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Parsed.Module(arena, Source);
         Body body = module.Bodies[0].Value;
 
         List<Loop> loops = LoopForest.Find(arena, ref body);
 
-        Assert.Equal(2, loops.Count()).Try();
+        Assert.Equal(2, loops.Count).Try();
         Assert.Equal(1, loops[0].Header).Try();
-        Assert.Equal(3, loops[0].Blocks.Count()).Try();
+        Assert.Equal(3, loops[0].Blocks.Count).Try();
         Assert.Equal(2, loops[1].Header).Try();
-        return Assert.Equal(1, loops[1].Blocks.Count());
+        return Assert.Equal(1, loops[1].Blocks.Count);
     }
 }

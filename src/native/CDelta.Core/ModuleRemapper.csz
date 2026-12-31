@@ -443,7 +443,7 @@ public struct ModuleRemapper
 
     private static StructId Reserve(ref Module to, StructDecl declaration, string name)
     {
-        var created = new StructId(to.Structs.Count());
+        var created = new StructId(to.Structs.Count);
         to.Structs.Add(declaration);
         _ = to.StructsByKey.TryAdd(to.Text(to.Intern(name)), created);
         return created;
@@ -451,7 +451,7 @@ public struct ModuleRemapper
 
     private static IdRange AddFields(ref Module to, ReadOnlySpan<FieldDecl> fields)
     {
-        int start = to.Fields.Count();
+        int start = to.Fields.Count;
         to.Fields.AddRange(fields);
         return new IdRange(start, fields.Length);
     }
@@ -571,7 +571,7 @@ public struct ModuleRemapper
 
     private IdRange CopyTypeParams(ref Module from, ref Module to, IdRange parameters)
     {
-        int start = to.TypeParams.Count();
+        int start = to.TypeParams.Count;
         for (int i = 0; i < parameters.Count; i++)
         {
             to.TypeParams.Add(
@@ -587,7 +587,7 @@ public struct ModuleRemapper
     {
         int source = from.Types[sourceType.Index].A;
         InterfaceDecl declaration = from.Interfaces[source];
-        string name = arguments.Count() == 0
+        string name = arguments.Count == 0
             ? from.Text(declaration.Key)
             : InstanceName(ref to, from.Text(declaration.Key), arguments.AsSpan());
         if (to.InterfacesByKey.TryGetValue(name, out InterfaceId existing))
@@ -746,7 +746,7 @@ static class ModuleRemapperTests
     [Test]
     static Result AGenericStructIsCopiedOncePerArgumentList()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var from = new Module(arena, "Sample");
         var to = new Module(arena, "Sample");
@@ -782,13 +782,13 @@ static class ModuleRemapperTests
         Assert.Equal("Sample.Box<i32>", to.Text(to.Structs[0].Key)).Try();
         TypeId field = to.Fields[to.Structs[0].Fields.Start].Type;
         Assert.Equal("i32", IrPrinter.TypeText(ref to, field)).Try();
-        return Assert.Equal(1, to.Structs.Count());
+        return Assert.Equal(1, to.Structs.Count);
     }
 
     [Test]
     static Result DeclarationsAndConstantsAreCopiedByName()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var from = new Module(arena, "Sample");
         var to = new Module(arena, "Sample");
@@ -830,10 +830,10 @@ static class ModuleRemapperTests
         ConstId copied = remapper.Constant(ref host, ref from, ref to, pair);
 
         Assert.Equal("union Sample.Shapes", IrPrinter.TypeText(ref to, union)).Try();
-        Assert.Equal(1, to.Opaques.Count()).Try();
-        Assert.Equal(1, to.Enums.Count()).Try();
+        Assert.Equal(1, to.Opaques.Count).Try();
+        Assert.Equal(1, to.Enums.Count).Try();
         Assert.Equal(2, to.Enums[0].Members.Count).Try();
-        Assert.Equal(1, to.Interfaces.Count()).Try();
+        Assert.Equal(1, to.Interfaces.Count).Try();
         Assert.Equal((int)TypeKind.Fn, (int)to.Types[function.Index].Kind).Try();
         Assert.Equal((int)TypeKind.Dyn, (int)to.Types[dynamic.Index].Kind).Try();
         Assert.Equal((int)TypeKind.Result, (int)to.Types[result.Index].Kind).Try();
@@ -843,7 +843,7 @@ static class ModuleRemapperTests
     [Test]
     static Result FunctionAndAddressConstantsAreMappedByTheHost()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var source = new Module(arena, "Sample");
         var destination = new Module(arena, "Sample");
@@ -865,7 +865,7 @@ static class ModuleRemapperTests
     [Test]
     static Result AnOpaqueKeepsItsDeclaringType()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var source = new Module(arena, "Sample");
         var destination = new Module(arena, "Sample");
@@ -889,13 +889,13 @@ static class ModuleRemapperTests
         OpaqueId moved = remap.Opaque(ref host, ref source, ref destination, opaque);
 
         Assert.True(destination.Opaques[moved.Index].Declaring.HasValue).Try();
-        return Assert.Equal(1, destination.Structs.Count());
+        return Assert.Equal(1, destination.Structs.Count);
     }
 
     [Test]
     static Result AnInterfaceInstanceTakesNoTypeArguments()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var source = new Module(arena, "Sample");
         var destination = new Module(arena, "Sample");

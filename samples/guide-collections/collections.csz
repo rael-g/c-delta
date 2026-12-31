@@ -21,7 +21,7 @@ static class Program
 
     static void Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         using List<int> squares = new(allocator);
         for (int i = 1; i <= 5; i++)
         {

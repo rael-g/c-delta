@@ -77,7 +77,7 @@ internal struct RegistryTable
         {
             table.Problem(allocator, "missing '## Registry' heading"u8, default, WholeTable);
         }
-        else if (table.Rows.Count() == 0 && table.Problems.Count() == 0)
+        else if (table.Rows.Count == 0 && table.Problems.Count == 0)
         {
             table.Problem(allocator, "empty registry table"u8, default, WholeTable);
         }
@@ -208,14 +208,14 @@ static class RegistryTableTests
     [Test]
     static Result ARowGivesItsCodeAndItsMessageWithQuotes()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
 
         RegistryTable table = RegistryTable.Read(
             arena, "## Registry\r\n| CD0001 | a `b` | [a.md](a.md) |\r\n## In the code\n| CD"u8);
 
-        Assert.Equal(0, table.Problems.Count()).Try();
-        Assert.Equal(1, table.Rows.Count()).Try();
+        Assert.Equal(0, table.Problems.Count).Try();
+        Assert.Equal(1, table.Rows.Count).Try();
         Assert.True(Mem.Eql(table.Rows[0].Code.AsSpan(), "CD0001"u8)).Try();
         return Assert.True(Mem.Eql(table.Rows[0].Message.AsSpan(), "a 'b'"u8));
     }
@@ -234,12 +234,12 @@ static class RegistryTableTests
 
     private static Result Problem(string text, string expected, int line)
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
 
         RegistryTable table = RegistryTable.Read(arena, text.Bytes);
 
-        Assert.Equal(1, table.Problems.Count()).Try();
+        Assert.Equal(1, table.Problems.Count).Try();
         Assert.Equal(line, table.Problems[0].Line).Try();
         return Assert.True(Mem.Eql(table.Problems[0].Message.AsSpan(), expected.Bytes));
     }

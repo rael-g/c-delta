@@ -11,7 +11,7 @@ internal static class TestEntryPointPass
     public static void Run(ref Module module)
     {
         var tests = new List<NamedTest>(module.Allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             if (RootsPass.HasAttribute(ref module, function, RootsPass.TestAttribute))
@@ -343,7 +343,7 @@ internal struct TestEmitter
 
     private static FunctionId? Role(ref Module module, string attribute)
     {
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             if (RootsPass.HasAttribute(ref module, module.Functions[i], attribute))
             {

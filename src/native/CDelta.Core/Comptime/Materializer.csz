@@ -217,7 +217,7 @@ public partial struct Instantiator<TProvider>
 
         TypeId type = _destination.ArrayOf(element, allocation.Data.Length / size);
         string key = string.Format(
-            _allocator, $"{HeapKeyPrefix}{_destination.Globals.Count()}");
+            _allocator, $"{HeapKeyPrefix}{_destination.Globals.Count}");
         GlobalId global = _destination.DeclareGlobal(
             key,
             key,

@@ -4,7 +4,7 @@ static class Program
 {
     static int Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         List<int> list = new(allocator);
         int capacity = list.TryEnsureCapacity(8).Value;
         if (!Mem.TryAllocSpan<int>(allocator, 4).TryGet(out Span<int> span, out _))

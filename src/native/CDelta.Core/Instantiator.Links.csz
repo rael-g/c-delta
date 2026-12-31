@@ -130,7 +130,7 @@ public partial struct Instantiator<TProvider>
         }
 
         var parameterLocals = new List<int>(_allocator);
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (body.Locals[i].Kind == LocalKind.Param)
             {
@@ -150,25 +150,25 @@ public partial struct Instantiator<TProvider>
             int local = parameterLocals[i];
             body.Locals[local].Kind = LocalKind.User;
             body.Operands.Add(new Operand(
-                OperandKind.Const, constants[ordered.Count()].Index));
+                OperandKind.Const, constants[ordered.Count].Index));
             var builder = new FunctionBuilder(body);
-            RvalueId value = builder.Use(new OperandId(builder.Body.Operands.Count() - 1));
+            RvalueId value = builder.Use(new OperandId(builder.Body.Operands.Count - 1));
             body = builder.Body;
             body.Places.Add(new Place(PlaceBase.Local, local, IdRange.Empty));
             body.Statements.Add(new Statement(
                 StatementKind.Assign,
-                new PlaceId(body.Places.Count() - 1),
+                new PlaceId(body.Places.Count - 1),
                 value,
                 OperandId.None,
                 0,
                 StringId.None,
                 declaration.Span));
-            prologue.Add(new StatementId(body.Statements.Count() - 1));
+            prologue.Add(new StatementId(body.Statements.Count - 1));
             _ = bound.Add(local);
             ordered.Add(local);
         }
 
-        for (int i = 0; i < prologue.Count(); i++)
+        for (int i = 0; i < prologue.Count; i++)
         {
             body.Blocks[0].Statements.Insert(i, prologue[i]);
         }
@@ -179,7 +179,7 @@ public partial struct Instantiator<TProvider>
     private HashSet<int> MoveAfterParameters(ref Body body, ref HashSet<int> bound)
     {
         var order = new List<int>(_allocator);
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (body.Locals[i].Kind == LocalKind.Param)
             {
@@ -187,7 +187,7 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (bound.Contains(i))
             {
@@ -195,7 +195,7 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (body.Locals[i].Kind != LocalKind.Param && !bound.Contains(i))
             {
@@ -203,9 +203,9 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        Span<int> moved = Mem.AllocSpan<int>(_allocator, order.Count());
+        Span<int> moved = Mem.AllocSpan<int>(_allocator, order.Count);
         var locals = new List<LocalDecl>(_allocator);
-        for (int i = 0; i < order.Count(); i++)
+        for (int i = 0; i < order.Count; i++)
         {
             moved[order[i]] = i;
             locals.Add(body.Locals[order[i]]);
@@ -213,7 +213,7 @@ public partial struct Instantiator<TProvider>
 
         body.Locals.Clear();
         body.Locals.AddRange(locals.AsSpan());
-        for (int i = 0; i < body.Places.Count(); i++)
+        for (int i = 0; i < body.Places.Count; i++)
         {
             if (body.Places[i].Base != PlaceBase.Global)
             {
@@ -221,7 +221,7 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        for (int i = 0; i < body.Statements.Count(); i++)
+        for (int i = 0; i < body.Statements.Count; i++)
         {
             if (body.Statements[i].Kind is StatementKind.Live or StatementKind.Dead
                 or StatementKind.TraceSave or StatementKind.TraceRestore)
@@ -252,8 +252,8 @@ public partial struct Instantiator<TProvider>
         body.Operands.Add(new Operand(
             OperandKind.Const,
             _destination.IntConstant(_destination.Primitive(TypeKind.I32), 0).Index));
-        var nothing = new OperandId(body.Operands.Count() - 1);
-        for (int i = 0; i < source.Operands.Count(); i++)
+        var nothing = new OperandId(body.Operands.Count - 1);
+        for (int i = 0; i < source.Operands.Count; i++)
         {
             Operand operand = body.Operands[i];
             if (operand.Kind != OperandKind.FnRef)
@@ -283,7 +283,7 @@ public partial struct Instantiator<TProvider>
         var defaultCalls = new List<int>(_allocator);
         var unionCalls = new List<PendingUnionCall>(_allocator);
         var newCalls = new List<(int Index, SourceSpan Span)>(_allocator);
-        int count = body.Rvalues.Count();
+        int count = body.Rvalues.Count;
         for (int i = 0; i < count; i++)
         {
             int origin = i;
@@ -291,7 +291,7 @@ public partial struct Instantiator<TProvider>
             {
                 origin = earlier;
             }
-            else if (i >= source.Rvalues.Count())
+            else if (i >= source.Rvalues.Count)
             {
                 continue;
             }
@@ -390,7 +390,7 @@ public partial struct Instantiator<TProvider>
         {
             Rvalue call = body.Rvalues[pending.Index];
             Rvalue original = pending.Before;
-            int start = body.Args.Count();
+            int start = body.Args.Count;
             body.Args.Add(new OperandId(original.CalleeId));
             for (int i = 0; i < original.Args.Count; i++)
             {
@@ -439,7 +439,7 @@ public partial struct Instantiator<TProvider>
                 RvalueKind.Use,
                 0,
                 ArithMode.Default,
-                new OperandId(body.Operands.Count() - 1),
+                new OperandId(body.Operands.Count - 1),
                 OperandId.None,
                 copy.Type,
                 CalleeKind.Direct,
@@ -485,9 +485,9 @@ public partial struct Instantiator<TProvider>
         }
 
         IdRange arguments = call.Args;
-        if (constants.Count() > 0)
+        if (constants.Count > 0)
         {
-            arguments = new IdRange(body.Args.Count(), kept.Count());
+            arguments = new IdRange(body.Args.Count, kept.Count);
             body.Args.AddRange(kept.AsSpan());
         }
 

@@ -47,7 +47,7 @@ static class Program
         string made = string.Format(allocator, $"{"a long piece of text that outgrows the first allocation"}{1}");
         if (made.Bytes.Length != 56) return 9;
         allocator.Free(made);
-        if (debug.LiveCount() != 0) return 10;
+        if (debug.LiveCount != 0) return 10;
         debug.Dispose();
         Console.WriteLine($"{Color.Red} {1 + 1}");
         File output = Console.OpenStandardOutput();

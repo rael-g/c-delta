@@ -18,9 +18,9 @@ internal static class ModuleAdditions
     {
         foreach (string value in additions.Strings.AsSpan())
         {
-            int count = module.Strings.Count();
+            int count = module.Strings.Count;
             _ = module.Intern(value);
-            if (module.Strings.Count() == count)
+            if (module.Strings.Count == count)
             {
                 module.Strings.Add(value);
             }
@@ -28,9 +28,9 @@ internal static class ModuleAdditions
 
         foreach (TypeNode node in additions.Types.AsSpan())
         {
-            int count = module.Types.Count();
+            int count = module.Types.Count;
             _ = module.Type(node);
-            if (module.Types.Count() == count)
+            if (module.Types.Count == count)
             {
                 module.Types.Add(node);
             }
@@ -38,9 +38,9 @@ internal static class ModuleAdditions
 
         foreach (SigNode node in additions.Sigs.AsSpan())
         {
-            int count = module.Sigs.Count();
+            int count = module.Sigs.Count;
             _ = module.Sig(node);
-            if (module.Sigs.Count() == count)
+            if (module.Sigs.Count == count)
             {
                 module.Sigs.Add(node);
             }
@@ -48,9 +48,9 @@ internal static class ModuleAdditions
 
         foreach (ReadOnlySpan<int> list in additions.TypeLists.AsSpan())
         {
-            int count = module.TypeLists.Count();
+            int count = module.TypeLists.Count;
             _ = module.TypeList(list);
-            if (module.TypeLists.Count() == count)
+            if (module.TypeLists.Count == count)
             {
                 module.TypeLists.Add(list);
             }
@@ -58,9 +58,9 @@ internal static class ModuleAdditions
 
         foreach (ConstNode node in additions.Constants.AsSpan())
         {
-            int count = module.Constants.Count();
+            int count = module.Constants.Count;
             _ = module.Constant(node);
-            if (module.Constants.Count() == count)
+            if (module.Constants.Count == count)
             {
                 module.Constants.Add(node);
             }
@@ -68,9 +68,9 @@ internal static class ModuleAdditions
 
         foreach (ReadOnlySpan<byte> data in additions.Bytes.AsSpan())
         {
-            int count = module.Bytes.Count();
+            int count = module.Bytes.Count;
             _ = module.InternBytes(data);
-            if (module.Bytes.Count() == count)
+            if (module.Bytes.Count == count)
             {
                 module.Bytes.Add(data);
             }
@@ -103,28 +103,28 @@ internal static class ModuleAdditions
         foreach (EnumDecl declaration in additions.Enums.AsSpan())
         {
             _ = module.EnumsByKey.TryAdd(
-                module.Text(declaration.Key), new EnumId(module.Enums.Count()));
+                module.Text(declaration.Key), new EnumId(module.Enums.Count));
             module.Enums.Add(declaration);
         }
 
         foreach (OpaqueDecl declaration in additions.Opaques.AsSpan())
         {
             _ = module.OpaquesByKey.TryAdd(
-                module.Text(declaration.Key), new OpaqueId(module.Opaques.Count()));
+                module.Text(declaration.Key), new OpaqueId(module.Opaques.Count));
             module.Opaques.Add(declaration);
         }
 
         foreach (UnionDecl declaration in additions.Unions.AsSpan())
         {
             _ = module.UnionsByKey.TryAdd(
-                module.Text(declaration.Key), new UnionId(module.Unions.Count()));
+                module.Text(declaration.Key), new UnionId(module.Unions.Count));
             module.Unions.Add(declaration);
         }
 
         foreach (InterfaceDecl declaration in additions.Interfaces.AsSpan())
         {
             _ = module.InterfacesByKey.TryAdd(
-                module.Text(declaration.Key), new InterfaceId(module.Interfaces.Count()));
+                module.Text(declaration.Key), new InterfaceId(module.Interfaces.Count));
             module.Interfaces.Add(declaration);
         }
 
@@ -132,21 +132,21 @@ internal static class ModuleAdditions
         foreach (StructDecl declaration in additions.Structs.AsSpan())
         {
             _ = module.StructsByKey.TryAdd(
-                module.Text(declaration.Key), new StructId(module.Structs.Count()));
+                module.Text(declaration.Key), new StructId(module.Structs.Count));
             module.Structs.Add(declaration);
         }
 
         foreach (GlobalDecl declaration in additions.Globals.AsSpan())
         {
             _ = module.GlobalsByKey.TryAdd(
-                module.Text(declaration.Key), new GlobalId(module.Globals.Count()));
+                module.Text(declaration.Key), new GlobalId(module.Globals.Count));
             module.Globals.Add(declaration);
         }
 
         foreach (FunctionDecl declaration in additions.Functions.AsSpan())
         {
             _ = module.FunctionsByKey.TryAdd(
-                module.Text(declaration.Key), new FunctionId(module.Functions.Count()));
+                module.Text(declaration.Key), new FunctionId(module.Functions.Count));
             module.Functions.Add(declaration);
         }
 

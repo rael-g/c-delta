@@ -30,11 +30,14 @@ public unsafe struct TempDir : IDisposable
     }
 
     /// <summary>Returns the absolute path of the directory, a view of the buffer of the struct.</summary>
-    public string Path()
+    public string Path
     {
-        fixed (byte* start = _path)
+        get
         {
-            return Utf8.Trusted(new ReadOnlySpan<byte>(start, _length));
+            fixed (byte* start = _path)
+            {
+                return Utf8.Trusted(new ReadOnlySpan<byte>(start, _length));
+            }
         }
     }
 
@@ -128,7 +131,7 @@ public unsafe struct TempDir : IDisposable
                 _counter++;
                 at += Digits(Win32.GetTickCount64() + _counter, path + at);
                 made._length = at;
-                string candidate = made.Path();
+                string candidate = made.Path;
                 if (Directory.Exists(candidate))
                 {
                     continue;
@@ -171,7 +174,7 @@ public unsafe struct TempDir : IDisposable
     {
         if (_length != 0)
         {
-            _ = Directory.Delete(Path(), true);
+            _ = Directory.Delete(Path, true);
             _length = 0;
         }
     }
@@ -183,7 +186,7 @@ static unsafe class TempDirTests
     static Result CreateMakesAnEmptyAbsoluteDirectory()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string path = temp.Path();
+        string path = temp.Path;
         Assert.True(Path.IsPathRooted(path)).Try();
         Assert.True(Directory.Exists(path)).Try();
         Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(path)).Try();
@@ -198,9 +201,9 @@ static unsafe class TempDirTests
     {
         TempDir first = Assert.Ok(TempDir.Create()).Try();
         TempDir second = Assert.Ok(TempDir.Create()).Try();
-        Assert.False(Mem.Eql<byte>(first.Path(), second.Path())).Try();
+        Assert.False(Mem.Eql<byte>(first.Path, second.Path)).Try();
         first.Dispose();
-        Assert.True(Directory.Exists(second.Path())).Try();
+        Assert.True(Directory.Exists(second.Path)).Try();
         second.Dispose();
         return default;
     }
@@ -209,7 +212,7 @@ static unsafe class TempDirTests
     static Result DisposeRemovesEverythingInside()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string path = temp.Path();
+        string path = temp.Path;
         byte* storage = stackalloc byte[TestPath.Capacity];
         string nested = TestPath.Child(storage, path, "a").Try();
         Directory.CreateDirectory(nested).Try();
@@ -228,8 +231,8 @@ static unsafe class TempDirTests
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         TempDir copy = temp;
-        Assert.True(Mem.Eql<byte>(temp.Path(), copy.Path())).Try();
-        Assert.True(Directory.Exists(copy.Path())).Try();
+        Assert.True(Mem.Eql<byte>(temp.Path, copy.Path)).Try();
+        Assert.True(Directory.Exists(copy.Path)).Try();
         temp.Dispose();
         return default;
     }
@@ -243,16 +246,16 @@ static unsafe class TempDirTests
     {
         TempDir outer = Assert.Ok(TempDir.Create()).Try();
         byte* storage = stackalloc byte[TestPath.Capacity];
-        string value = string.Format(new Span<byte>(storage, TestPath.Capacity), $"{outer.Path()}//\0").Try();
+        string value = string.Format(new Span<byte>(storage, TestPath.Capacity), $"{outer.Path}//\0").Try();
         fixed (byte* name = "TMPDIR\0"u8)
         {
             Assert.Equal(0, setenv(name, Raw.Start(value), 1)).Try();
         }
 
         TempDir inner = Assert.Ok(TempDir.Create()).Try();
-        Assert.True(inner.Path().StartsWith(outer.Path())).Try();
-        Assert.False(Mem.Eql<byte>(inner.Path(), outer.Path())).Try();
-        Assert.False(inner.Path().Contains("//")).Try();
+        Assert.True(inner.Path.StartsWith(outer.Path)).Try();
+        Assert.False(Mem.Eql<byte>(inner.Path, outer.Path)).Try();
+        Assert.False(inner.Path.Contains("//")).Try();
         inner.Dispose();
         outer.Dispose();
         return default;

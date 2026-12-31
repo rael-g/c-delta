@@ -4,7 +4,7 @@ static unsafe class Program
 {
     static int Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         List<int> list = new(allocator);
         Span<int> span = Mem.AllocSpan<int>(allocator, 4);
         string joined = Path.Combine(allocator, "a", "b");

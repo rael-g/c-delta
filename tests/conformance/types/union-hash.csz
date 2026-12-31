@@ -43,7 +43,7 @@ static class Program
         var table = new Dictionary<Holder, int>(Interface<IAllocator>.Of(ref heap));
         if (!table.TryAdd(zero, 1) || !table.TryAdd(circle, 2) || !table.TryAdd(rect, 3)) return 7;
         if (table.TryAdd(new Holder { Id = 7 }, 4)) return 8;
-        if (table.Count() != 3 || table[zero] != 1 || table[circle] != 2 || table[rect] != 3) return 9;
+        if (table.Count != 3 || table[zero] != 1 || table[circle] != 2 || table[rect] != 3) return 9;
         table.Dispose();
         return 0;
     }

@@ -1,0 +1,84 @@
+using System;
+using CDelta;
+using Std;
+
+struct Names
+{
+    private int _n;
+
+    public ReadOnlySpan<byte> Label => "abc"u8;
+
+    public int Get { get => _n; }
+
+    public unsafe byte* Pointer { get; set; }
+
+    [field: ThreadStatic]
+    public static int Local { get; set; }
+
+    public Names Self => this;
+
+    public void Bump() => _n++;
+
+    public ref int Raw => ref Local_;
+
+    private static int Local_;
+}
+
+readonly struct Fixed
+{
+    public int A { get; init; }
+
+    public int B { get; }
+
+    public Fixed(int b)
+    {
+        B = b;
+        A = B + 1;
+    }
+}
+
+struct Pairs
+{
+    public int Count { get; set; }
+
+    public int this[int i] => i + Count;
+}
+
+static class Program
+{
+    const int Folded = 3;
+
+    static int Built { get; } = Sum();
+
+    static readonly Fixed Table = new Fixed(4) { A = 9 };
+
+    static int Sum()
+    {
+        Pairs p = default;
+        p.Count = 2;
+        p.Count++;
+        return p[1] + p.Count + new Fixed(1).A;
+    }
+
+    static int Main()
+    {
+        Names names = default;
+        names.Self.Bump();
+        names.Raw = 3;
+        names.Raw += 1;
+        if (names.Get != 0 || names.Label.Length != 3 || names.Raw != 4)
+        {
+            return 1;
+        }
+
+        Fixed fixed_ = new(2) { A = 7 };
+        Fixed other = fixed_ with { A = 8 };
+        if (fixed_.A != 7 || fixed_.B != 2 || other.A != 8 || Table.A != 9 || Table.B != 4)
+        {
+            return 2;
+        }
+
+        Names.Local += 2;
+        return Built == 9 && Names.Local == 2 ? 0 : 3;
+    }
+}

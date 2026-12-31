@@ -15,7 +15,7 @@ public static class IrVerifier
                 $"module stage is {IrNames.Stage(module.Stage)}, expected {IrNames.Stage(stage)}"));
         }
 
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             StructDecl declaration = module.Structs[i];
             if (stage == ModuleStage.Final && declaration.Size == StructDecl.NotComputed)
@@ -29,11 +29,11 @@ public static class IrVerifier
             }
         }
 
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             GlobalDecl global = module.Globals[i];
             string name = module.Text(global.Key);
-            if (global.Type.Index < 0 || global.Type.Index >= module.Types.Count())
+            if (global.Type.Index < 0 || global.Type.Index >= module.Types.Count)
             {
                 Report(ref bag, ref module, global.Span, name, "the global type does not resolve");
             }
@@ -89,7 +89,7 @@ public static class IrVerifier
             }
         }
 
-        for (int i = 0; i < module.Functions.Count() && stage != ModuleStage.Lowered; i++)
+        for (int i = 0; i < module.Functions.Count && stage != ModuleStage.Lowered; i++)
         {
             FunctionDecl function = module.Functions[i];
             for (int j = 0; j < function.Params.Count; j++)
@@ -107,7 +107,7 @@ public static class IrVerifier
         }
 
         var verifier = new FunctionVerifier(stage, bag);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             verifier.Run(ref module, new FunctionId(i));
         }
@@ -122,7 +122,7 @@ public static class IrVerifier
         string function,
         string detail)
     {
-        Location location = span.IsNone() || span.File.Index >= module.Sources.Count()
+        Location location = span.IsNone() || span.File.Index >= module.Sources.Count
             ? new Location(module.Name, 0, 0)
             : new Location(module.Sources[span.File.Index].FullPath, span.Line, span.Column);
         var note = new Note(null, string.Format(bag.Allocator, $"{function}: {detail}"));
@@ -141,7 +141,7 @@ static class IrVerifierTests
     [Test]
     static Result AcceptsAWellFormedLoweredModule()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
 
@@ -151,7 +151,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsADefaultModeInTheFinalStage()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Final, ArithMode.Default);
 
@@ -164,7 +164,7 @@ static class IrVerifierTests
     [Test]
     static Result AcceptsAResolvedModeInTheFinalStage()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Final, ArithMode.Trap);
 
@@ -174,7 +174,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsABlockWithoutATerminator()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         Body body = module.Bodies[0].Value;
@@ -186,7 +186,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsAnUnreachableBlock()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         Body body = module.Bodies[0].Value;
@@ -198,7 +198,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsAUseBeforeAssignment()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         var f = new FunctionBuilder(module.Bodies[0].Value);
@@ -215,7 +215,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsAnAssignmentOfMismatchedTypes()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         Body body = module.Bodies[0].Value;
@@ -228,7 +228,7 @@ static class IrVerifierTests
     [Test]
     static Result RejectsACheckBeforeTheFinalStage()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         var f = new FunctionBuilder(module.Bodies[0].Value);
@@ -244,7 +244,7 @@ static class IrVerifierTests
     [Test]
     static Result AMessageNamesTheFunctionAndTheProblem()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Sample(arena, ModuleStage.Lowered, ArithMode.Default);
         Body body = module.Bodies[0].Value;

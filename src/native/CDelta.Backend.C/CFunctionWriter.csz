@@ -184,7 +184,7 @@ internal struct CFunctionWriter
                 $"{Indent}{context} {_locals[0]} = ({context}){ContextParameter};\n");
         }
 
-        for (int i = _function.Params.Count; i < _body.Locals.Count(); i++)
+        for (int i = _function.Params.Count; i < _body.Locals.Count; i++)
         {
             TypeId type = _body.Locals[i].Type;
             if (module.Types[type.Index].Kind != TypeKind.Void)
@@ -207,7 +207,7 @@ internal struct CFunctionWriter
         }
 
         HashSet<int> targets = BranchTargets();
-        for (int b = 0; b < _body.Blocks.Count(); b++)
+        for (int b = 0; b < _body.Blocks.Count; b++)
         {
             if (targets.Contains(b))
             {
@@ -235,7 +235,7 @@ internal struct CFunctionWriter
     private List<bool> UnreadLocals()
     {
         var read = new List<bool>(_allocator);
-        for (int i = 0; i < _body.Locals.Count(); i++)
+        for (int i = 0; i < _body.Locals.Count; i++)
         {
             read.Add(false);
         }
@@ -347,7 +347,7 @@ internal struct CFunctionWriter
     private void NameLocals(ref Module module)
     {
         var used = new HashSet<string>(_allocator);
-        for (int i = 0; i < _body.Locals.Count(); i++)
+        for (int i = 0; i < _body.Locals.Count; i++)
         {
             LocalDecl local = _body.Locals[i];
             string candidate = local.Name.IsNone() ? "" : module.Text(local.Name);
@@ -855,7 +855,7 @@ internal struct CFunctionWriter
         List<TypeArgument> typeArguments = MacroTypeArguments(ref module, function);
         string expansion = MacroTemplate.Expand(
             _allocator, macro, arguments.AsSpan(), typeArguments.AsSpan());
-        return arguments.Count() == 0
+        return arguments.Count == 0
             ? string.Concat(_allocator, "(", expansion, ")")
             : expansion;
     }
@@ -1761,11 +1761,11 @@ internal struct CFunctionWriter
                 TypeId sourceDyn = IrTyper.OfOperand(ref module, ref _body, rvalue.A);
                 var sourceContract = new TypeId(module.Types[sourceDyn.Index].A);
                 var targetContract = new TypeId(module.Types[rvalue.Type.Index].A);
-                int extendedSlot = IrTypes.FlatMethods(ref module, sourceContract).Count();
+                int extendedSlot = IrTypes.FlatMethods(ref module, sourceContract).Count;
                 List<TypeId> extended =
                     IrTypes.ExtendedInterfaces(ref module, sourceContract);
                 int position = -1;
-                for (int i = 0; i < extended.Count() && position < 0; i++)
+                for (int i = 0; i < extended.Count && position < 0; i++)
                 {
                     if (extended[i] == targetContract)
                     {

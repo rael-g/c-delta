@@ -121,7 +121,7 @@ static unsafe class DirectoryTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string nested = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/one/two/three").Try();
         Assert.Ok(Directory.CreateDirectory(nested)).Try();
         Assert.True(Directory.Exists(nested)).Try();
@@ -137,7 +137,7 @@ static unsafe class DirectoryTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.True(Directory.CreateDirectory(file).IsError).Try();
@@ -154,7 +154,7 @@ static unsafe class DirectoryTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.True(Directory.Exists(dir)).Try();
@@ -169,8 +169,8 @@ static unsafe class DirectoryTests
     static Result CurrentDirectoryCanBeReadAndChangedAndRestored()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
-        IAllocator allocator = Testing.Allocator();
+        string dir = temp.Path;
+        IAllocator allocator = Testing.Allocator;
         string before = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
         Assert.Ok(Directory.SetCurrentDirectory(dir)).Try();
         string inside = Assert.Ok(Directory.GetCurrentDirectory(allocator)).Try();
@@ -195,7 +195,7 @@ static unsafe class DirectoryTests
     [Test]
     static Result GetCurrentDirectoryReportsOutOfMemory()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(IoError.OutOfMemory, Directory.GetCurrentDirectory(allocator));
     }

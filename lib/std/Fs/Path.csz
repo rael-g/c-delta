@@ -200,7 +200,7 @@ static unsafe class PathTests
     [Test]
     static Result CombineJoinsWithOneSeparatorAndLetsARootedSecondPathWin()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
 #if OS_WINDOWS
         TestOwned.Equal(allocator, "a\\b", Path.Combine(allocator, "a", "b")).Try();
 #else
@@ -221,7 +221,7 @@ static unsafe class PathTests
     [Test(Panics = "out of memory")]
     static void CombinePanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = Path.Combine(Interface<IAllocator>.Of(ref failing), "abc", "def");
     }
 }

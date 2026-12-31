@@ -1,0 +1,17 @@
+delegate int Step();
+
+struct Runner
+{
+    public Step Run { get; set; }
+}
+
+static class Program
+{
+    static int Main()
+    {
+        int seed = 4;
+        Runner runner = default;
+        runner.Run = () => seed + 1;
+        return runner.Run() == 5 ? 0 : 1;
+    }
+}

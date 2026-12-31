@@ -438,7 +438,7 @@ static class FloatParserTests
         Assert.Equal(0x7E51EB2D66005835UL, Assert.Ok(FloatParser.Bits("3e300", DoubleMantissa, DoubleExponent)).Try()).Try();
         Assert.Equal(0x3EB0C6F7A0B5ED8DUL, Assert.Ok(FloatParser.Bits("0.000001", DoubleMantissa, DoubleExponent)).Try()).Try();
         Assert.Equal(0x45F8EE90FF6C373EUL, Assert.Ok(FloatParser.Bits("123456789012345678901234567890", DoubleMantissa, DoubleExponent)).Try()).Try();
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         var builder = new StringBuilder(allocator);
         builder.Append("1.00000000000000011102230246251565404236316680908203125");
         for (int i = 0; i < DigitsPastTheCapacity; i++)

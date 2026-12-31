@@ -417,7 +417,7 @@ static unsafe class TextTests
     [Test]
     static Result ToUpperAndToLowerApplyTheSimpleMappings()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         TestOwned.Equal(allocator, "HELLO \u00c9COLE", "hello \u00e9cole".ToUpper(allocator)).Try();
         TestOwned.Equal(allocator, "hello \u00e9cole", "HELLO \u00c9COLE".ToLower(allocator)).Try();
         TestOwned.Equal(allocator, "\u0411\u0412", "\u0431\u0432".ToUpper(allocator)).Try();
@@ -428,7 +428,7 @@ static unsafe class TextTests
     [Test]
     static Result CaseMappingLeavesTheDotlessAndDottedIUnchanged()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         TestOwned.Equal(allocator, "\u0131", "\u0131".ToUpper(allocator)).Try();
         return TestOwned.Equal(allocator, "\u0130", "\u0130".ToLower(allocator));
     }
@@ -436,7 +436,7 @@ static unsafe class TextTests
     [Test]
     static Result CaseMappingAllocatesExactlyTheLengthOfTheResult()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string upper = "\u0250".ToUpper(allocator);
         ReadOnlySpan<byte> bytes = upper;
         Assert.Equal(3, bytes.Length).Try();
@@ -447,14 +447,14 @@ static unsafe class TextTests
     [Test(Panics = "out of memory")]
     static void ToUpperPanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = "abc".ToUpper(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test(Panics = "out of memory")]
     static void ToLowerPanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = "abc".ToLower(Interface<IAllocator>.Of(ref failing));
     }
 
@@ -474,7 +474,7 @@ static unsafe class TextTests
     [Test]
     static Result ConcatJoinsAllValues()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         TestOwned.Equal(allocator, "abc", string.Concat(allocator, "a", "b", "c")).Try();
         TestOwned.Equal(allocator, "", string.Concat(allocator)).Try();
         return TestOwned.Equal(allocator, "x", string.Concat(allocator, "x"));
@@ -483,7 +483,7 @@ static unsafe class TextTests
     [Test(Panics = "out of memory")]
     static void ConcatPanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = string.Concat(Interface<IAllocator>.Of(ref failing), "ab", "cd");
     }
 

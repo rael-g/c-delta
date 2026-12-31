@@ -57,7 +57,7 @@ internal struct Machine
         if (!ErrorCodes.TryGetValue(name, out int code))
         {
             ErrorNames.Add(name);
-            code = ErrorNames.Count();
+            code = ErrorNames.Count;
             _ = ErrorCodes.TryAdd(name, code);
         }
 

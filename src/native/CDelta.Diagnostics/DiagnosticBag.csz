@@ -14,7 +14,7 @@ public struct DiagnosticBag
         Items = new List<Diagnostic>(allocator);
     }
 
-    public readonly bool HasError() => Items.Count() > 0;
+    public readonly bool HasError() => Items.Count > 0;
 
     public void Add(Diagnostic diagnostic) => Items.Add(diagnostic);
 
@@ -37,7 +37,7 @@ static class DiagnosticBagTests
     [Test]
     static Result BagReportsErrors()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var bag = new DiagnosticBag(arena);
 
@@ -49,7 +49,7 @@ static class DiagnosticBagTests
     [Test]
     static Result BagKeepsEveryNote()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var bag = new DiagnosticBag(arena);
 

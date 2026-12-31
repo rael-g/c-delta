@@ -11,7 +11,7 @@ static class DiagnosticPassTests
     [Test]
     static Result AMachOSectionWithoutASegmentIsRejected()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         GlobalId id = module.DeclareGlobal(

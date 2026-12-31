@@ -80,7 +80,7 @@ internal static unsafe class Threads
     {
         s_allocator = allocator;
         s_next = 0;
-        Span<byte> slots = Heap.Page().Alloc(SlotCount * (nuint)sizeof(nuint), (nuint)sizeof(nuint)).Value;
+        Span<byte> slots = Heap.Page.Alloc(SlotCount * (nuint)sizeof(nuint), (nuint)sizeof(nuint)).Value;
         fixed (byte* start = slots)
         {
             s_slots = (nuint*)start;
@@ -92,7 +92,7 @@ internal static unsafe class Threads
             Release(s_slots[i]);
         }
 
-        Heap.Page().Free(slots);
+        Heap.Page.Free(slots);
     }
 
     private static void Work()

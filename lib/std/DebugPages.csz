@@ -357,14 +357,14 @@ static unsafe class DebugPagesTests
         var debug = DebugAllocator.Pages();
         Span<byte> first = Take(ref debug, Large);
         Span<byte> second = Take(ref debug, Small);
-        Assert.Equal(2, debug.LiveCount()).Try();
+        Assert.Equal(2, debug.LiveCount).Try();
         Assert.Equal(Large + Small, debug.LiveBytes()).Try();
         Assert.Equal(0xAA, (int)first[(int)Large - 1]).Try();
         Mem.Set<byte>(first, 7);
         Mem.Set<byte>(second, 9);
         Assert.Equal(7, first[(int)Large - 1]).Try();
         Give(ref debug, first);
-        Assert.Equal(1, debug.LiveCount()).Try();
+        Assert.Equal(1, debug.LiveCount).Try();
         Assert.Equal(Small, debug.LiveBytes()).Try();
         Assert.Equal(Large + Small, debug.PeakBytes()).Try();
         Give(ref debug, second);

@@ -7,7 +7,7 @@ static class IrParserTests
     [Test]
     static Result ParseOfPrintIsTheSameModule()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         string text = IrPrinter.Print(ref module);
@@ -17,16 +17,16 @@ static class IrParserTests
         Assert.True(parsed.Module.HasValue).Try();
         var copy = parsed.Module.Value;
         Assert.Equal(text, IrPrinter.Print(ref copy)).Try();
-        Assert.Equal(module.Functions.Count(), copy.Functions.Count()).Try();
+        Assert.Equal(module.Functions.Count, copy.Functions.Count).Try();
         return Assert.Equal(
-            module.Bodies[0].Value.Statements.Count(),
-            copy.Bodies[0].Value.Statements.Count());
+            module.Bodies[0].Value.Statements.Count,
+            copy.Bodies[0].Value.Statements.Count);
     }
 
     [Test]
     static Result ADeclaringTypeSurvivesTheText()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         Origin origin = Origin.FromSource(module.Intern("csharp"));
@@ -60,7 +60,7 @@ static class IrParserTests
     [Test]
     static Result ANameThatDiffersFromTheKeySurvivesTheText()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         Origin origin = Origin.FromSource(module.Intern("csharp"));
@@ -85,7 +85,7 @@ static class IrParserTests
     [Test]
     static Result TheItemsOfAnOptionalConstantKeepTheirTypes()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         string text = """
             module Sample stage lowered
@@ -110,7 +110,7 @@ static class IrParserTests
     [Test]
     static Result AMalformedTextIsAnErrorValue()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
 
         IrParseResult parsed = IrParser.Parse(arena, "module X stage lowered\n\nfn broken(\n");
@@ -122,7 +122,7 @@ static class IrParserTests
     [Test]
     static Result ProjectionsIntrinsicNamesAndSwitchesAreReadBack()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         string text = """
             module m stage lowered

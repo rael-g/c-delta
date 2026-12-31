@@ -11,7 +11,7 @@ public static class ModuleBuilder
         module.Sources.Add(new SourceFile(
             string.Concat(module.Allocator, fullPath),
             string.Concat(module.Allocator, displayPath)));
-        return new SourceId(module.Sources.Count() - 1);
+        return new SourceId(module.Sources.Count - 1);
     }
 
     public static TypeId Primitive(this ref Module module, TypeKind kind) =>
@@ -54,7 +54,7 @@ public static class ModuleBuilder
 
         keys.AsSpan().Sort(default(OrdinalOrder));
         var encoded = new List<int>(module.Allocator);
-        for (int i = 0; i < keys.Count(); i++)
+        for (int i = 0; i < keys.Count; i++)
         {
             if (i == 0 || string.CompareOrdinal(keys[i - 1].Key, keys[i].Key) != 0)
             {
@@ -185,7 +185,7 @@ public static class ModuleBuilder
             exportName is { } exported ? module.Intern(exported) : StringId.None,
             StringId.None,
             0);
-        var id = new GlobalId(module.Globals.Count());
+        var id = new GlobalId(module.Globals.Count);
         module.Globals.Add(decl);
         _ = module.GlobalsByKey.TryAdd(module.Text(decl.Key), id);
         return id;
@@ -216,13 +216,13 @@ public static class ModuleBuilder
         bool exhaustive,
         ReadOnlySpan<(string Name, Int128 Value)> members)
     {
-        int start = module.EnumMembers.Count();
+        int start = module.EnumMembers.Count;
         foreach ((string Name, Int128 Value) member in members)
         {
             module.EnumMembers.Add(new EnumMember(module.Intern(member.Name), member.Value));
         }
 
-        var id = new EnumId(module.Enums.Count());
+        var id = new EnumId(module.Enums.Count);
         module.Enums.Add(new EnumDecl(
             module.Intern(key),
             module.Intern(name),
@@ -244,7 +244,7 @@ public static class ModuleBuilder
         SourceSpan span,
         Origin origin)
     {
-        var id = new OpaqueId(module.Opaques.Count());
+        var id = new OpaqueId(module.Opaques.Count);
         module.Opaques.Add(new OpaqueDecl(
             module.Intern(key), module.Intern(name), span, origin, IdRange.Empty));
         _ = module.OpaquesByKey.TryAdd(module.Text(module.Intern(key)), id);
@@ -257,7 +257,7 @@ public static class ModuleBuilder
 
     private static IdRange AddTypeParams(this ref Module module, ReadOnlySpan<string> names)
     {
-        int start = module.TypeParams.Count();
+        int start = module.TypeParams.Count;
         foreach (string name in names)
         {
             module.TypeParams.Add(module.Intern(name));
@@ -292,7 +292,7 @@ public static class ModuleBuilder
         ReadOnlySpan<string> typeParams)
     {
         IdRange parameters = module.AddTypeParams(typeParams);
-        var id = new InterfaceId(module.Interfaces.Count());
+        var id = new InterfaceId(module.Interfaces.Count);
         module.Interfaces.Add(new InterfaceDecl(
             module.Intern(key), module.Intern(name), span, parameters, IdRange.Empty));
         _ = module.InterfacesByKey.TryAdd(module.Text(module.Intern(key)), id);
@@ -304,7 +304,7 @@ public static class ModuleBuilder
         InterfaceId id,
         ReadOnlySpan<TypeId> bases)
     {
-        int start = module.InterfaceBases.Count();
+        int start = module.InterfaceBases.Count;
         module.InterfaceBases.AddRange(bases);
         module.Interfaces[id.Index].Bases = new IdRange(start, bases.Length);
     }
@@ -314,7 +314,7 @@ public static class ModuleBuilder
         InterfaceId id,
         ReadOnlySpan<InterfaceMethod> methods)
     {
-        int start = module.InterfaceMethods.Count();
+        int start = module.InterfaceMethods.Count;
         module.InterfaceMethods.AddRange(methods);
         module.Interfaces[id.Index].Methods = new IdRange(start, methods.Length);
     }
@@ -326,7 +326,7 @@ public static class ModuleBuilder
         SourceSpan span,
         TypeId contract = default)
     {
-        var id = new UnionId(module.Unions.Count());
+        var id = new UnionId(module.Unions.Count);
         module.Unions.Add(new UnionDecl(
             module.Intern(key),
             module.Intern(name),
@@ -345,7 +345,7 @@ public static class ModuleBuilder
         UnionId id,
         ReadOnlySpan<TypeId> members)
     {
-        int start = module.UnionMembers.Count();
+        int start = module.UnionMembers.Count;
         module.UnionMembers.AddRange(members);
         module.Unions[id.Index].Members = new IdRange(start, members.Length);
     }
@@ -463,7 +463,7 @@ public static class ModuleBuilder
         TypeId interfaceType,
         ReadOnlySpan<ImplMethod> methods)
     {
-        int start = module.ImplMethods.Count();
+        int start = module.ImplMethods.Count;
         module.ImplMethods.AddRange(methods);
         module.Impls.Add(new ImplDecl(
             module.Intern(key), type, interfaceType, new IdRange(start, methods.Length)));
@@ -484,7 +484,7 @@ public static class ModuleBuilder
         }
 
         module.ConstrainedRefs.Add(item);
-        return module.ConstrainedRefs.Count() - 1;
+        return module.ConstrainedRefs.Count - 1;
     }
 
     public static TypeId OpaqueType(this ref Module module, OpaqueId id) =>
@@ -493,7 +493,7 @@ public static class ModuleBuilder
     public static int AddCImport(this ref Module module, CImportDecl import)
     {
         module.CImports.Add(import);
-        return module.CImports.Count() - 1;
+        return module.CImports.Count - 1;
     }
 
     public static TypeId EnumType(this ref Module module, EnumId id) =>
@@ -511,7 +511,7 @@ public static class ModuleBuilder
         int minSize,
         ReadOnlySpan<string> attributes)
     {
-        int fieldStart = module.Fields.Count();
+        int fieldStart = module.Fields.Count;
         module.Fields.AddRange(fields);
         IdRange markers = module.AddMarkers(attributes);
 
@@ -529,7 +529,7 @@ public static class ModuleBuilder
             StructDecl.NotComputed,
             default,
             StringId.None);
-        var id = new StructId(module.Structs.Count());
+        var id = new StructId(module.Structs.Count);
         module.Structs.Add(decl);
         _ = module.StructsByKey.TryAdd(module.Text(decl.Key), id);
         return id;
@@ -537,7 +537,7 @@ public static class ModuleBuilder
 
     private static IdRange AddMarkers(this ref Module module, ReadOnlySpan<string> attributes)
     {
-        int start = module.Attributes.Count();
+        int start = module.Attributes.Count;
         foreach (string attribute in attributes)
         {
             module.Attributes.Add(new AttributeNode(
@@ -565,7 +565,7 @@ public static class ModuleBuilder
         StructId id,
         ReadOnlySpan<FieldDecl> fields)
     {
-        int start = module.Fields.Count();
+        int start = module.Fields.Count;
         module.Fields.AddRange(fields);
         module.Structs[id.Index].Fields = new IdRange(start, fields.Length);
     }
@@ -615,7 +615,7 @@ public static class ModuleBuilder
         ReadOnlySpan<string> attributes,
         ParamMode returnMode = ParamMode.Value)
     {
-        int paramStart = module.Params.Count();
+        int paramStart = module.Params.Count;
         module.Params.AddRange(parameters);
         IdRange markers = module.AddMarkers(attributes);
 
@@ -636,7 +636,7 @@ public static class ModuleBuilder
             StringId.None,
             InlineKind.Default,
             SafetyOverride.Default);
-        var id = new FunctionId(module.Functions.Count());
+        var id = new FunctionId(module.Functions.Count);
         module.Functions.Add(decl);
         module.Bodies.Add(null);
         _ = module.FunctionsByKey.TryAdd(module.Text(decl.Key), id);
@@ -653,7 +653,7 @@ public static class ModuleBuilder
         string name,
         ReadOnlySpan<(string? Name, ConstId Value)> arguments)
     {
-        int start = module.Attributes.Count();
+        int start = module.Attributes.Count;
         for (int i = 0; i < existing.Count; i++)
         {
             module.Attributes.Add(module.Attributes[existing.Start + i]);
@@ -758,7 +758,7 @@ public static class ModuleBuilder
         int index,
         ReadOnlySpan<(string? Name, ConstId Value)> arguments)
     {
-        int start = module.AttributeArgs.Count();
+        int start = module.AttributeArgs.Count;
         foreach ((string? Name, ConstId Value) argument in arguments)
         {
             module.AttributeArgs.Add(new AttributeArg(
@@ -773,7 +773,7 @@ public static class ModuleBuilder
         this ref Module module,
         ReadOnlySpan<AttributeSpec> attributes)
     {
-        int start = module.Attributes.Count();
+        int start = module.Attributes.Count;
         foreach (AttributeSpec attribute in attributes)
         {
             module.Attributes.Add(new AttributeNode(
@@ -800,7 +800,7 @@ public static class ModuleBuilder
         }
 
         IdRange tail = module.AddAttributes(added);
-        int start = module.Attributes.Count();
+        int start = module.Attributes.Count;
         for (int i = 0; i < existing.Count; i++)
         {
             module.Attributes.Add(module.Attributes[existing.Start + i]);
@@ -823,7 +823,7 @@ static class ModuleBuilderTests
     [Test]
     static Result DeclarationsKeepTheirMembersAndKeys()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId i32 = module.Primitive(TypeKind.I32);
@@ -899,7 +899,7 @@ static class ModuleBuilderTests
     [Test]
     static Result ConstantsAndTypesOfEveryShapeAreInterned()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId i32 = module.Primitive(TypeKind.I32);

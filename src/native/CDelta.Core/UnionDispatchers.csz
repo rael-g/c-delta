@@ -34,7 +34,7 @@ public partial struct Instantiator<TProvider>
         var declared = new List<ParamDecl>(_allocator);
         declared.Add(new ParamDecl(
             _destination.Intern("this"), destinationPointer, ParamMode.Value));
-        for (int i = 0; i < parameters.Count(); i++)
+        for (int i = 0; i < parameters.Count; i++)
         {
             declared.Add(new ParamDecl(
                 _destination.Intern(string.Format(_allocator, $"a{i}")),
@@ -61,7 +61,7 @@ public partial struct Instantiator<TProvider>
         LocalId self = builder.NewLocal(
             ref _destination, "this", destinationPointer, LocalKind.Param, SourceSpan.None);
         var arguments = new List<LocalId>(_allocator);
-        for (int i = 0; i < parameters.Count(); i++)
+        for (int i = 0; i < parameters.Count; i++)
         {
             arguments.Add(builder.NewLocal(
                 ref _destination,

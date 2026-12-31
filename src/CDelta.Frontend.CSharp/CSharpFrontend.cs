@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis.Operations;
@@ -367,7 +368,17 @@ public sealed partial class CSharpFrontend : IBodyProvider
     internal static bool IsDefaultBody(IMethodSymbol method) =>
         method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && TypeMapper.HasDefaultBody(method);
 
-    internal bool IsReadOnlyMember(IMethodSymbol method) => method.MethodKind != MethodKind.Constructor && (method.IsReadOnly || method.ContainingType.IsReadOnly);
+    internal bool IsReadOnlyMember(IMethodSymbol method) => method.MethodKind != MethodKind.Constructor && !method.IsInitOnly && (method.IsReadOnly || method.ContainingType.IsReadOnly);
+
+    internal static EqualsValueClauseSyntax? InitializerOf(IFieldSymbol field) =>
+        (field.AssociatedSymbol ?? field).DeclaringSyntaxReferences
+            .Select(reference => reference.GetSyntax() switch
+            {
+                VariableDeclaratorSyntax declarator => declarator.Initializer,
+                PropertyDeclarationSyntax property => property.Initializer,
+                _ => null,
+            })
+            .FirstOrDefault(initializer => initializer is not null);
 
     internal GlobalId? ImportedArrayOf(IPropertySymbol property)
     {
@@ -452,8 +463,8 @@ public sealed partial class CSharpFrontend : IBodyProvider
         }
 
         GlobalId id = Builder.DeclareGlobal(
-            KeyFor(field),
-            field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name,
+            KeyFor(field.AssociatedSymbol ?? field),
+            field.ContainingType.ToDisplayString(_typeFormat) + "." + (field.AssociatedSymbol ?? field).Name,
             SpanOf(location),
             Origin.FromSource(module.Intern(Language)),
             type,
@@ -542,13 +553,8 @@ public sealed partial class CSharpFrontend : IBodyProvider
     private (TypeId Type, ConstId Initializer) ArrayGlobal(IFieldSymbol field, IArrayTypeSymbol array, Location location)
     {
         TypeId element = _types.Map(array.ElementType, location);
-        foreach (SyntaxReference reference in field.DeclaringSyntaxReferences)
+        if (InitializerOf(field) is { } initializer)
         {
-            if (reference.GetSyntax() is not Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer: { } initializer })
-            {
-                continue;
-            }
-
             SemanticModel model = ModelOf(initializer.SyntaxTree);
             IOperation? written = model.GetOperation(initializer.Value);
             if (written is IInvocationOperation { TargetMethod.ReturnType: IArrayTypeSymbol } computed)
@@ -570,29 +576,28 @@ public sealed partial class CSharpFrontend : IBodyProvider
                 Microsoft.CodeAnalysis.CSharp.Syntax.ImplicitArrayCreationExpressionSyntax implicitArray => implicitArray.Initializer.Expressions,
                 _ => null,
             };
-            if (items is null)
+            if (items is not null)
             {
-                Report(DiagnosticCode.CD4006, initializer.GetLocation(), "this initializer is not a list of constants");
-                break;
+                var constants = new List<ConstId>();
+                foreach (Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax item in items)
+                {
+                    Optional<object?> value = model.GetConstantValue(item);
+                    if (!value.HasValue)
+                    {
+                        Report(DiagnosticCode.CD4006, item.GetLocation(), "this element is not a constant");
+                        constants.Add(ZeroConstant(element));
+                    }
+                    else
+                    {
+                        constants.Add(ConstantOf(value.Value, element, array.ElementType));
+                    }
+                }
+
+                TypeId listed = Builder.ArrayOf(element, constants.Count);
+                return (listed, Builder.AggregateConstant(listed, constants));
             }
 
-            var constants = new List<ConstId>();
-            foreach (Microsoft.CodeAnalysis.CSharp.Syntax.ExpressionSyntax item in items)
-            {
-                Optional<object?> value = model.GetConstantValue(item);
-                if (!value.HasValue)
-                {
-                    Report(DiagnosticCode.CD4006, item.GetLocation(), "this element is not a constant");
-                    constants.Add(ZeroConstant(element));
-                }
-                else
-                {
-                    constants.Add(ConstantOf(value.Value, element, array.ElementType));
-                }
-            }
-
-            TypeId listed = Builder.ArrayOf(element, constants.Count);
-            return (listed, Builder.AggregateConstant(listed, constants));
+            Report(DiagnosticCode.CD4006, initializer.GetLocation(), "this initializer is not a list of constants");
         }
 
         TypeId empty = Builder.ArrayOf(element, 0);
@@ -601,22 +606,13 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     private ConstId StaticInitializer(IFieldSymbol field, TypeId type, Location location)
     {
-        foreach (SyntaxReference reference in field.DeclaringSyntaxReferences)
+        if (InitializerOf(field) is not { } initializer)
         {
-            if (reference.GetSyntax() is Microsoft.CodeAnalysis.CSharp.Syntax.VariableDeclaratorSyntax { Initializer: { } initializer })
-            {
-                SemanticModel model = ModelOf(initializer.SyntaxTree);
-                Optional<object?> constant = model.GetConstantValue(initializer.Value);
-                if (constant.HasValue)
-                {
-                    return ConstantOf(constant.Value, type, field.Type);
-                }
-
-                return ConstId.None;
-            }
+            return ZeroConstant(type);
         }
 
-        return ZeroConstant(type);
+        Optional<object?> constant = ModelOf(initializer.SyntaxTree).GetConstantValue(initializer.Value);
+        return constant.HasValue ? ConstantOf(constant.Value, type, field.Type) : ConstId.None;
     }
 
     internal void CopyCompilerAttributes(IMethodSymbol method, FunctionId function)
@@ -721,10 +717,10 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     private FunctionId DeclareInitializer(IFieldSymbol field, TypeId type, Location location)
     {
-        string global = KeyFor(field);
+        string global = KeyFor(field.AssociatedSymbol ?? field);
         FunctionId id = Builder.DeclareFunction(
             global + InitializerKeySuffix,
-            field.ContainingType.ToDisplayString(_typeFormat) + "." + field.Name + InitializerKeySuffix,
+            field.ContainingType.ToDisplayString(_typeFormat) + "." + (field.AssociatedSymbol ?? field).Name + InitializerKeySuffix,
             SpanOf(location),
             Origin.FromSource(Module.Intern(Language)),
             [],
@@ -1120,7 +1116,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
             var methods = new List<ImplMethod>();
             foreach (IMethodSymbol member in contract.AllInterfaces.Prepend(contract).SelectMany(candidate => candidate.GetMembers().OfType<IMethodSymbol>()))
             {
-                if (member.MethodKind is not (MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.UserDefinedOperator)
+                if (!TypeMapper.IsContractMember(member)
                     || ImplementationOf(type, member) is not IMethodSymbol implementation)
                 {
                     continue;

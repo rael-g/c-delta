@@ -488,7 +488,7 @@ internal static unsafe class CConstants
     [Test]
     static Result ALiteralCannotSpellAMarker()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         return Assert.Equal(
             "\"\\100@ENTRY\\100@ a@b\"", StringLiteral(arena, "@@ENTRY@@ a@b"u8));

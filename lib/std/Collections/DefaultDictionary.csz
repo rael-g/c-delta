@@ -14,7 +14,7 @@ public struct Dictionary<TKey, TValue> : IDisposable
     }
 
     /// <summary>Returns the number of entries.</summary>
-    public readonly int Count() => _table.Count();
+    public readonly int Count => _table.Count;
 
     /// <summary>Returns the value of <c>key</c>; a missing key is illegal behavior.</summary>
     public TValue this[TKey key] => _table[key];
@@ -86,8 +86,8 @@ static unsafe class DefaultDictionaryTests
     [Test]
     static Result ItDelegatesToTheTableOfTheDefaultComparer()
     {
-        var table = new Dictionary<int, int>(Testing.Allocator());
-        Assert.Equal(0, table.Count()).Try();
+        var table = new Dictionary<int, int>(Testing.Allocator);
+        Assert.Equal(0, table.Count).Try();
         Assert.Ok(table.Add(1, 10)).Try();
         Assert.Error(CollectionError.DuplicateKey, table.Add(1, 11)).Try();
         Assert.True(table.TryAdd(2, 20)).Try();
@@ -105,7 +105,7 @@ static unsafe class DefaultDictionaryTests
         Assert.True(table.Remove(1)).Try();
         Assert.True(table.Remove(2, out value)).Try();
         Assert.Equal(20, value).Try();
-        Assert.Equal(1, table.Count()).Try();
+        Assert.Equal(1, table.Count).Try();
         table.Dispose();
         return default;
     }
@@ -113,7 +113,7 @@ static unsafe class DefaultDictionaryTests
     [Test]
     static Result ReservationAndWithinCapacityAdds()
     {
-        var table = new Dictionary<int, int>(Testing.Allocator());
+        var table = new Dictionary<int, int>(Testing.Allocator);
         Assert.Error(CollectionError.CapacityExceeded, table.AddWithinCapacity(1, 1)).Try();
         int capacity = table.EnsureCapacity(2);
         Assert.True(capacity >= 2).Try();
@@ -126,7 +126,7 @@ static unsafe class DefaultDictionaryTests
     [Test]
     static Result ClearAndEnumerate()
     {
-        var table = new Dictionary<int, int>(Testing.Allocator());
+        var table = new Dictionary<int, int>(Testing.Allocator);
         table.Add(1, 10).Try();
         table.Add(2, 20).Try();
         int sum = 0;
@@ -137,7 +137,7 @@ static unsafe class DefaultDictionaryTests
 
         Assert.Equal(33, sum).Try();
         table.Clear();
-        Assert.Equal(0, table.Count()).Try();
+        Assert.Equal(0, table.Count).Try();
         table.Dispose();
         return default;
     }

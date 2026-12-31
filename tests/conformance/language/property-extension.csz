@@ -1,0 +1,43 @@
+struct Point
+{
+    public int X;
+    public int Y;
+}
+
+static class PointExtensions
+{
+    extension(ref Point point)
+    {
+        public int Sum
+        {
+            get => point.X + point.Y;
+            set => point.X = value - point.Y;
+        }
+    }
+
+    extension(in Point point)
+    {
+        public int Product => point.X * point.Y;
+    }
+
+    extension(Point)
+    {
+        public static int Dimensions => 2;
+    }
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Point point = new() { X = 1, Y = 2 };
+        point.Sum += 4;
+        point.Sum++;
+        if (point.X != 6 || point.Sum != 8 || point.Product != 12)
+        {
+            return 1;
+        }
+
+        return Point.Dimensions == 2 ? 0 : 2;
+    }
+}

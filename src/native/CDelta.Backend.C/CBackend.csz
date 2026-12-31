@@ -222,7 +222,7 @@ public static class CBackend
             AppendBlock(ref text, CPrelude.PanicPrototype);
         }
 
-        if (state.FloatCasts.Count() > 0)
+        if (state.FloatCasts.Count > 0)
         {
             AppendBlock(ref text, FloatCastHelpers(ref module, ref state));
         }
@@ -233,7 +233,7 @@ public static class CBackend
         }
 
         List<StructId> structOrder = CStructWriter.DependencyOrder(ref module);
-        if (structOrder.Count() > 0)
+        if (structOrder.Count > 0)
         {
             AppendBlock(ref text, CStructWriter.ForwardDeclarations(
                 ref module, ref names, structOrder.AsSpan()));
@@ -248,7 +248,7 @@ public static class CBackend
             }
         }
 
-        if (opaques.Length() > 0)
+        if (opaques.Length > 0)
         {
             AppendBlock(ref text, opaques.AsString());
         }
@@ -266,12 +266,12 @@ public static class CBackend
             enums.Append($"typedef {underlying} {names.Enum(id)};\n");
         }
 
-        if (enums.Length() > 0)
+        if (enums.Length > 0)
         {
             AppendBlock(ref text, enums.AsString());
         }
 
-        if (state.ErrorFromEnums.Count() + state.ErrorToEnums.Count() > 0)
+        if (state.ErrorFromEnums.Count + state.ErrorToEnums.Count > 0)
         {
             AppendBlock(ref text, ErrorHelpers(ref module, ref names, ref state));
         }
@@ -295,7 +295,7 @@ public static class CBackend
 
         var unions = new StringBuilder(allocator);
         var declaredUnions = new HashSet<int>(allocator);
-        for (int i = 0; i < module.Types.Count(); i++)
+        for (int i = 0; i < module.Types.Count; i++)
         {
             TypeNode node = module.Types[i];
             if (node.Kind == TypeKind.Union && declaredUnions.Add(node.A))
@@ -304,7 +304,7 @@ public static class CBackend
             }
         }
 
-        if (unions.Length() > 0)
+        if (unions.Length > 0)
         {
             AppendBlock(ref text, unions.AsString());
         }
@@ -312,7 +312,7 @@ public static class CBackend
         var emitted = new HashSet<string>(allocator);
         var slices = new StringBuilder(allocator);
         var declaredElements = new HashSet<string>(allocator);
-        for (int i = 0; i < module.Types.Count(); i++)
+        for (int i = 0; i < module.Types.Count; i++)
         {
             TypeNode node = module.Types[i];
             if (node.Kind == TypeKind.Slice
@@ -333,14 +333,14 @@ public static class CBackend
             }
         }
 
-        if (slices.Length() > 0)
+        if (slices.Length > 0)
         {
             AppendBlock(ref text, slices.AsString());
         }
 
         var signatureElements = new StringBuilder(allocator);
         var functionPointers = new StringBuilder(allocator);
-        for (int i = 0; i < module.Types.Count(); i++)
+        for (int i = 0; i < module.Types.Count; i++)
         {
             if (module.Types[i].Kind == TypeKind.Fn
                 && !IrTypes.ContainsComptimeOnly(ref module, new TypeId(i)))
@@ -360,12 +360,12 @@ public static class CBackend
             }
         }
 
-        if (signatureElements.Length() > 0)
+        if (signatureElements.Length > 0)
         {
             AppendBlock(ref text, signatureElements.AsString());
         }
 
-        if (functionPointers.Length() > 0)
+        if (functionPointers.Length > 0)
         {
             AppendBlock(ref text, functionPointers.AsString());
         }
@@ -387,7 +387,7 @@ public static class CBackend
 
         List<TypeEntry> typeOrder =
             CStructWriter.TypeOrder(ref module, structOrder.AsSpan());
-        if (typeOrder.Count() > 0)
+        if (typeOrder.Count > 0)
         {
             AppendBlock(ref text, CStructWriter.Definitions(
                 ref module,
@@ -412,7 +412,7 @@ public static class CBackend
         }
 
         AppendBlock(ref text, prototypes.AsString());
-        if (state.AdapterNames.Count() > 0)
+        if (state.AdapterNames.Count > 0)
         {
             var adapters = new List<string>(allocator);
             foreach (string name in state.SortedAdapterNames())
@@ -423,7 +423,7 @@ public static class CBackend
             AppendBlock(ref text, CText.Join(allocator, "\n", adapters.AsSpan()));
         }
 
-        if (module.Impls.Count() > 0)
+        if (module.Impls.Count > 0)
         {
             AppendBlock(ref text, DispatchTables(ref module, ref names, ref state));
         }
@@ -433,7 +433,7 @@ public static class CBackend
             AppendBlock(ref text, PanicDispatch(ref module, ref names, panicHandler, handled));
         }
 
-        if (globals.Length() > 0)
+        if (globals.Length > 0)
         {
             AppendBlock(ref text, globals.AsString());
         }
@@ -638,7 +638,7 @@ public static class CBackend
 
     public static int ImplOf(ref Module module, TypeId type, TypeId contract)
     {
-        for (int index = 0; index < module.Impls.Count(); index++)
+        for (int index = 0; index < module.Impls.Count; index++)
         {
             if (module.Impls[index].Type == type && module.Impls[index].Interface == contract)
             {
@@ -654,23 +654,23 @@ public static class CBackend
     {
         IAllocator allocator = module.Allocator;
         var text = new StringBuilder(allocator);
-        for (int index = 0; index < module.Impls.Count(); index++)
+        for (int index = 0; index < module.Impls.Count; index++)
         {
             ImplDecl declared = module.Impls[index];
-            int size = IrTypes.FlatMethods(ref module, declared.Interface).Count()
-                + IrTypes.ExtendedInterfaces(ref module, declared.Interface).Count();
+            int size = IrTypes.FlatMethods(ref module, declared.Interface).Count
+                + IrTypes.ExtendedInterfaces(ref module, declared.Interface).Count;
             string table = TableName(allocator, index);
             int slots = size < MinimumTableSlots ? MinimumTableSlots : size;
             text.Append($"static const cd_slot {table}[{slots}];\n");
         }
 
-        for (int index = 0; index < module.Impls.Count(); index++)
+        for (int index = 0; index < module.Impls.Count; index++)
         {
             ImplDecl impl = module.Impls[index];
             var entries = new List<string>(allocator);
             List<(TypeId Owner, InterfaceMethod Method)> flat =
                 IrTypes.FlatMethods(ref module, impl.Interface);
-            for (int slot = 0; slot < flat.Count(); slot++)
+            for (int slot = 0; slot < flat.Count; slot++)
             {
                 (_, InterfaceMethod method) = flat[slot];
                 string entry = EmptySlot;
@@ -707,7 +707,7 @@ public static class CBackend
                 entries.Add(string.Concat(allocator, "{ .up = ", table, " }"));
             }
 
-            if (entries.Count() < MinimumTableSlots)
+            if (entries.Count < MinimumTableSlots)
             {
                 entries.Add(EmptySlot);
             }
@@ -760,7 +760,7 @@ public static class CBackend
         declared.Append("void* self");
         var passed = new StringBuilder(allocator);
         passed.Append($"({self})self");
-        for (int i = 0; i < parameters.Count(); i++)
+        for (int i = 0; i < parameters.Count; i++)
         {
             string type = CTypes.Spell(ref module, ref names, parameters[i]);
             declared.Append($", {type} a{i}");
@@ -1018,7 +1018,7 @@ public static class CBackend
 
     private static FunctionId? PanicHandler(ref Module module)
     {
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             for (int a = 0; a < function.Attributes.Count; a++)
@@ -1043,7 +1043,7 @@ public static class CBackend
             string.Concat(allocator, "    ", CPrelude.FaultFramesMarker, "\n"),
             framed ? string.Concat(allocator, CPrelude.FaultFramesSet, "\n") : "");
         string probed = "";
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             if (module.Text(module.Globals[i].Key).EndsWith(AccessFaultProbeKeySuffix))
             {

@@ -22,7 +22,7 @@ static class Program
 
     static Result Main()
     {
-        IAllocator allocator = Heap.C();
+        IAllocator allocator = Heap.C;
         Console.WriteLine($"settings {Settings(allocator).Try()}");
         return default;
     }

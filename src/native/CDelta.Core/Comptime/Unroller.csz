@@ -58,7 +58,7 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        if (loops.Count() == 0)
+        if (loops.Count == 0)
         {
             return false;
         }
@@ -71,7 +71,7 @@ public partial struct Instantiator<TProvider>
             Quota = quota,
         };
         bool unrolled = false;
-        for (int i = 0; i < loops.Count() && !unrolled; i++)
+        for (int i = 0; i < loops.Count && !unrolled; i++)
         {
             if (!unrolling.Quota.Exceeded)
             {
@@ -101,7 +101,7 @@ public partial struct Instantiator<TProvider>
     private HashSet<int> UntrackedLocals(ref Body body)
     {
         var untracked = new HashSet<int>(_allocator);
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (body.Locals[i].Kind == LocalKind.Param)
             {
@@ -109,7 +109,7 @@ public partial struct Instantiator<TProvider>
             }
         }
 
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
             {
@@ -255,7 +255,7 @@ public partial struct Instantiator<TProvider>
         var entries = new Dictionary<int, Dictionary<int, Value>>(_allocator);
         _ = entries.TryAdd(start, initial);
         var exits = new HashSet<int>(_allocator);
-        Span<bool> pending = Mem.AllocSpan<bool>(_allocator, body.Blocks.Count());
+        Span<bool> pending = Mem.AllocSpan<bool>(_allocator, body.Blocks.Count);
         for (int i = 0; i < pending.Length; i++)
         {
             pending[i] = i == start;
@@ -268,7 +268,7 @@ public partial struct Instantiator<TProvider>
             pending[index] = false;
             Dictionary<int, Value> entered = entries[index];
             Dictionary<int, Value> known = CopyKnown(ref entered);
-            int count = body.Blocks[index].Statements.Count();
+            int count = body.Blocks[index].Statements.Count;
             for (int i = 0; i < count; i++)
             {
                 StatementId id = body.Blocks[index].Statements[i];
@@ -326,7 +326,7 @@ public partial struct Instantiator<TProvider>
                     }
 
                     Dictionary<int, Value> met = Meet(ref existing, ref known);
-                    if (met.Count() != existing.Count())
+                    if (met.Count != existing.Count)
                     {
                         entries.GetValueRefOrAddDefault(next, out _) = met;
                         pending[next] = true;
@@ -362,7 +362,7 @@ public partial struct Instantiator<TProvider>
         {
             Entries = entries,
             Arriving = arriving,
-            DecidedExit = exits.Count() > 0,
+            DecidedExit = exits.Count > 0,
         };
     }
 
@@ -472,7 +472,7 @@ public partial struct Instantiator<TProvider>
     {
         var starts = new List<Dictionary<int, int>>(_allocator);
         var order = new List<List<int>>(_allocator);
-        int next = body.Blocks.Count();
+        int next = body.Blocks.Count;
         foreach (Flow flow in iterations.AsSpan())
         {
             var blocks = new List<int>(_allocator);
@@ -499,12 +499,12 @@ public partial struct Instantiator<TProvider>
         }
 
         repeated.AsSpan().Sort();
-        for (int i = 0; i < iterations.Count(); i++)
+        for (int i = 0; i < iterations.Count; i++)
         {
             var locals = new Dictionary<int, int>(_allocator);
             foreach (int item in repeated.AsSpan())
             {
-                _ = locals.TryAdd(item, body.Locals.Count());
+                _ = locals.TryAdd(item, body.Locals.Count);
                 LocalDecl declared = body.Locals[item];
                 body.Locals.Add(declared);
             }
@@ -530,7 +530,7 @@ public partial struct Instantiator<TProvider>
                 if (terminator is { } ending)
                 {
                     Dictionary<int, int> here = starts[i];
-                    int back = i + 1 < starts.Count()
+                    int back = i + 1 < starts.Count
                         ? starts[i + 1][loop.Header]
                         : BlockId.None.Index;
                     BlockId? decided = DecidedTarget(
@@ -640,7 +640,7 @@ public partial struct Instantiator<TProvider>
                     ref unrolling, ref body, ref known, argument, statement.Span));
             }
 
-            var range = new IdRange(body.Args.Count(), args.Count());
+            var range = new IdRange(body.Args.Count, args.Count);
             body.Args.AddRange(args.AsSpan());
             Rvalue specialized = rvalue;
             specialized.A = SpecializeOperand(
@@ -691,14 +691,14 @@ public partial struct Instantiator<TProvider>
     private static OperandId ConstantOperand(ref Body body, ConstId constant)
     {
         body.Operands.Add(new Operand(OperandKind.Const, constant.Index));
-        return new OperandId(body.Operands.Count() - 1);
+        return new OperandId(body.Operands.Count - 1);
     }
 
     private HashSet<int> IterationLocals(ref Body body, Loop loop)
     {
         var inside = new HashSet<int>(_allocator);
         var outside = new HashSet<int>(_allocator);
-        for (int i = 0; i < body.Blocks.Count(); i++)
+        for (int i = 0; i < body.Blocks.Count; i++)
         {
             LocalUses uses = LocalUses.Of(_allocator, ref body, i);
             bool within = loop.Blocks.Contains(i);
@@ -740,7 +740,7 @@ public partial struct Instantiator<TProvider>
         copy.Operand = CopyOperand(
             ref unrolling, ref body, ref locals, statement.Operand);
         body.Statements.Add(copy);
-        return new StatementId(body.Statements.Count() - 1);
+        return new StatementId(body.Statements.Count - 1);
     }
 
     private OperandId CopyOperand(
@@ -759,7 +759,7 @@ public partial struct Instantiator<TProvider>
             ref unrolling, ref body, ref locals, new PlaceId(operand.A));
         operand.A = place.Index;
         body.Operands.Add(operand);
-        return new OperandId(body.Operands.Count() - 1);
+        return new OperandId(body.Operands.Count - 1);
     }
 
     private IdRange CopyCases(
@@ -774,7 +774,7 @@ public partial struct Instantiator<TProvider>
             return cases;
         }
 
-        var range = new IdRange(body.SwitchCases.Count(), cases.Count);
+        var range = new IdRange(body.SwitchCases.Count, cases.Count);
         for (int i = 0; i < cases.Count; i++)
         {
             SwitchCase item = body.SwitchCases[cases.Start + i];
@@ -808,7 +808,7 @@ public partial struct Instantiator<TProvider>
                     ref unrolling, ref body, ref locals, argument));
             }
 
-            args = new IdRange(body.Args.Count(), copies.Count());
+            args = new IdRange(body.Args.Count, copies.Count);
             body.Args.AddRange(copies.AsSpan());
         }
 
@@ -837,9 +837,9 @@ public partial struct Instantiator<TProvider>
             origin = earlier;
         }
 
-        unrolling.Origins.GetValueRefOrAddDefault(body.Rvalues.Count(), out _) = origin;
+        unrolling.Origins.GetValueRefOrAddDefault(body.Rvalues.Count, out _) = origin;
         body.Rvalues.Add(copy);
-        return new RvalueId(body.Rvalues.Count() - 1);
+        return new RvalueId(body.Rvalues.Count - 1);
     }
 
     private PlaceId CopyPlace(
@@ -871,7 +871,7 @@ public partial struct Instantiator<TProvider>
                 copies.Add(item);
             }
 
-            projections = new IdRange(body.Projections.Count(), copies.Count());
+            projections = new IdRange(body.Projections.Count, copies.Count);
             body.Projections.AddRange(copies.AsSpan());
         }
 
@@ -883,6 +883,6 @@ public partial struct Instantiator<TProvider>
 
         place.Projections = projections;
         body.Places.Add(place);
-        return new PlaceId(body.Places.Count() - 1);
+        return new PlaceId(body.Places.Count - 1);
     }
 }

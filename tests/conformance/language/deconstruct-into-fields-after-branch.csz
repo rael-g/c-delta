@@ -1,0 +1,16 @@
+struct Pair
+{
+    public int First;
+    public int Second;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Pair pair = default;
+        bool high = pair.First == 0;
+        (pair.First, pair.Second) = (1, high ? 2 : 3);
+        return pair.First == 1 && pair.Second == 2 ? 0 : 1;
+    }
+}

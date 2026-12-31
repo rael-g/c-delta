@@ -12,7 +12,7 @@ public static class LayoutPass
     public static void Run(ref Module module, Target target, ref DiagnosticBag diagnostics)
     {
         TypeLayouts layouts = Compute(ref module, target);
-        for (int f = 0; f < module.Functions.Count(); f++)
+        for (int f = 0; f < module.Functions.Count; f++)
         {
             if (module.Bodies[f].HasValue)
             {
@@ -25,12 +25,12 @@ public static class LayoutPass
     internal static TypeLayouts Compute(ref Module module, Target target)
     {
         var layouts = new TypeLayouts(ref module, target);
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             _ = layouts.OfStruct(ref module, new StructId(i));
         }
 
-        for (int i = 0; i < module.Unions.Count(); i++)
+        for (int i = 0; i < module.Unions.Count; i++)
         {
             _ = layouts.OfUnion(ref module, new UnionId(i));
         }
@@ -44,7 +44,7 @@ public static class LayoutPass
         ref Body body,
         ref DiagnosticBag diagnostics)
     {
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             Block block = body.Blocks[b];
             foreach (StatementId id in block.Statements.AsSpan())
@@ -165,7 +165,7 @@ static class LayoutPassTests
     [Test]
     static Result AutoSortsByDecreasingAlignmentKeepingTheOrderOfEquals()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
         Span<TypeKind> types = [TypeKind.I8, TypeKind.I64, TypeKind.I8, TypeKind.I32];
@@ -185,7 +185,7 @@ static class LayoutPassTests
     [Test]
     static Result ExplicitOffsetsMakeAUnion()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
         Span<TypeKind> types = [TypeKind.I32, TypeKind.F64, TypeKind.I8];
@@ -206,7 +206,7 @@ static class LayoutPassTests
     [Test]
     static Result ExplicitSizeIsTheMaximumEndRoundedToTheAlignment()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
         Span<TypeKind> types = [TypeKind.I32, TypeKind.I32];
@@ -221,7 +221,7 @@ static class LayoutPassTests
     [Test]
     static Result MinimumSizeGrowsTheStruct()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
         Span<TypeKind> types = [TypeKind.I32];
@@ -236,7 +236,7 @@ static class LayoutPassTests
     [Test]
     static Result MinimumSizeIsRoundedToTheAlignment()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
         Span<TypeKind> types = [TypeKind.I64];
@@ -250,7 +250,7 @@ static class LayoutPassTests
     [Test]
     static Result AnEmptyStructHasSizeOneAndAlignmentOne()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Layouts");
 

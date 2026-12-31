@@ -57,9 +57,9 @@ public static class Folding
 
     private static void RemoveWrites(ref Body body, int local, bool assignmentsOnly)
     {
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
-            for (int i = body.Blocks[b].Statements.Count() - 1; i >= 0; i--)
+            for (int i = body.Blocks[b].Statements.Count - 1; i >= 0; i--)
             {
                 Statement statement = body.Statements[body.Blocks[b].Statements[i].Index];
                 if (assignmentsOnly && statement.Kind != StatementKind.Assign)
@@ -85,7 +85,7 @@ public static class Folding
         ref Module module, ref Body body, IAllocator allocator)
     {
         var read = new HashSet<int>(allocator);
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             LocalUses uses = LocalUses.Of(allocator, ref body, b);
             foreach (int local in uses.Read)
@@ -95,9 +95,9 @@ public static class Folding
         }
 
         bool dropped = false;
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
-            for (int i = body.Blocks[b].Statements.Count() - 1; i >= 0; i--)
+            for (int i = body.Blocks[b].Statements.Count - 1; i >= 0; i--)
             {
                 Statement statement = body.Statements[body.Blocks[b].Statements[i].Index];
                 if (IsUnreadView(ref module, ref body, statement, ref read))
@@ -153,7 +153,7 @@ public static class Folding
         {
             changed = DropUnreadViews(ref module, ref body, allocator);
             var used = new HashSet<int>(allocator);
-            for (int b = 0; b < body.Blocks.Count(); b++)
+            for (int b = 0; b < body.Blocks.Count; b++)
             {
                 LocalUses uses = LocalUses.Of(allocator, ref body, b);
                 foreach (int local in dropWrites ? uses.Read : uses.All)
@@ -162,7 +162,7 @@ public static class Folding
                 }
             }
 
-            for (int local = 0; local < body.Locals.Count(); local++)
+            for (int local = 0; local < body.Locals.Count; local++)
             {
                 if (erased.Contains(local) || used.Contains(local)
                     || body.Locals[local].Kind == LocalKind.Param
@@ -188,7 +188,7 @@ public static class Folding
     {
         TypeId boolean = module.Primitive(TypeKind.Bool);
         bool folded = false;
-        for (int i = 0; i < body.Rvalues.Count(); i++)
+        for (int i = 0; i < body.Rvalues.Count; i++)
         {
             Rvalue rvalue = body.Rvalues[i];
             if (rvalue.Kind != RvalueKind.Binop
@@ -204,7 +204,7 @@ public static class Folding
                 OperandKind.Const, module.BoolConstant(boolean, value).Index));
             rvalue.Kind = RvalueKind.Use;
             rvalue.Op = 0;
-            rvalue.A = new OperandId(body.Operands.Count() - 1);
+            rvalue.A = new OperandId(body.Operands.Count - 1);
             rvalue.B = OperandId.None;
             body.Rvalues[i] = rvalue;
             folded = true;
@@ -230,7 +230,7 @@ public static class Folding
     {
         var writes = new Dictionary<int, int>(allocator);
         var assigned = new Dictionary<int, StatementId>(allocator);
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
             {
@@ -293,7 +293,7 @@ public static class Folding
     public static bool Substitute(ref Body body, ref Dictionary<int, ConstId> known)
     {
         bool changed = false;
-        for (int i = 0; i < body.Operands.Count(); i++)
+        for (int i = 0; i < body.Operands.Count; i++)
         {
             Operand operand = body.Operands[i];
             if (operand.Kind != OperandKind.Copy)
@@ -316,7 +316,7 @@ public static class Folding
     public static bool FoldBranches(ref Module module, ref Body body)
     {
         bool folded = false;
-        for (int i = 0; i < body.Blocks.Count(); i++)
+        for (int i = 0; i < body.Blocks.Count; i++)
         {
             if (!(body.Blocks[i].Terminator is { } terminator)
                 || terminator.Kind is not (TermKind.Branch or TermKind.Switch))
@@ -373,13 +373,13 @@ public static class Folding
 
     public static void RemoveUnreachable(ref Body body, IAllocator allocator)
     {
-        Span<bool> reached = Mem.AllocSpan<bool>(allocator, body.Blocks.Count());
+        Span<bool> reached = Mem.AllocSpan<bool>(allocator, body.Blocks.Count);
         var pending = new List<int>(allocator);
         pending.Add(0);
-        while (pending.Count() > 0)
+        while (pending.Count > 0)
         {
-            int index = pending[pending.Count() - 1];
-            pending.RemoveAt(pending.Count() - 1);
+            int index = pending[pending.Count - 1];
+            pending.RemoveAt(pending.Count - 1);
             if (reached[index])
             {
                 continue;
@@ -401,14 +401,14 @@ public static class Folding
         var kept = new List<Block>(allocator);
         for (int i = 0; i < reached.Length; i++)
         {
-            renumbered[i] = kept.Count();
+            renumbered[i] = kept.Count;
             if (reached[i])
             {
                 kept.Add(body.Blocks[i]);
             }
         }
 
-        for (int i = 0; i < kept.Count(); i++)
+        for (int i = 0; i < kept.Count; i++)
         {
             if (kept[i].Terminator is { } terminator)
             {
@@ -418,7 +418,7 @@ public static class Folding
             }
         }
 
-        for (int i = 0; i < body.SwitchCases.Count(); i++)
+        for (int i = 0; i < body.SwitchCases.Count; i++)
         {
             BlockId moved = Renumber(renumbered, body.SwitchCases[i].Target);
             body.SwitchCases[i].Target = moved;

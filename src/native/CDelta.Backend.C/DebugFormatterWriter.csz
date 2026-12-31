@@ -88,7 +88,7 @@ internal struct DebugFormatterWriter
             _errors.GetValueRefOrAddDefault(error.Value, out _) = error.Key;
         }
 
-        for (int i = 0; i < module.Types.Count(); i++)
+        for (int i = 0; i < module.Types.Count; i++)
         {
             TypeNode node = module.Types[i];
             if (CTypes.HasSpelling(ref module, node))
@@ -356,7 +356,7 @@ internal struct DebugFormatterWriter
         var text = new StringBuilder(_allocator);
         text.Append("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
         text.Append($"<AutoVisualizer xmlns=\"{NatvisNamespace}\"");
-        if (_slices.Count() + _optionals.Count() + _results.Count() + _unions.Count() == 0)
+        if (_slices.Count + _optionals.Count + _results.Count + _unions.Count == 0)
         {
             text.Append(" />");
             return text.AsString();

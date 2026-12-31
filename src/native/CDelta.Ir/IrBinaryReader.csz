@@ -84,9 +84,9 @@ public static class IrBinaryReader
     {
         foreach (string value in cursor.Texts())
         {
-            int count = module.Strings.Count();
+            int count = module.Strings.Count;
             _ = module.Intern(value);
-            if (module.Strings.Count() == count)
+            if (module.Strings.Count == count)
             {
                 module.Strings.Add(string.Concat(module.Allocator, value));
             }
@@ -95,9 +95,9 @@ public static class IrBinaryReader
         for (int i = cursor.Count(); i > 0; i--)
         {
             var node = new TypeNode((TypeKind)cursor.Int(), (TypeFlags)cursor.Int(), cursor.Int(), cursor.Int());
-            int count = module.Types.Count();
+            int count = module.Types.Count;
             _ = module.Type(node);
-            if (module.Types.Count() == count)
+            if (module.Types.Count == count)
             {
                 module.Types.Add(node);
             }
@@ -106,9 +106,9 @@ public static class IrBinaryReader
         for (int i = cursor.Count(); i > 0; i--)
         {
             var node = new SigNode((CallConv)cursor.Int(), new TypeListId(cursor.Int()), cursor.TypeId(), (ParamMode)cursor.Int(), cursor.Bool());
-            int count = module.Sigs.Count();
+            int count = module.Sigs.Count;
             _ = module.Sig(node);
-            if (module.Sigs.Count() == count)
+            if (module.Sigs.Count == count)
             {
                 module.Sigs.Add(node);
             }
@@ -122,9 +122,9 @@ public static class IrBinaryReader
                 list[item] = cursor.Int();
             }
 
-            int count = module.TypeLists.Count();
+            int count = module.TypeLists.Count;
             _ = module.TypeList(list);
-            if (module.TypeLists.Count() == count)
+            if (module.TypeLists.Count == count)
             {
                 module.TypeLists.Add(list);
             }
@@ -144,9 +144,9 @@ public static class IrBinaryReader
                 new BytesId(cursor.Int()),
                 new TypeListId(cursor.Int()),
                 cursor.Int());
-            int count = module.Constants.Count();
+            int count = module.Constants.Count;
             _ = module.Constant(node);
-            if (module.Constants.Count() == count)
+            if (module.Constants.Count == count)
             {
                 module.Constants.Add(node);
             }
@@ -155,9 +155,9 @@ public static class IrBinaryReader
         for (int i = cursor.Count(); i > 0; i--)
         {
             ReadOnlySpan<byte> data = Mem.Dupe<byte>(module.Allocator, cursor.Take(cursor.Int()));
-            int count = module.Bytes.Count();
+            int count = module.Bytes.Count;
             _ = module.InternBytes(data);
-            if (module.Bytes.Count() == count)
+            if (module.Bytes.Count == count)
             {
                 module.Bytes.Add(data);
             }
@@ -512,7 +512,7 @@ public static class IrBinaryReader
     private static bool TryIndex(ref Module module)
     {
         bool indexed = true;
-        for (int i = 0; i < module.Enums.Count(); i++)
+        for (int i = 0; i < module.Enums.Count; i++)
         {
             if (TryKey(ref module, module.Enums[i].Key, out string key))
             {
@@ -524,7 +524,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Opaques.Count(); i++)
+        for (int i = 0; i < module.Opaques.Count; i++)
         {
             if (TryKey(ref module, module.Opaques[i].Key, out string key))
             {
@@ -536,7 +536,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Unions.Count(); i++)
+        for (int i = 0; i < module.Unions.Count; i++)
         {
             if (TryKey(ref module, module.Unions[i].Key, out string key))
             {
@@ -548,7 +548,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Interfaces.Count(); i++)
+        for (int i = 0; i < module.Interfaces.Count; i++)
         {
             if (TryKey(ref module, module.Interfaces[i].Key, out string key))
             {
@@ -560,7 +560,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             if (TryKey(ref module, module.Structs[i].Key, out string key))
             {
@@ -572,7 +572,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             if (TryKey(ref module, module.Globals[i].Key, out string key))
             {
@@ -584,7 +584,7 @@ public static class IrBinaryReader
             }
         }
 
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             if (TryKey(ref module, module.Functions[i].Key, out string key))
             {
@@ -602,7 +602,7 @@ public static class IrBinaryReader
     private static bool TryKey(ref Module module, StringId id, out string key)
     {
         key = "";
-        if (id.Index < 0 || id.Index >= module.Strings.Count())
+        if (id.Index < 0 || id.Index >= module.Strings.Count)
         {
             return false;
         }
@@ -617,7 +617,7 @@ static class IrBinaryTests
     [Test]
     static Result ABuiltModuleSurvivesTheBinaryFormat()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         ReadOnlySpan<byte> written = IrBinaryWriter.Write(arena, ref module);
@@ -631,7 +631,7 @@ static class IrBinaryTests
     [Test]
     static Result AnEntryEqualToTheOneBeforeItIsKept()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId i32 = module.Primitive(TypeKind.I32);
@@ -640,13 +640,13 @@ static class IrBinaryTests
 
         Module read = IrBinaryReader.Read(arena, IrBinaryWriter.Write(arena, ref module)).Value;
 
-        return Assert.Equal(2, read.Constants.Count());
+        return Assert.Equal(2, read.Constants.Count);
     }
 
     [Test]
     static Result AMessageCutShortIsNotRead()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         ReadOnlySpan<byte> written = IrBinaryWriter.Write(arena, ref module);

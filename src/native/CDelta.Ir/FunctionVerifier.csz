@@ -45,7 +45,7 @@ internal struct FunctionVerifier
         IrVerifier.Report(ref Bag, ref module, _span, _name, detail);
 
     private bool ValidType(ref Module module, TypeId type) => type.Index >= 0
-        && type.Index < module.Types.Count();
+        && type.Index < module.Types.Count;
 
     private TypeKind KindOf(ref Module module, TypeId type) => module.Types[type.Index].Kind;
 
@@ -84,14 +84,14 @@ internal struct FunctionVerifier
 
     private void VerifyBody(ref Module module, ref Body body)
     {
-        if (body.Blocks.Count() == 0)
+        if (body.Blocks.Count == 0)
         {
             Fail(ref module, "the body has no blocks");
             return;
         }
 
         var paramLocals = new List<int>(module.Allocator);
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             if (_stage != ModuleStage.Lowered
                 && ValidType(ref module, body.Locals[i].Type)
@@ -113,12 +113,12 @@ internal struct FunctionVerifier
             }
         }
 
-        if (paramLocals.Count() != _function.Params.Count)
+        if (paramLocals.Count != _function.Params.Count)
         {
             Fail(ref module, "the number of param locals differs from the parameters");
         }
 
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             VerifyBlock(ref module, ref body, b);
         }
@@ -152,7 +152,7 @@ internal struct FunctionVerifier
     private void CheckSpan(ref Module module, SourceSpan span)
     {
         if (_function.Origin.Kind != OriginKind.Synthetic
-            && (span.IsNone() || span.File.Index >= module.Sources.Count()))
+            && (span.IsNone() || span.File.Index >= module.Sources.Count))
         {
             Fail(ref module, "a statement has no span");
         }
@@ -210,7 +210,7 @@ internal struct FunctionVerifier
                 _ = PlaceType(ref module, ref body, statement.Place);
                 break;
             default:
-                if (statement.Aux < 0 || statement.Aux >= body.Locals.Count())
+                if (statement.Aux < 0 || statement.Aux >= body.Locals.Count)
                 {
                     Fail(ref module, "a statement names a missing local");
                 }
@@ -244,7 +244,7 @@ internal struct FunctionVerifier
                 {
                     SwitchCase item = body.SwitchCases[terminator.Cases.Start + i];
                     RequireBlock(ref module, ref body, item.Target);
-                    if (item.Value.Index < 0 || item.Value.Index >= module.Constants.Count()
+                    if (item.Value.Index < 0 || item.Value.Index >= module.Constants.Count
                         || module.Constants[item.Value.Index].Type != selector)
                     {
                         Fail(ref module, "switch case of another type");
@@ -283,7 +283,7 @@ internal struct FunctionVerifier
 
     private void RequireBlock(ref Module module, ref Body body, BlockId block)
     {
-        if (block.Index < 0 || block.Index >= body.Blocks.Count())
+        if (block.Index < 0 || block.Index >= body.Blocks.Count)
         {
             Fail(ref module, "a branch targets a missing block");
         }
@@ -300,7 +300,7 @@ internal struct FunctionVerifier
 
     private TypeId PlaceType(ref Module module, ref Body body, PlaceId place)
     {
-        if (place.Index < 0 || place.Index >= body.Places.Count())
+        if (place.Index < 0 || place.Index >= body.Places.Count)
         {
             Fail(ref module, "a place does not resolve");
             return TypeId.None;
@@ -308,8 +308,8 @@ internal struct FunctionVerifier
 
         Place p = body.Places[place.Index];
         if (p.Base == PlaceBase.Global ? p.Id < 0
-            || p.Id >= module.Globals.Count() : p.Id < 0
-            || p.Id >= body.Locals.Count())
+            || p.Id >= module.Globals.Count : p.Id < 0
+            || p.Id >= body.Locals.Count)
         {
             Fail(ref module, "a place names a missing local or global");
             return TypeId.None;
@@ -371,7 +371,7 @@ internal struct FunctionVerifier
 
     private TypeId OperandType(ref Module module, ref Body body, OperandId operand)
     {
-        if (operand.Index < 0 || operand.Index >= body.Operands.Count())
+        if (operand.Index < 0 || operand.Index >= body.Operands.Count)
         {
             Fail(ref module, "an operand does not resolve");
             return TypeId.None;
@@ -383,7 +383,7 @@ internal struct FunctionVerifier
             case OperandKind.Copy:
                 return PlaceType(ref module, ref body, new PlaceId(o.A));
             case OperandKind.Const:
-                if (o.A < 0 || o.A >= module.Constants.Count())
+                if (o.A < 0 || o.A >= module.Constants.Count)
                 {
                     Fail(ref module, "a constant does not resolve");
                     return TypeId.None;
@@ -391,7 +391,7 @@ internal struct FunctionVerifier
 
                 return module.Constants[o.A].Type;
             case OperandKind.FnRef:
-                if (o.A < 0 || o.A >= module.Functions.Count())
+                if (o.A < 0 || o.A >= module.Functions.Count)
                 {
                     Fail(ref module, "a function reference does not resolve");
                     return TypeId.None;
@@ -405,7 +405,7 @@ internal struct FunctionVerifier
 
     private TypeId RvalueType(ref Module module, ref Body body, RvalueId rvalue)
     {
-        if (rvalue.Index < 0 || rvalue.Index >= body.Rvalues.Count())
+        if (rvalue.Index < 0 || rvalue.Index >= body.Rvalues.Count)
         {
             Fail(ref module, "an rvalue does not resolve");
             return TypeId.None;
@@ -717,13 +717,13 @@ internal struct FunctionVerifier
                 return TypeId.None;
         }
 
-        if (r.Args.Count != expected.Count())
+        if (r.Args.Count != expected.Count)
         {
             Fail(ref module, "an aggregate has the wrong number of elements");
             return r.Type;
         }
 
-        for (int i = 0; i < expected.Count(); i++)
+        for (int i = 0; i < expected.Count; i++)
         {
             if (OperandType(ref module, ref body, body.Args[r.Args.Start + i]) != expected[i])
             {
@@ -900,7 +900,7 @@ internal struct FunctionVerifier
     private TypeId ClosureMakeType(ref Module module, ref Body body, Rvalue r)
     {
         TypeId context = OperandType(ref module, ref body, r.A);
-        if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count())
+        if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count)
         {
             Fail(ref module, "closure.make names a missing function");
             return TypeId.None;
@@ -1007,7 +1007,7 @@ internal struct FunctionVerifier
         {
             if (_stage != ModuleStage.Lowered
                 || r.Aux < 0
-                || r.Aux >= module.ConstrainedRefs.Count())
+                || r.Aux >= module.ConstrainedRefs.Count)
             {
                 Fail(
                     ref module,
@@ -1016,7 +1016,7 @@ internal struct FunctionVerifier
             }
         }
         else if (
-            r.Aux < 0 || r.Aux >= module.Impls.Count()
+            r.Aux < 0 || r.Aux >= module.Impls.Count
                 || module.Impls[r.Aux].Interface != new TypeId(module.Types[r.Type.Index].A))
         {
             Fail(ref module, "dyn.make names a missing impl or one of another interface");
@@ -1034,7 +1034,7 @@ internal struct FunctionVerifier
             return TypeId.None;
         }
 
-        if (r.CalleeId < 0 || r.CalleeId >= module.ConstrainedRefs.Count())
+        if (r.CalleeId < 0 || r.CalleeId >= module.ConstrainedRefs.Count)
         {
             Fail(ref module, "a constrained call names a missing reference");
             return TypeId.None;
@@ -1095,7 +1095,7 @@ internal struct FunctionVerifier
         SigNode sig;
         if (r.Callee == CalleeKind.Direct)
         {
-            if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count())
+            if (r.CalleeId < 0 || r.CalleeId >= module.Functions.Count)
             {
                 Fail(ref module, "a call names a missing function");
                 return TypeId.None;
@@ -1210,8 +1210,8 @@ internal struct FunctionVerifier
 
     private void VerifyReachabilityAndAssignment(ref Module module, ref Body body)
     {
-        int blocks = body.Blocks.Count();
-        int locals = body.Locals.Count();
+        int blocks = body.Blocks.Count;
+        int locals = body.Locals.Count;
         var successors = new List<List<int>>(module.Allocator);
         for (int b = 0; b < blocks; b++)
         {
@@ -1223,10 +1223,10 @@ internal struct FunctionVerifier
         var stack = new List<int>(module.Allocator);
         stack.Add(0);
         reachable[0] = true;
-        while (stack.Count() > 0)
+        while (stack.Count > 0)
         {
-            int current = stack[stack.Count() - 1];
-            stack.RemoveAt(stack.Count() - 1);
+            int current = stack[stack.Count - 1];
+            stack.RemoveAt(stack.Count - 1);
             foreach (int next in successors[current])
             {
                 if (next >= 0 && next < blocks && !reachable[next])

@@ -19,7 +19,7 @@ static class InterfaceWriter
         var whenView = new StringBuilder(Builtin.ComptimeAllocator);
         var receivedView = new StringBuilder(Builtin.ComptimeAllocator);
         bool written = true;
-        for (int i = 0; i < methods.Count(); i++)
+        for (int i = 0; i < methods.Count; i++)
         {
             var method = methods[i];
             string slot = SlotName(methods.AsSpan(), i);

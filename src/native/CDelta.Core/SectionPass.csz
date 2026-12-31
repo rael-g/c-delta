@@ -16,7 +16,7 @@ public static class SectionPass
             return;
         }
 
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             if (!function.Section.IsNone())
@@ -30,7 +30,7 @@ public static class SectionPass
             }
         }
 
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             GlobalDecl global = module.Globals[i];
             if (!global.Section.IsNone())

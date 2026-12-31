@@ -340,14 +340,14 @@ public partial struct Instantiator<TProvider>
             _allocator, _target.PointerSize, _target.PointerSize);
         RequireDefined(ref m, held, span).Try();
         int index = Integer.Decode(held, 0, held.Size(), false).ToInt() - 1;
-        if (index < 0 || index >= _destination.Impls.Count())
+        if (index < 0 || index >= _destination.Impls.Count)
         {
             return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
         }
 
         ImplDecl impl = _destination.Impls[index];
         int wanted = _destination.Types[target.Index].A;
-        for (int i = 0; i < _destination.Impls.Count(); i++)
+        for (int i = 0; i < _destination.Impls.Count; i++)
         {
             ImplDecl candidate = _destination.Impls[i];
             if (candidate.Type == impl.Type && candidate.Interface.Index == wanted)

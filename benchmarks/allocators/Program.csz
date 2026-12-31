@@ -20,7 +20,7 @@ internal static class Program
         }
 
         string workload = arguments[WorkloadArgument];
-        var blocks = new Blocks(Heap.Page());
+        var blocks = new Blocks(Heap.Page);
         long start = Clock.Nanoseconds();
         if (workload == "many-small")
         {
@@ -57,7 +57,7 @@ internal static class Program
     private static bool Choose(string name, out IAllocator allocator)
     {
         bool general = name == "general";
-        allocator = general ? Heap.General() : Heap.C();
+        allocator = general ? Heap.General : Heap.C;
         return general || name == "c";
     }
 }

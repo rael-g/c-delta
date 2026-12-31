@@ -153,7 +153,7 @@ static unsafe class Program
 
     static int Main()
     {
-        IAllocator system = Heap.C();
+        IAllocator system = Heap.C;
         s_jobs = (Job*)Start(system.Alloc((nuint)(Threads * sizeof(Job)), 16).Value);
         s_blocks = (nuint*)Start(system.Alloc((nuint)(Threads * Blocks * sizeof(nuint)), 16).Value);
 

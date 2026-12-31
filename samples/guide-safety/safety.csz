@@ -21,7 +21,7 @@ static class SquaresTests
     [Test]
     static Result BuildsTheSquares()
     {
-        using List<int> squares = Squares.Build(Testing.Allocator(), 5).Try();
+        using List<int> squares = Squares.Build(Testing.Allocator, 5).Try();
         return Assert.Equal(16, squares[4]);
     }
 
@@ -40,16 +40,16 @@ static class SquaresTests
     [Test(Panics = "double free")]
     static void FreeingTwiceIsFound()
     {
-        Span<byte> block = Testing.Allocator().Alloc(16, 8).Value;
-        Testing.Allocator().Free(block);
-        Testing.Allocator().Free(block);
+        Span<byte> block = Testing.Allocator.Alloc(16, 8).Value;
+        Testing.Allocator.Free(block);
+        Testing.Allocator.Free(block);
     }
 
     [Test(Panics = "use after free")]
     static void WritingAfterFreeIsFound()
     {
-        Span<byte> block = Testing.Allocator().Alloc(16, 8).Value;
-        Testing.Allocator().Free(block);
+        Span<byte> block = Testing.Allocator.Alloc(16, 8).Value;
+        Testing.Allocator.Free(block);
         block[0] = 1;
     }
 }

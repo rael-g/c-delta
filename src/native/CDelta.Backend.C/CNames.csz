@@ -33,7 +33,7 @@ internal struct CNames
         _taken = new HashSet<string>(allocator);
         _contextFunctions = ContextFunctions(ref module);
         _enumNames = new List<string>(allocator);
-        for (int i = 0; i < module.Enums.Count(); i++)
+        for (int i = 0; i < module.Enums.Count; i++)
         {
             EnumDecl declaration = module.Enums[i];
             string name = string.Concat(
@@ -58,7 +58,7 @@ internal struct CNames
         }
 
         _unionNames = new List<string>(allocator);
-        for (int i = 0; i < module.Unions.Count(); i++)
+        for (int i = 0; i < module.Unions.Count; i++)
         {
             UnionDecl declaration = module.Unions[i];
             string mangled = Mangle(allocator, module.Text(declaration.Name));
@@ -77,12 +77,12 @@ internal struct CNames
 
         _globalNames = new List<string>(allocator);
         var globalsByName = new Dictionary<string, int>(allocator);
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             globalsByName.GetValueRefOrAddDefault(module.Text(module.Globals[i].Name), out _)++;
         }
 
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             GlobalDecl global = module.Globals[i];
             string name = module.Text(global.Name);
@@ -112,12 +112,12 @@ internal struct CNames
 
         _structNames = new List<string>(allocator);
         var structsByName = new Dictionary<string, int>(allocator);
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             structsByName.GetValueRefOrAddDefault(module.Text(module.Structs[i].Name), out _)++;
         }
 
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             StructDecl declaration = module.Structs[i];
             string name = module.Text(declaration.Name);
@@ -147,7 +147,7 @@ internal struct CNames
         }
 
         _opaqueNames = new List<string>(allocator);
-        for (int i = 0; i < module.Opaques.Count(); i++)
+        for (int i = 0; i < module.Opaques.Count; i++)
         {
             OpaqueDecl declaration = module.Opaques[i];
             string cName;
@@ -174,12 +174,12 @@ internal struct CNames
 
         _functionNames = new List<string>(allocator);
         var byName = new Dictionary<string, int>(allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             byName.GetValueRefOrAddDefault(module.Text(module.Functions[i].Name), out _)++;
         }
 
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             string cName = module.Text(function.Key) == IrTypes.LibcWriteStdoutKey
@@ -214,7 +214,7 @@ internal struct CNames
     private static HashSet<int> ContextFunctions(ref Module module)
     {
         var found = new HashSet<int>(module.Allocator);
-        for (int b = 0; b < module.Bodies.Count(); b++)
+        for (int b = 0; b < module.Bodies.Count; b++)
         {
             if (module.Bodies[b] is { } body)
             {

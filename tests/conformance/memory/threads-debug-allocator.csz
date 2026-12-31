@@ -105,7 +105,7 @@ static unsafe class Program
         s_failures = 0;
         if (!RunAll() || s_failures != 0) return 1;
         int kept = Threads * ((rounds + KeptEvery - 1) / KeptEvery);
-        if (debug.LiveCount() != kept) return 2;
+        if (debug.LiveCount != kept) return 2;
         if (debug.LiveBytes() != (nuint)kept * Size * 2) return 3;
         if (debug.PeakBytes() < debug.LiveBytes()) return 4;
         return 0;
@@ -113,7 +113,7 @@ static unsafe class Program
 
     static int Main()
     {
-        var debug = new DebugAllocator(Heap.C());
+        var debug = new DebugAllocator(Heap.C);
         int result = Run(ref debug, Rounds);
         if (result != 0) return result;
         debug.Dispose();

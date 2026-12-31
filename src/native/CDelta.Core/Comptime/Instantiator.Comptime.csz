@@ -192,7 +192,7 @@ public partial struct Instantiator<TProvider>
 
     private void EvaluateInitializers()
     {
-        while (_uninitialized.Count() > 0)
+        while (_uninitialized.Count > 0)
         {
             int first = 2147483647;
             foreach (var entry in _uninitialized)
@@ -204,7 +204,7 @@ public partial struct Instantiator<TProvider>
             _usedComptime = true;
         }
 
-        if (_usedComptime && !_diagnostics.HasError() && _postponed.Count() == 0)
+        if (_usedComptime && !_diagnostics.HasError() && _postponed.Count == 0)
         {
             ReachabilityCleanup.Run(ref _destination, _rootInstances.AsSpan());
         }
@@ -347,7 +347,7 @@ public partial struct Instantiator<TProvider>
 
     private void ReportPostponed()
     {
-        for (int i = 0; i < _postponed.Count(); i++)
+        for (int i = 0; i < _postponed.Count; i++)
         {
             Postponed item = _postponed[i];
             var visited = new HashSet<int>(_allocator);
@@ -367,7 +367,7 @@ public partial struct Instantiator<TProvider>
             _allocator, $"{place.Path}:{place.Line}:{place.Column}:{message}");
         if (!_targetedIndex.TryGetValue(key, out int index))
         {
-            index = _targeted.Count();
+            index = _targeted.Count;
             _targeted.Add(new Targeted
             {
                 Place = place,
@@ -392,10 +392,10 @@ public partial struct Instantiator<TProvider>
 
     private void ReportTargeted()
     {
-        for (int i = 0; i < _targeted.Count(); i++)
+        for (int i = 0; i < _targeted.Count; i++)
         {
             Targeted item = _targeted[i];
-            int count = item.Sites.Count();
+            int count = item.Sites.Count;
             Span<Note> notes = Mem.AllocSpan<Note>(_allocator, count + 1);
             notes[0] = new Note(null, item.Message);
             for (int j = 0; j < count; j++)

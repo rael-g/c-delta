@@ -19,7 +19,7 @@ static class Program
         string held = found.Value;
         allocator.Free(held);
 
-        int live = debug.LiveCount();
+        int live = debug.LiveCount;
         debug.Dispose();
         return live == 0 ? 0 : 3;
     }

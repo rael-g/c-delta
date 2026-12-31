@@ -246,21 +246,21 @@ static class ProviderRecordTests
     [Test]
     static Result ARecordIsWrittenAsItWasRead()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         ProviderRecord record = Sample(arena);
         ReadOnlySpan<byte> written = ProviderRecordWriter.Write(arena, ref record);
 
         ProviderRecord read = ProviderRecordReader.Read(arena, written).Value;
 
-        Assert.Equal(1, read.Exchanges.Count()).Try();
+        Assert.Equal(1, read.Exchanges.Count).Try();
         return Assert.True(Mem.Eql<byte>(written, ProviderRecordWriter.Write(arena, ref read)));
     }
 
     [Test]
     static Result ATruncatedRecordIsNotReadOrEndsEarly()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         ProviderRecord record = Sample(arena);
         ReadOnlySpan<byte> written = ProviderRecordWriter.Write(arena, ref record);
@@ -269,7 +269,7 @@ static class ProviderRecordTests
         {
             if (ProviderRecordReader.Read(arena, written.Slice(0, length)) is { } cut)
             {
-                Assert.Equal(0, cut.Exchanges.Count()).Try();
+                Assert.Equal(0, cut.Exchanges.Count).Try();
             }
         }
 

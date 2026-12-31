@@ -57,7 +57,7 @@ internal static class HookCache
     {
         var payload = new List<byte>(allocator);
         IrBinaryWriter.Text(ref payload, output.AskedForReferences ? sourcesHash : "");
-        IrBinaryWriter.Int(ref payload, output.Sources.Count());
+        IrBinaryWriter.Int(ref payload, output.Sources.Count);
         foreach (HookSource source in output.Sources.AsSpan())
         {
             IrBinaryWriter.Text(ref payload, source.Name);
@@ -65,7 +65,7 @@ internal static class HookCache
             payload.AddRange(source.Contents);
         }
 
-        IrBinaryWriter.Int(ref payload, output.Diagnostics.Count());
+        IrBinaryWriter.Int(ref payload, output.Diagnostics.Count);
         foreach (HookDiagnostic item in output.Diagnostics.AsSpan())
         {
             IrBinaryWriter.Text(ref payload, item.Id);

@@ -27,11 +27,11 @@ static unsafe class Program
         if (!counted.Alloc(16, 8).TryGet(out Span<byte> b, out _)) return 5;
         if (!counted.Alloc(16, 8).TryGet(out Span<byte> d, out _)) return 6;
         counted.Free(b);
-        total += debug.LiveCount() * 8;
+        total += debug.LiveCount * 8;
         counted.Free(d);
-        total += debug.LiveCount() * 16;
+        total += debug.LiveCount * 16;
         debug.Dispose();
-        total += debug.LiveCount();
+        total += debug.LiveCount;
 
         var arena = new ArenaAllocator(system);
         IAllocator region = Interface<IAllocator>.Of(ref arena);
