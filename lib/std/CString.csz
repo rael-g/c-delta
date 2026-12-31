@@ -11,6 +11,12 @@ public unsafe struct CString
         return default;
     }
 
+    /// <summary>The string of the bytes before the terminator, a view with no copy.</summary>
+    public static implicit operator string(CString value)
+    {
+        return Unsafe.BitCast<ReadOnlySpan<byte>, string>(value.AsSpan());
+    }
+
     /// <summary>Returns the bytes before the terminator.</summary>
     public ReadOnlySpan<byte> AsSpan()
     {
@@ -74,6 +80,18 @@ static unsafe class CStringTests
     {
         var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = "too long".ToCString(Interface<IAllocator>.Of(ref failing));
+    }
+
+    [Test]
+    static Result ACStringConvertsToTheStringOfItsBytes()
+    {
+        IAllocator allocator = Testing.Allocator;
+        CString made = "hello".ToCString(allocator);
+        string text = made;
+        Assert.Equal("hello", text).Try();
+        Assert.True(Raw.Start(text) == Raw.Start(made.AsSpan())).Try();
+        made.Free(allocator);
+        return default;
     }
 
     [Test]
