@@ -25,7 +25,7 @@ internal static class BitFieldUnits
         return false;
     }
 
-    public static bool IsBitField(FieldDecl field) => field.BitWidth != FieldDecl.NoBits;
+    public static bool IsBitField(FieldDecl field) => field.BitWidth != FieldDecl.NoBits || field.BitOffset != FieldDecl.NoBitOffset;
 
     public static BitFieldLayout? Place(Module module, StructDecl declaration)
     {

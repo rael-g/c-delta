@@ -14,7 +14,11 @@ struct __attribute__((packed)) crowded { unsigned char low : 5; unsigned long lo
 
 struct __attribute__((packed)) small { unsigned int value : 20; };
 
-struct holder { char mark; struct sizes sizes; struct after after; struct before before; struct tones tones; struct crowded crowded; struct small small; char end; };
+struct gaps { char first; int : 0; char second; int low : 3; int : 0; int high : 3; };
+
+struct spaced { char first; int : 0; char second; };
+
+struct holder { char mark; struct sizes sizes; struct after after; struct before before; struct tones tones; struct crowded crowded; struct small small; struct gaps gaps; struct spaced spaced; char end; };
 
 int size_of_holder(void);
 void fill(struct holder* holder);

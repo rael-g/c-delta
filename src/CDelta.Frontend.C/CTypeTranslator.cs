@@ -364,7 +364,7 @@ internal sealed unsafe class CTypeTranslator(ModuleBuilder builder, int importId
                 fieldAttributes,
                 width,
                 offset,
-                width == FieldDecl.NoBits ? FieldDecl.NoBitOffset : offsetBits));
+                field.IsBitField ? offsetBits : FieldDecl.NoBitOffset));
             return CXChildVisitResult.CXChildVisit_Continue;
         };
         declaration.VisitChildren(visitor, default);

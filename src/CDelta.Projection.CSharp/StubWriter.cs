@@ -575,7 +575,7 @@ public static class StubWriter
                         }
                     }
 
-                    if (rawName.Length > 0)
+                    if (rawName.Length > 0 && field.BitWidth != FieldDecl.NoBits)
                     {
                         properties.Append(BitFieldProperty(field.Type, name, layout, layout.Pieces[i]));
                     }

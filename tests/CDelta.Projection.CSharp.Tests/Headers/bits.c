@@ -24,6 +24,12 @@ EXPORT void fill(struct holder* holder)
     holder->crowded.low = 19;
     holder->crowded.high = 0xABCDEF012345678ULL;
     holder->small.value = 0xABCDE;
+    holder->gaps.first = 6;
+    holder->gaps.second = 7;
+    holder->gaps.low = 2;
+    holder->gaps.high = 3;
+    holder->spaced.first = 8;
+    holder->spaced.second = 9;
     holder->end = 4;
 }
 
