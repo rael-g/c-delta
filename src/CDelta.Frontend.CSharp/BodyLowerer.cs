@@ -4517,58 +4517,5 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private OperandId Zero(TypeId type, SourceSpan span) => _f.Const(ZeroConstant(type));
 
-    private ConstId ZeroConstant(TypeId type)
-    {
-        TypeNode node = _module.Types[type.Index];
-        switch (node.Kind)
-        {
-            case TypeKind.Bool:
-                return _builder.BoolConstant(type, false);
-            case TypeKind.Ptr:
-                return _builder.NullConstant(type);
-            case TypeKind.F32 or TypeKind.F64 or TypeKind.F16:
-                return _builder.FloatConstant(type, 0);
-            case TypeKind.Slice:
-                TypeId elementPointer = _builder.Pointer(new TypeId(node.A), TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const));
-                return _builder.AggregateConstant(type, [_builder.NullConstant(elementPointer), _builder.IntConstant(_builder.Primitive(TypeKind.I32), 0)]);
-            case TypeKind.Optional:
-                return _builder.AggregateConstant(type, [ZeroConstant(new TypeId(node.A)), _builder.BoolConstant(_builder.Primitive(TypeKind.Bool), false)]);
-            case TypeKind.Result:
-                var parts = new List<ConstId>();
-                if (_module.Types[node.A].Kind != TypeKind.Void)
-                {
-                    parts.Add(ZeroConstant(new TypeId(node.A)));
-                }
-
-                parts.Add(_builder.IntConstant(_builder.Primitive(TypeKind.U16), 0));
-                return _builder.AggregateConstant(type, parts);
-            case TypeKind.Closure:
-                TypeId contextPointer = frontend.Closures.ContextType();
-                return _builder.AggregateConstant(type, [_builder.NullConstant(contextPointer), _builder.NullConstant(contextPointer)]);
-            case TypeKind.Dyn:
-                TypeId voidPointer = _builder.Pointer(_builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
-                return _builder.AggregateConstant(type, [_builder.NullConstant(voidPointer), _builder.NullConstant(voidPointer)]);
-            case TypeKind.Union:
-                return _builder.AggregateConstant(type, []);
-            case TypeKind.Array:
-                var elements = new List<ConstId>();
-                for (int i = 0; i < node.B; i++)
-                {
-                    elements.Add(ZeroConstant(new TypeId(node.A)));
-                }
-
-                return _builder.AggregateConstant(type, elements);
-            case TypeKind.Struct:
-                StructDecl declaration = _module.Structs[node.A];
-                var fields = new List<ConstId>();
-                for (int i = 0; i < declaration.Fields.Count; i++)
-                {
-                    fields.Add(ZeroConstant(IrSubstitution.FieldType(_module, node, i)));
-                }
-
-                return _builder.AggregateConstant(type, fields);
-            default:
-                return _builder.IntConstant(type, 0);
-        }
-    }
+    private ConstId ZeroConstant(TypeId type) => frontend.ZeroConstant(type);
 }

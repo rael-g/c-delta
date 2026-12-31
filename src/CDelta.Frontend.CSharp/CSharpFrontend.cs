@@ -783,7 +783,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         return Builder.IntConstant(type, number);
     }
 
-    private ConstId ZeroConstant(TypeId type)
+    internal ConstId ZeroConstant(TypeId type)
     {
         TypeNode node = Module.Types[type.Index];
         switch (node.Kind)
@@ -797,9 +797,25 @@ public sealed partial class CSharpFrontend : IBodyProvider
             case TypeKind.Slice:
                 TypeId elementPointer = Builder.Pointer(new TypeId(node.A), TypeFlags.Nullable | TypeFlags.Many | (node.Flags & TypeFlags.Const));
                 return Builder.AggregateConstant(type, [Builder.NullConstant(elementPointer), Builder.IntConstant(Builder.Primitive(TypeKind.I32), 0)]);
-            case TypeKind.Dyn or TypeKind.Closure:
-                TypeId word = Builder.Pointer(Builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
-                return Builder.AggregateConstant(type, [Builder.NullConstant(word), Builder.NullConstant(word)]);
+            case TypeKind.Optional:
+                return Builder.AggregateConstant(type, [ZeroConstant(new TypeId(node.A)), Builder.BoolConstant(Builder.Primitive(TypeKind.Bool), false)]);
+            case TypeKind.Result:
+                var parts = new List<ConstId>();
+                if (Module.Types[node.A].Kind != TypeKind.Void)
+                {
+                    parts.Add(ZeroConstant(new TypeId(node.A)));
+                }
+
+                parts.Add(Builder.IntConstant(Builder.Primitive(TypeKind.U16), 0));
+                return Builder.AggregateConstant(type, parts);
+            case TypeKind.Closure:
+                TypeId contextPointer = Closures.ContextType();
+                return Builder.AggregateConstant(type, [Builder.NullConstant(contextPointer), Builder.NullConstant(contextPointer)]);
+            case TypeKind.Dyn:
+                TypeId voidPointer = Builder.Pointer(Builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
+                return Builder.AggregateConstant(type, [Builder.NullConstant(voidPointer), Builder.NullConstant(voidPointer)]);
+            case TypeKind.Union:
+                return Builder.AggregateConstant(type, []);
             case TypeKind.Array:
                 var elements = new List<ConstId>();
                 for (int i = 0; i < node.B; i++)
@@ -813,7 +829,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
                 var fields = new List<ConstId>();
                 for (int i = 0; i < declaration.Fields.Count; i++)
                 {
-                    fields.Add(ZeroConstant(Module.Fields[declaration.Fields.Start + i].Type));
+                    fields.Add(ZeroConstant(IrSubstitution.FieldType(Module, node, i)));
                 }
 
                 return Builder.AggregateConstant(type, fields);
