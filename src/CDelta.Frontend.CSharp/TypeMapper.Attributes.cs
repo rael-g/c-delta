@@ -7,7 +7,6 @@ namespace CDelta.Frontend.CSharp;
 internal sealed partial class TypeMapper
 {
     private const string AttributePrefix = "cs.";
-    private const string CorelibAssembly = "CDelta.Corelib";
 
     private readonly Dictionary<INamedTypeSymbol, StructId> _attributeStructs = new(SymbolEqualityComparer.Default);
 
@@ -16,8 +15,7 @@ internal sealed partial class TypeMapper
         var listed = new List<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)>();
         foreach (AttributeData attribute in symbol.GetAttributes())
         {
-            if (attribute.AttributeClass is not { TypeKind: not Microsoft.CodeAnalysis.TypeKind.Error } declared
-                || declared.ContainingAssembly.Name == CorelibAssembly)
+            if (attribute.AttributeClass is not { TypeKind: not Microsoft.CodeAnalysis.TypeKind.Error } declared)
             {
                 continue;
             }

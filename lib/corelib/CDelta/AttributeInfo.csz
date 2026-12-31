@@ -2,7 +2,7 @@ using System;
 
 namespace CDelta;
 
-/// <summary>A comptime description of one application of an attribute declared outside the corelib.</summary>
+/// <summary>A comptime description of one application of an attribute.</summary>
 public readonly struct AttributeInfo
 {
     /// <summary>The attribute class, as a type description.</summary>

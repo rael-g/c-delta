@@ -1,0 +1,89 @@
+using System;
+using System.Runtime.InteropServices;
+using CDelta;
+
+static class Program
+{
+    [Handled]
+    public struct Enemy
+    {
+        public int Health;
+    }
+
+    [Flags]
+    enum Sides
+    {
+        Left = 1,
+        Right = 2,
+    }
+
+    [StructLayout(LayoutKind.Sequential, Pack = 1)]
+    struct Packed
+    {
+        public byte Tag;
+        public int Value;
+    }
+
+    struct Plain
+    {
+        public int Value;
+    }
+
+    static int Handled()
+    {
+        int found = 0;
+        foreach (var attribute in TypeInfo.Of<Enemy>().Attributes)
+        {
+            if (attribute.Is(typeof(HandledAttribute)))
+                found++;
+        }
+
+        return found;
+    }
+
+    static int Flagged()
+    {
+        int found = 0;
+        foreach (var attribute in TypeInfo.Of<Sides>().Attributes)
+        {
+            if (attribute.Is(typeof(FlagsAttribute)))
+                found++;
+        }
+
+        return found;
+    }
+
+    static int LaidOut()
+    {
+        int found = 0;
+        foreach (var attribute in TypeInfo.Of<Packed>().Attributes)
+        {
+            if (attribute.Is(typeof(StructLayoutAttribute)))
+                found++;
+        }
+
+        return found;
+    }
+
+    public static readonly int Computed = Handled() + Flagged() * 10 + LaidOut() * 100
+        + TypeInfo.Of<Plain>().Attributes.Length * 1000;
+
+    [CompilationHook]
+    static void Check(Compilation compilation, DiagnosticOutput diagnostics)
+    {
+        int handled = 0;
+        foreach (var type in compilation.Types)
+        {
+            foreach (var attribute in type.Attributes)
+            {
+                if (attribute.Is(typeof(HandledAttribute)))
+                    handled++;
+            }
+        }
+
+        if (handled != 1)
+            diagnostics.Report("X0001"u8, Severity.Error, default, "missed"u8);
+    }
+
+    static int Main() => Computed == 111 ? 42 : Computed % 251;
+}

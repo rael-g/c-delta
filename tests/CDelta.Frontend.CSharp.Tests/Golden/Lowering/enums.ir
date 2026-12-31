@@ -12,11 +12,15 @@ enum Color: i32 exhaustive origin source(csharp) @1:1:6 {
 }
 
 #[cdelta.Flags]
+#[cs.System.FlagsAttribute : struct "CDelta.Corelib::System.FlagsAttribute"]
 enum Options: i32 origin source(csharp) @1:9:6 {
   None = 0
   A = 1
   B = 2
   C = 4
+}
+
+struct "CDelta.Corelib::System.FlagsAttribute" name "System.FlagsAttribute" layout c origin source(csharp) @0:0:0 {
 }
 
 #[cdelta.EntryPoint]
