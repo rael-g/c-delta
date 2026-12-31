@@ -1203,8 +1203,7 @@ its formatter receives the empty span.
 | a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
 | an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |
 | a span of another element, an inline array, a fixed buffer | `[value, ...]`, the elements as a collection expression lists them, `[]` when empty | |
-| a pointer | `0x` and the address in lowercase hexadecimal, as many digits as the pointer has nibbles | |
-| a `Result`, an error, an interface value, a delegate, a closure, a function pointer | `CD4004`: a result is handled before it is written, an error by its `Name`, and a value with identity has no text but its address, which a cast to a pointer writes | |
+| a `Result`, an error, an interface value, a delegate, a closure, a function pointer | `CD4004`: a result is handled before it is written, an error by its `Name`, and a value with identity has no text | |
 
 A float without specifier is written as .NET's invariant culture writes it: the shortest digits that
 parse back to the same value, in positional notation when the decimal exponent of its first digit is
