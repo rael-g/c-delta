@@ -24,7 +24,9 @@ CΔ code: nothing that compiles CΔ runs on .NET.
 `cdc` is a native CΔ program, Roslyn is a native library, and compilation hooks replace generators
 and analyzers. Roslyn is reached through `cdelta-roslyn`, the C# frontend and the subset checker
 published with NativeAOT as a self-contained library whose C API keeps a session per project, so an
-editor rebinds only what changed; it loads no assembly. `cdc` reads the subset of the project file
+editor rebinds only what changed; it loads no assembly. The trimming warnings NativeAOT reports
+inside Roslyn are accepted, never suppressed, and CI compares the library's diagnostics and IR with
+the managed frontend's over the conformance sources. `cdc` reads the subset of the project file
 and resolves CΔ packages from their feeds itself, so the `cdc` that is distributed runs without .NET
 installed, while building `cdc` from source still needs the .NET SDK for `cdelta-roslyn`. MSBuild
 and the C# language service stay as faces: `dotnet build` runs `cdc`, and completion and navigation
