@@ -29,5 +29,6 @@ typedef struct sz_table sz_table;
 struct sz_table {
     void (*take)(sz_table* self, const sz_head* head);
     void (*copy)(sz_table* self, sz_head head);
+    void (*give)(sz_table* self, sz_head* out);
 };
 sz_table* sz_table_open(void);

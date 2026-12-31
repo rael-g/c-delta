@@ -31,6 +31,17 @@ namespace Sized
             Imports.C.sz_drop(null);
         }
 
+        internal static void CdWriteHead(Imports.C.sz_head* target, Imports.C.sz_head value)
+        {
+            value.size = target->size;
+            ulong declared = target->size <= 0 ? 0UL : (ulong)target->size;
+            int length = declared < (ulong)sizeof(Imports.C.sz_head) ? (int)declared : sizeof(Imports.C.sz_head);
+            for (int cdByte = 0; cdByte < length; cdByte++)
+            {
+                ((byte*)target)[cdByte] = ((byte*)&value)[cdByte];
+            }
+        }
+
         public static ref readonly Hooked HookedGet()
         {
             Imports.C.sz_hooked* raw = Imports.C.sz_hooked_get();
@@ -137,6 +148,7 @@ namespace Sized
     {
         void Take(in Head head);
         void Copy(Head head);
+        void Give(out Head @out);
     }
 
     public unsafe struct Odd
@@ -179,12 +191,22 @@ namespace Sized
             cdTable->copy((Imports.C.sz_table*)cdTable, headSized);
         }
 
+        public static void Give(ITable cdSelf, out Head @out)
+        {
+            Imports.C.sz_table* cdTable = RawTable(cdSelf);
+            Head @outRaw = default;
+
+            cdTable->give((Imports.C.sz_table*)cdTable, (Imports.C.sz_head*)Unsafe.AsPointer(in @outRaw));
+            @out = @outRaw;
+        }
+
         public static ITable Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ITable
         {
             Imports.C.sz_table* cdTable = (Imports.C.sz_table*)Unsafe.AsPointer(ref cdValue);
             *cdTable = default;
             cdTable->take = &TableSlots<T>.take;
             cdTable->copy = &TableSlots<T>.copy;
+            cdTable->give = &TableSlots<T>.give;
             return FromRaw(cdTable);
         }
     }
@@ -201,6 +223,14 @@ namespace Sized
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             cdThis.Copy(Unsafe.BitCast<Imports.C.sz_head, Head>(head));
+        }
+
+        internal static void give(Imports.C.sz_table* self, Imports.C.sz_head* @out)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Head cdResult1 = default;
+            cdThis.Give(out cdResult1);
+            Api.CdWriteHead(@out, Unsafe.BitCast<Head, Imports.C.sz_head>(cdResult1));
         }
     }
 }

@@ -161,3 +161,7 @@ pr_row_query.count ann.out
 pr_peg_list ann.sequence(count: count)
 pr_peg_list.count ann.out
 pr_row_take.rows ann.sequence(count: count)
+pr_grown ann.size(field: size)
+pr_grower ann.table(self: self)
+pr_grower.fill.out ann.out
+pr_grower.query.out ann.out

@@ -42,6 +42,7 @@ pub const sz_odd = extern struct {
 pub const sz_table = extern struct {
     take: ?*const fn ([*c]sz_table, [*c]const sz_head) callconv(.c) void,
     copy: ?*const fn ([*c]sz_table, sz_head) callconv(.c) void,
+    give: ?*const fn ([*c]sz_table, [*c]sz_head) callconv(.c) void,
 };
 
 pub extern fn sz_chain(desc: [*c]const sz_desc) void;

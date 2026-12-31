@@ -1346,3 +1346,25 @@ int32_t pr_row_take(const pr_row* const* list, uint32_t count)
 {
     return count ? list[0]->key : 0;
 }
+
+int32_t pr_grower_drive(pr_grower* grower)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    const unsigned long newer = sizeof(pr_grown) + 40;
+    pr_grown kept = { older, -1, -7 };
+    grower->fill(grower, &kept);
+    if (kept.size != older || kept.first != 5 || kept.second != -7)
+        return 1;
+    kept.first = -1;
+    if (grower->query(grower, 0, &kept) != PR_OK || kept.size != older || kept.first != 5 || kept.second != -7)
+        return 2;
+    if (grower->query(grower, 1, &kept) != PR_BAD || kept.size != older || kept.first != 0 || kept.second != -7)
+        return 3;
+    pr_grown longer = { newer, -1, -7 };
+    grower->fill(grower, &longer);
+    if (longer.size != newer || longer.first != 5 || longer.second != 6)
+        return 4;
+    pr_grown empty = { 0, -1, -7 };
+    grower->fill(grower, &empty);
+    return empty.size == 0 && empty.first == -1 && empty.second == -7 ? 0 : 5;
+}

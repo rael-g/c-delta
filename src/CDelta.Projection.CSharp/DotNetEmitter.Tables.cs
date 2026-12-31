@@ -449,7 +449,7 @@ internal sealed partial class DotNetEmitter
                     string local = ResultLocal + item.Index.ToString(CultureInfo.InvariantCulture);
                     if (item.Index == folded)
                     {
-                        foldedStore = "*" + name + " = " + OutToRaw(item, ResultLocal) + ";";
+                        foldedStore = Written(item, name, OutToRaw(item, ResultLocal));
                         break;
                     }
 

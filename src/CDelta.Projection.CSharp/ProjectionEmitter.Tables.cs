@@ -564,7 +564,7 @@ internal partial class ProjectionEmitter
                     TypeId pointee = PointeeOf(item.Type);
                     if (item.Index == folded)
                     {
-                        foldedStore = "*" + name + " = " + OutToRaw(item, ResultLocal + ".Value") + ";";
+                        foldedStore = Written(item, name, OutToRaw(item, ResultLocal + ".Value"));
                         break;
                     }
 
@@ -714,10 +714,57 @@ internal partial class ProjectionEmitter
     protected static IEnumerable<string> EndedWhenUnasked(ParamShape item, string value) =>
         item.OwnedOut && item.Optional ? ["else", "{", Indent + value + ".Dispose();", "}"] : [];
 
-    protected static IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
-        Guarded(item, pointer, "*" + pointer + " = " + value + ";");
+    protected IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
+        Guarded(item, pointer, Written(item, pointer, value));
 
-    protected static List<string> EmptiedOutputs(FunctionShape shape) =>
+    protected string Written(ParamShape item, string pointer, string value) =>
+        SizedWriter(PointeeOf(item.Type)) is { } writer
+            ? ApiName + "." + writer + "(" + pointer + ", " + value + ");"
+            : "*" + pointer + " = " + value + ";";
+
+    private string? SizedWriter(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Struct)
+        {
+            return null;
+        }
+
+        StructDecl declaration = _module.Structs[node.A];
+        string key = _module.Text(declaration.Key);
+        if (!Analysis.SizeFields.TryGetValue(key, out int size) || size < 0)
+        {
+            return null;
+        }
+
+        string name = SizedWriterPrefix + Analysis.TypeName(key);
+        if (!_helpers.Add(name))
+        {
+            return name;
+        }
+
+        FieldDecl field = _module.Fields[declaration.Fields.Start + size];
+        string raw = Raw(type);
+        string held = Identifier(_module.Text(field.Name));
+        string declared = "target->" + held + (Raw(field.Type) is "CLong" or "CULong" ? ".Value" : string.Empty);
+        string member = Indent + Indent;
+        string body = member + Indent;
+        _apiMembers.Add((key, string.Join(
+            "\n",
+            member + "internal static void " + name + "(" + raw + "* target, " + raw + " value)",
+            member + "{",
+            body + "value." + held + " = target->" + held + ";",
+            body + "ulong declared = " + declared + " <= 0 ? 0UL : (ulong)" + declared + ";",
+            body + "int length = declared < (ulong)sizeof(" + raw + ") ? (int)declared : sizeof(" + raw + ");",
+            body + "for (int cdByte = 0; cdByte < length; cdByte++)",
+            body + "{",
+            body + Indent + "((byte*)target)[cdByte] = ((byte*)&value)[cdByte];",
+            body + "}",
+            member + "}"), string.Empty));
+        return name;
+    }
+
+    protected List<string> EmptiedOutputs(FunctionShape shape) =>
         [.. shape.Outputs.SelectMany(item => Stored(item, Identifier(item.Name), "default"))];
 
     protected static List<string> WrittenWhenAbsent(string pointer, IEnumerable<string> lines) =>

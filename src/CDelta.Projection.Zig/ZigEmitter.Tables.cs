@@ -6,6 +6,8 @@ namespace CDelta.Projection.Zig;
 
 internal sealed partial class ZigEmitter
 {
+    private const string SizedWriterPrefix = "cdWrite";
+
     private const string PointerName = "ptr";
     private const string VtableName = "vtable";
     private const string ImplementName = "implement";
@@ -210,7 +212,16 @@ internal sealed partial class ZigEmitter
         string returnedOut = string.Empty;
         string Argument(int index) => LocalPrefix + "a" + index.ToString(CultureInfo.InvariantCulture);
         string Guard(ParamShape item, string argument, string store) => item.Optional ? "if (" + argument + " != null) " + store : store;
-        List<string> emptied = [.. shape.Outputs.Select(item => Guard(item, Argument(item.Index), Argument(item.Index) + ".* = std.mem.zeroes(@TypeOf(" + Argument(item.Index) + ".*));"))];
+        string Emptied(ParamShape item)
+        {
+            string argument = Argument(item.Index);
+            TypeId pointee = PointeeOf(SigParam.Decode(encoded[item.Index]).Type);
+            return SizedWriter(pointee) is { } writer
+                ? writer + "(" + argument + ", std.mem.zeroes(" + Raw(pointee) + "));"
+                : argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
+        }
+
+        List<string> emptied = [.. shape.Outputs.Select(item => Guard(item, Argument(item.Index), Emptied(item)))];
         foreach (ParamShape item in shape.Params)
         {
             string argument = Argument(item.Index);
@@ -239,6 +250,19 @@ internal sealed partial class ZigEmitter
                     if (item.TypedOut && shape.Return == ReturnRole.Void)
                     {
                         returnedOut = argument;
+                    }
+                    else if (SizedWriter(pointee) is { } writer)
+                    {
+                        string sized = argument + "_sized";
+                        if (item.Index == folded)
+                        {
+                            foldedStore = writer + "(" + argument + ", " + Outgoing(item, pointee, "cd_value") + ");";
+                            break;
+                        }
+
+                        prelude.Add("var " + sized + " = std.mem.zeroes(" + Raw(pointee) + ");");
+                        arguments.Add("@ptrCast(&" + sized + ")");
+                        stores.Add(Guard(item, argument, writer + "(" + argument + ", " + sized + ");"));
                     }
                     else if (item.Index == folded)
                     {
@@ -379,6 +403,33 @@ internal sealed partial class ZigEmitter
         }
 
         return Function("fn " + TrampolineName(slot) + "(" + string.Join(", ", parameters) + ") callconv(.c) " + Raw(returned), body);
+    }
+
+    private string? SizedWriter(TypeId type)
+    {
+        if (Node(type).Kind != TypeKind.Struct)
+        {
+            return null;
+        }
+
+        StructDecl declaration = _module.Structs[Node(type).A];
+        string key = _module.Text(declaration.Key);
+        if (!_analysis.SizeFields.TryGetValue(key, out int size) || size < 0)
+        {
+            return null;
+        }
+
+        string name = SizedWriterPrefix + _analysis.TypeName(key);
+        string field = ZigNames.Of(_module.Text(_module.Fields[declaration.Fields.Start + size].Name));
+        string raw = Raw(type);
+        Helper(name, Function("fn " + name + "(cd_target: *" + raw + ", cd_value: " + raw + ") void",
+        [
+            "var cd_copy = cd_value;",
+            "cd_copy." + field + " = cd_target." + field + ";",
+            "const cd_length: usize = if (cd_copy." + field + " <= 0) 0 else @intCast(@min(cd_copy." + field + ", @sizeOf(" + raw + ")));",
+            "@memcpy(std.mem.asBytes(cd_target)[0..cd_length], std.mem.asBytes(&cd_copy)[0..cd_length]);",
+        ]));
+        return name;
     }
 
     private string OutType(ParamShape item, TypeId pointee) =>

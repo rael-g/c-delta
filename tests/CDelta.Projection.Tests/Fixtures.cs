@@ -516,6 +516,7 @@ internal static class Fixtures
         sz_sum.heads ann.sequence(count: count)
         sz_many.heads ann.sequence(count: count)
         sz_table ann.table(self: self)
+        sz_table.give.out ann.out
         """,
         "prefix sz_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

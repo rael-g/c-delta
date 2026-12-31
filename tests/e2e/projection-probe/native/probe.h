@@ -431,4 +431,19 @@ enum pr_status pr_row_query(int32_t fail, const pr_row* const** rows, uint32_t* 
 pr_peg* const* pr_peg_list(uint32_t* count);
 int32_t pr_row_take(const pr_row* const* rows, uint32_t count);
 
+typedef struct pr_grown {
+    unsigned long size;
+    int32_t first;
+    int32_t second;
+} pr_grown;
+
+typedef struct pr_grower pr_grower;
+
+struct pr_grower {
+    void (*fill)(pr_grower* self, pr_grown* out);
+    enum pr_status (*query)(pr_grower* self, int32_t fail, pr_grown* out);
+};
+
+int32_t pr_grower_drive(pr_grower* grower);
+
 #endif

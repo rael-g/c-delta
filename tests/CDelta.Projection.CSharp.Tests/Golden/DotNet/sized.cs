@@ -43,6 +43,17 @@ namespace Sized
             CdCalls.Rethrow();
         }
 
+        internal static void CdWriteHead(Imports.C.sz_head* target, Imports.C.sz_head value)
+        {
+            value.size = target->size;
+            ulong declared = target->size <= 0 ? 0UL : (ulong)target->size;
+            int length = declared < (ulong)sizeof(Imports.C.sz_head) ? (int)declared : sizeof(Imports.C.sz_head);
+            for (int cdByte = 0; cdByte < length; cdByte++)
+            {
+                ((byte*)target)[cdByte] = ((byte*)&value)[cdByte];
+            }
+        }
+
         public static ref readonly Hooked HookedGet()
         {
             CdCalls.Enter();
@@ -224,6 +235,7 @@ namespace Sized
     {
         void Take(in Head head);
         void Copy(Head head);
+        void Give(out Head @out);
     }
 
     public unsafe struct Odd
@@ -247,11 +259,14 @@ namespace Sized
             CdSelf = CdTable;
             CdTable->take = &takeSlot;
             CdTable->copy = &copySlot;
+            CdTable->give = &giveSlot;
         }
 
         public abstract void Take(in Head head);
 
         public abstract void Copy(Head head);
+
+        public abstract void Give(out Head @out);
 
         public void Dispose()
         {
@@ -288,6 +303,23 @@ namespace Sized
             catch (Exception exception)
             {
                 CdCalls.Caught(exception);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void giveSlot(Imports.C.sz_table* self, Imports.C.sz_head* @out)
+        {
+            try
+            {
+                TableBase cdThis = (TableBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.sz_table))).Target!;
+                Head cdResult1 = default!;
+                cdThis.Give(out cdResult1);
+                Api.CdWriteHead(@out, Unsafe.BitCast<Head, Imports.C.sz_head>(cdResult1));
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                Api.CdWriteHead(@out, default);
             }
         }
     }
@@ -353,6 +385,21 @@ namespace Sized
             cdTable->copy((Imports.C.sz_table*)cdTable, headSized);
             CdCalls.Leave();
             CdCalls.Rethrow();
+        }
+
+        public void Give(out Head @out)
+        {
+            Imports.C.sz_table* cdTable = CdTable;
+            Head @outRaw = default;
+
+            fixed (Head* @outPin = &Unsafe.AsRef(in @outRaw))
+            {
+                CdCalls.Enter();
+                cdTable->give((Imports.C.sz_table*)cdTable, (Imports.C.sz_head*)@outPin);
+                CdCalls.Leave();
+                CdCalls.Rethrow();
+                @out = @outRaw;
+            }
         }
     }
 }

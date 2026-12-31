@@ -117,6 +117,29 @@ sealed class Wall : GalleryBase
     public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Marks[1]);
 }
 
+sealed class Grower : GrowerBase
+{
+    public override void Fill(out Grown @out)
+    {
+        @out = default;
+        @out.First = 5;
+        @out.Second = 6;
+    }
+
+    public override Grown Query(int fail)
+    {
+        if (fail != 0)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -479,6 +502,12 @@ static unsafe class Program
         if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
         {
             return 70;
+        }
+
+        using Grower grower = new();
+        if (Api.GrowerDrive(grower) != 0)
+        {
+            return 75;
         }
 
         Api.SizedWrite(out Sized written);

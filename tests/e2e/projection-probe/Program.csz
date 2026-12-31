@@ -37,6 +37,29 @@ struct PlainSquare : IShape
     public Result<int, StatusError> Resize(int factor) => Side * Side * factor;
 }
 
+struct Grower : IGrower
+{
+    public void Fill(out Grown @out)
+    {
+        @out = default;
+        @out.First = 5;
+        @out.Second = 6;
+    }
+
+    public Result<Grown, StatusError> Query(int fail)
+    {
+        if (fail != 0)
+        {
+            return StatusError.Bad;
+        }
+
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+}
+
 struct Tinter : ITinter
 {
     public int Tint(ReadOnlySpan<Color> colors) => colors.Length == 2 && colors[0] == Color.Green && colors[1] == Color.Blue ? 1 : 0;
@@ -757,6 +780,12 @@ static unsafe class Program
         if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
         {
             return 70;
+        }
+
+        Grower grower = default;
+        if (Api.GrowerDrive(Interface<IGrower>.Of(ref grower)) != 0)
+        {
+            return 75;
         }
 
         Api.SizedWrite(out Sized written);

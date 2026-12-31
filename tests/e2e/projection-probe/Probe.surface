@@ -33,6 +33,7 @@ class Api
   GalleryUse(IGallery gallery) -> int
   GapsNative() -> IGaps
   Greeting() -> string
+  GrowerDrive(IGrower grower) -> int
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
   Io(int mode) -> Result<ProbeStatus, ProbeStatusError>
@@ -143,6 +144,9 @@ struct Counter
   CounterNext() -> int
 delegate EachVisit
   Invoke(int value) -> bool
+struct Grown
+  First -> int
+  Second -> int
 struct Holder
   Shape -> IShape
   Tag -> int
@@ -174,6 +178,9 @@ interface IGaps
   Next() -> IStall
   Lend(out byte* data) -> void
   Find() -> Result<Relic, StatusError>
+interface IGrower
+  Fill(out Grown @out) -> void
+  Query(int fail) -> Result<Grown, StatusError>
 interface IHook
   Invoke(int value) -> void
 interface ILender

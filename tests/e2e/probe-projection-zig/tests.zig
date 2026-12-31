@@ -439,6 +439,31 @@ const PlainSquare = extern struct {
     }
 };
 
+const Grower = extern struct {
+    table: raw.pr_grower,
+
+    pub fn fill(self: *Grower, out: *probe.Grown) void {
+        _ = self;
+        out.* = std.mem.zeroes(probe.Grown);
+        out.first = 5;
+        out.second = 6;
+    }
+
+    pub fn query(self: *Grower, fail: i32) probe.StatusError!probe.Grown {
+        _ = self;
+        if (fail != 0) return error.Bad;
+        var grown = std.mem.zeroes(probe.Grown);
+        grown.first = 5;
+        grown.second = 6;
+        return grown;
+    }
+};
+
+test "sized outputs of a slot" {
+    var grower = Grower{ .table = probe.Grower.implement(Grower).* };
+    try expectEqual(0, probe.growerDrive(.{ .ptr = &grower, .vtable = &grower.table }));
+}
+
 const Sum = struct {
     total: i32 = 0,
 

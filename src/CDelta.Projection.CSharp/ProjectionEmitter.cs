@@ -23,6 +23,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string UnmanagedConstraint = " where T : unmanaged";
     protected const string AddressType = "nint";
     private const string SizedSuffix = "Sized";
+    private const string SizedWriterPrefix = "CdWrite";
     private const string ViewSuffix = "Refs";
 
     protected virtual string TypedConstraint => " where T : struct";
