@@ -27,7 +27,7 @@ internal static class DocComment
         return new Location(file.Name.ToString(), (int)line, (int)column);
     }
 
-    public static string? ExtractTags(string doc, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics)
+    public static string? ExtractTags(string doc, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics, CXCursor typedef = default)
     {
         var kept = new List<string>();
         foreach (string line in doc.Split('\n'))
@@ -35,14 +35,14 @@ internal static class DocComment
             string text = line.Trim();
             if (text.StartsWith(AnnTag + " ", StringComparison.Ordinal))
             {
-                AddAnnotationLine(text[(AnnTag.Length + 1)..].Trim(), kind, key, member, where, pending, diagnostics);
+                AddAnnotationLine(text[(AnnTag.Length + 1)..].Trim(), kind, key, member, where, pending, diagnostics, typedef);
                 continue;
             }
 
             kept.Add(line);
-            if (kind == SiteKind.Function && ParamDirection(text) is { } direction)
+            if (ParamDirection(text) is { } direction && ParameterMember(kind, member, direction.Name, typedef) is { } target)
             {
-                pending.Add(new PendingAnnotation(kind, key, direction.Name, new ParsedAnnotation(direction.Annotation, []), where, false, false));
+                pending.Add(new PendingAnnotation(kind, key, target, new ParsedAnnotation(direction.Annotation, []), where, false, false));
             }
         }
 
@@ -50,20 +50,23 @@ internal static class DocComment
         return joined.Length == 0 ? null : joined;
     }
 
-    private static void AddAnnotationLine(string text, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics)
+    private static void AddAnnotationLine(string text, SiteKind kind, string key, string? member, Location where, PendingAnnotations pending, DiagnosticBag diagnostics, CXCursor typedef)
     {
         int open = text.IndexOf('(', StringComparison.Ordinal);
         int colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon >= 0 && (open < 0 || colon < open) && text[..colon].Trim() is { Length: > 0 } parameter && !parameter.Contains(' ', StringComparison.Ordinal))
         {
-            bool position = kind == SiteKind.Typedef && parameter.All(char.IsAsciiDigit);
-            if (kind != SiteKind.Function && !position)
+            string? target = ParameterMember(kind, member, parameter, typedef);
+            if (target is null)
             {
-                diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, "only the comment of a function names a parameter in an @ann line"));
+                string note = kind == SiteKind.Typedef && CHeaderReader.HasParameters(typedef)
+                    ? "the function pointer typedef " + key + " has no parameter " + parameter
+                    : "only the comment of a function names a parameter in an @ann line";
+                diagnostics.Add(DiagnosticCode.CD6017, where, new Note(null, note));
                 return;
             }
 
-            member = parameter;
+            member = target;
             text = text[(colon + 1)..];
         }
 
@@ -76,6 +79,15 @@ internal static class DocComment
 
         pending.Add(new PendingAnnotation(kind, key, member, parsed, where, false, true));
     }
+
+    private static string? ParameterMember(SiteKind kind, string? member, string parameter, CXCursor typedef) =>
+        kind switch
+        {
+            SiteKind.Function => parameter,
+            SiteKind.Struct when member is not null => member + Annotator.CallbackSeparator + parameter,
+            SiteKind.Typedef => CHeaderReader.ParameterPath(typedef, parameter),
+            _ => null,
+        };
 
     private static (string Name, string Annotation)? ParamDirection(string text)
     {

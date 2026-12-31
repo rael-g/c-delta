@@ -300,8 +300,31 @@ public static unsafe class CHeaderReader
         pending.Typedefs.Add(name);
         if (DocComment.Of(cursor) is { } raw && pending.TakeComment(cursor, SiteKind.Typedef, name))
         {
-            DocComment.ExtractTags(raw, SiteKind.Typedef, name, null, DocComment.LocationOf(cursor), pending, diagnostics);
+            DocComment.ExtractTags(raw, SiteKind.Typedef, name, null, DocComment.LocationOf(cursor), pending, diagnostics, cursor);
         }
+    }
+
+    internal static bool HasParameters(CXCursor declarator) => DeclaratorParameters(declarator).Count > 0;
+
+    internal static string? ParameterPath(CXCursor declarator, string path)
+    {
+        var positions = new List<string>();
+        foreach (string step in path.Split(Annotator.CallbackSeparator))
+        {
+            List<CXCursor> parameters = DeclaratorParameters(declarator);
+            int found = int.TryParse(step, NumberStyles.None, CultureInfo.InvariantCulture, out int position)
+                ? position
+                : parameters.FindIndex(parameter => parameter.Spelling.ToString() == step);
+            if (found < 0 || found >= parameters.Count)
+            {
+                return null;
+            }
+
+            positions.Add(found.ToString(CultureInfo.InvariantCulture));
+            declarator = parameters[found];
+        }
+
+        return string.Join(Annotator.CallbackSeparator, positions);
     }
 
     internal static IEnumerable<(string Name, TypeId Type, IReadOnlyList<(string? Name, ConstId Value)> Arguments)> CallbackParameterAttributes(ModuleBuilder builder, CXCursor declarator)

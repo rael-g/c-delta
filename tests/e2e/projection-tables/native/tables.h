@@ -7,12 +7,15 @@ enum job_status { JOB_OK = 0, JOB_FAILED = 1, JOB_BUSY = 2 };
 
 typedef struct counter_table {
     int (*get)(struct counter_table* self);
+    /** @param[out] total */
     enum job_status (*add)(struct counter_table* self, int amount, int* total);
+    /** @ann label: text */
     int (*describe)(struct counter_table* self, const char* label);
     size_t size;
 } counter_table;
 
 typedef struct sink_table {
+    /** @ann 2: bool */
     void (*put)(void* context, int value, int urgent);
     int (*flush)(void* context);
 } sink_table;
@@ -35,11 +38,22 @@ void token_release(struct token* token);
 int token_value(const struct token* token);
 
 typedef struct bag_table {
+    /** @ann items: sequence(count: count) */
     int (*sum)(struct bag_table* self, const int* items, size_t count);
     struct token* (*wrap)(struct bag_table* self, int value);
     int (*peek)(struct bag_table* self, const struct token* token);
+    /**
+     * @param[out] made
+     * @ann made: owned(release: token_release)
+     */
     enum job_status (*mint)(struct bag_table* self, struct token** made);
+    /** @ann mode: enum(type: bag_mode) */
     int (*mode)(struct bag_table* self, enum bag_mode mode, int level);
+    /**
+     * @ann text: text
+     * @ann 2: text
+     * @ann extra: optional
+     */
     int (*label)(struct bag_table* self, const char* text, const char* extra);
 } bag_table;
 
