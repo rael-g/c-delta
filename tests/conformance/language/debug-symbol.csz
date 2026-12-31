@@ -1,0 +1,13 @@
+static class Program
+{
+    static int Main()
+    {
+#if DEBUG && !MODE_DEBUG
+        return 1;
+#elif !DEBUG && MODE_DEBUG
+        return 2;
+#else
+        return 0;
+#endif
+    }
+}

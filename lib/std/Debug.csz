@@ -14,17 +14,19 @@ public static unsafe class Debug
     private static extern nint write(int descriptor, byte* bytes, nuint count);
 #endif
 
-    /// <summary>Evaluates <c>condition</c> in every mode; a false one panics with <c>assertion failed</c> in Debug and ReleaseSafe and is assumed never to happen in the other modes.</summary>
+    /// <summary>In Debug, a false <c>condition</c> panics with <c>assertion failed</c>; in other modes the call and its arguments are removed.</summary>
+    [Conditional("DEBUG")]
     [StackTraceHidden]
     public static void Assert(bool condition)
     {
         if (!condition)
         {
-            Illegal("assertion failed"u8);
+            throw Panic("assertion failed"u8);
         }
     }
 
-    /// <summary>Evaluates <c>condition</c> in every mode; a false one panics with <c>assertion failed</c> and <c>message</c> in Debug and ReleaseSafe and is assumed never to happen in the other modes.</summary>
+    /// <summary>In Debug, a false <c>condition</c> panics with <c>assertion failed</c> and <c>message</c>; in other modes the call and its arguments are removed.</summary>
+    [Conditional("DEBUG")]
     [StackTraceHidden]
     public static void Assert(bool condition, string message)
     {
@@ -37,18 +39,8 @@ public static unsafe class Debug
             var text = new Span<byte>(storage, length);
             Mem.Copy(prefix, text);
             Mem.Copy(detail, text.Slice(prefix.Length));
-            Illegal(text);
+            throw Panic(text);
         }
-    }
-
-    [StackTraceHidden]
-    private static void Illegal(ReadOnlySpan<byte> message)
-    {
-#if MODE_DEBUG || MODE_RELEASE_SAFE
-        throw Panic(message);
-#else
-        throw Unreachable();
-#endif
     }
 
     /// <summary>Formats an interpolated string and writes it to standard error with one write, dropping its error.</summary>
@@ -92,6 +84,7 @@ static class DebugTests
         return default;
     }
 
+#if DEBUG
     [Test(Panics = "assertion failed")]
     static void AssertOfAFalseConditionPanics()
     {
@@ -103,4 +96,5 @@ static class DebugTests
     {
         Debug.Assert(false, "the reason");
     }
+#endif
 }

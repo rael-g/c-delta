@@ -30,6 +30,11 @@ public static class BuildSymbols
                 _ => "DEBUG",
             }),
         };
+        if (mode is not ("ReleaseSafe" or "ReleaseFast" or "ReleaseSmall"))
+        {
+            symbols.Add("DEBUG");
+        }
+
         if (parts.Length > 2 && parts[2] is "gnu" or "musl" or "msvc")
         {
             symbols.Add("ABI_" + parts[2].ToUpperInvariant());

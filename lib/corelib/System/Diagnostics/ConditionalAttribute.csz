@@ -1,0 +1,11 @@
+namespace System.Diagnostics;
+
+/// <summary>Removes the calls to a method, with their arguments, where none of the build symbols it names is defined.</summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class ConditionalAttribute : Attribute
+{
+    /// <summary>Makes the calls depend on the build symbol <c>conditionString</c>.</summary>
+    public ConditionalAttribute(string conditionString)
+    {
+    }
+}

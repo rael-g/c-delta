@@ -118,7 +118,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         CollectRegionLocals(_cfg.Root);
         foreach (BasicBlock block in _cfg.Blocks)
         {
-            if (block.Kind == BasicBlockKind.Block && !InFinally(block))
+            if (block.Kind == BasicBlockKind.Block && !InFinally(block) && !DeadBlocks(_cfg).Contains(block.Ordinal))
             {
                 _blocks[block.Ordinal] = _f.NewBlock();
             }
@@ -126,7 +126,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         foreach (BasicBlock block in _cfg.Blocks)
         {
-            if (block.Kind == BasicBlockKind.Block && !InFinally(block))
+            if (block.Kind == BasicBlockKind.Block && !InFinally(block) && !DeadBlocks(_cfg).Contains(block.Ordinal))
             {
                 LowerBlock(block);
             }
@@ -289,7 +289,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
         foreach (IOperation operation in block.Operations)
         {
-            if (!TryRecordDefer(operation, block))
+            if (!IsOmitted(operation) && !TryRecordDefer(operation, block))
             {
                 LowerStatement(operation);
             }
@@ -330,7 +330,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         SourceSpan span = SpanOfOperation(block.BranchValue) ?? frontend.SpanOf(method.Locations[0]);
         ControlFlowBranch fallThrough = block.FallThroughSuccessor ?? throw new UnsupportedConstructException("a block has no successor", method.Locations[0]);
-        if (block.ConditionKind != ControlFlowConditionKind.None)
+        if (block.ConditionKind != ControlFlowConditionKind.None && !IsOmitted(block.BranchValue))
         {
             OperandId condition = LowerValue(block.BranchValue!);
             ControlFlowBranch conditional = block.ConditionalSuccessor!;
@@ -648,7 +648,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         var inlined = new List<BasicBlock>();
         foreach (BasicBlock block in cfg.Blocks)
         {
-            if (block.Kind == BasicBlockKind.Block && block.Ordinal >= first && block.Ordinal <= last)
+            if (block.Kind == BasicBlockKind.Block && block.Ordinal >= first && block.Ordinal <= last && !DeadBlocks(cfg).Contains(block.Ordinal))
             {
                 _blocks[block.Ordinal] = _f.NewBlock();
                 inlined.Add(block);

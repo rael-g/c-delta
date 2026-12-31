@@ -20,7 +20,9 @@
     <DefineConstants Condition="$(_CDeltaTriple.EndsWith('-musl'))">$(DefineConstants);ABI_MUSL</DefineConstants>
     <DefineConstants Condition="$(_CDeltaTriple.EndsWith('-msvc'))">$(DefineConstants);ABI_MSVC</DefineConstants>
     <DefineConstants Condition="'$(_CDeltaSystemSymbol)' != 'FREESTANDING'">$(DefineConstants);LINK_LIBC</DefineConstants>
-    <DefineConstants Condition="'$(OptimizeMode)' == 'Debug'">$(DefineConstants);MODE_DEBUG</DefineConstants>
+    <DisableImplicitConfigurationDefines>true</DisableImplicitConfigurationDefines>
+    <DefineConstants>$([System.Text.RegularExpressions.Regex]::Replace('$(DefineConstants)', '(^|;)DEBUG(?=;|$)', ''))</DefineConstants>
+    <DefineConstants Condition="'$(OptimizeMode)' == 'Debug'">$(DefineConstants);DEBUG;MODE_DEBUG</DefineConstants>
     <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSafe'">$(DefineConstants);MODE_RELEASE_SAFE</DefineConstants>
     <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseFast'">$(DefineConstants);MODE_RELEASE_FAST</DefineConstants>
     <DefineConstants Condition="'$(OptimizeMode)' == 'ReleaseSmall'">$(DefineConstants);MODE_RELEASE_SMALL</DefineConstants>

@@ -1,0 +1,16 @@
+using System.Diagnostics;
+
+static class Program
+{
+    static int _calls;
+
+    static int Main()
+    {
+        bool flag = _calls == 0;
+        Trace(flag ? _calls++ : 0);
+        return _calls - 101;
+    }
+
+    [Conditional("DEBUG")]
+    static void Trace(int value) => _calls += 100;
+}

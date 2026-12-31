@@ -1,0 +1,42 @@
+using System.Diagnostics;
+using Std;
+
+static class Program
+{
+    static int _calls;
+
+    static bool Fails()
+    {
+        _calls++;
+        return false;
+    }
+
+    static string Message()
+    {
+        _calls++;
+        return "never";
+    }
+
+    static int Main()
+    {
+        bool flag = _calls == 0;
+        Debug.Assert(Fails());
+        Debug.Assert(flag && Fails(), Message());
+        Debug.Assert(flag ? Fails() : Fails(), flag ? Message() : "other");
+        Trace(_calls++);
+        if (flag)
+        {
+            Trace(flag || Fails() ? _calls++ : _calls++);
+        }
+
+        Action assert = () => Debug.Assert(Fails());
+        assert();
+        return _calls;
+    }
+
+    [Conditional("DEBUG")]
+    static void Trace(int value)
+    {
+        _calls += 100;
+    }
+}
