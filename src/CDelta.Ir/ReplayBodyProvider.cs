@@ -25,6 +25,14 @@ public sealed class ReplayBodyProvider(ProviderRecord record, DiagnosticBag diag
 
     public ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) => Functions(RequestKind.InterfaceGenericMethods, contract.Index);
 
+    public ImmutableArray<int> Properties(StructId structure) => [.. Answer(RequestKind.StructProperties, structure.Index).Ids];
+
+    public ImmutableArray<int> Properties(InterfaceId contract) => [.. Answer(RequestKind.InterfaceProperties, contract.Index).Ids];
+
+    public ImmutableArray<int> FieldVisibility(StructId structure) => [.. Answer(RequestKind.FieldVisibility, structure.Index).Ids];
+
+    public MemberVisibility Visibility(FunctionId function) => (MemberVisibility)Answer(RequestKind.FunctionVisibility, function.Index).Ids[0];
+
     public bool HasErrors(FunctionId function) => Answer(RequestKind.HasErrors, function.Index).HasErrors;
 
     public ImmutableArray<Reference> References(StructId structure) => Uses(RequestKind.StructReferences, structure.Index);

@@ -65,6 +65,22 @@ public struct ReplayBodyProvider : IBodyProvider
         ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) =>
         Functions(ref module, ref diagnostics, RequestKind.InterfaceGenericMethods, contract.Index);
 
+    public ReadOnlySpan<int> StructProperties(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Answer(ref module, ref diagnostics, RequestKind.StructProperties, structure.Index).Ids;
+
+    public ReadOnlySpan<int> InterfaceProperties(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) =>
+        Answer(ref module, ref diagnostics, RequestKind.InterfaceProperties, contract.Index).Ids;
+
+    public ReadOnlySpan<int> FieldVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) =>
+        Answer(ref module, ref diagnostics, RequestKind.FieldVisibility, structure.Index).Ids;
+
+    public ReadOnlySpan<int> FunctionVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) =>
+        Answer(ref module, ref diagnostics, RequestKind.FunctionVisibility, function.Index).Ids;
+
     public bool HasErrors(
         ref Module module, ref DiagnosticBag diagnostics, FunctionId function) =>
         Answer(ref module, ref diagnostics, RequestKind.HasErrors, function.Index).HasErrors;

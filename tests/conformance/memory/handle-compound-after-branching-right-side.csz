@@ -1,0 +1,42 @@
+using Std;
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+    public Bag Bag;
+    public Handle<Enemy> Self;
+
+    public void Leave(ref Pool<Enemy> enemies) => enemies.Remove(Self);
+}
+
+public struct Bag
+{
+    public int Count;
+
+    public void Drop(ref Pool<Enemy> enemies, Handle<Enemy> owner)
+    {
+        enemies.Remove(owner);
+        Count--;
+    }
+}
+
+public static class Program
+{
+
+    static int Kill(ref Pool<Enemy> enemies, Handle<Enemy> boss)
+    {
+        enemies.Remove(boss);
+        return 1;
+    }
+
+    public static int Main()
+    {
+        var pages = DebugAllocator.Pages();
+        IAllocator allocator = Interface<IAllocator>.Of(ref pages);
+        var enemies = new Pool<Enemy>(allocator);
+        Handle<Enemy> boss = enemies.Add(new Enemy { Health = 500 });
+        boss.Bag.Count += boss.Health > 0 ? Kill(ref enemies, boss) : 2;
+        return 0;
+    }
+}

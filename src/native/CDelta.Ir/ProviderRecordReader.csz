@@ -134,7 +134,7 @@ public static class ProviderRecordReader
     }
 
     private static bool IsKind(int kind) =>
-        kind >= (int)RequestKind.Lower && kind <= (int)RequestKind.FunctionReferences;
+        kind >= (int)RequestKind.Lower && kind <= (int)RequestKind.FunctionVisibility;
 
     private static ProviderResponse? ReadResponse(
         IAllocator allocator,
@@ -179,7 +179,8 @@ public static class ProviderRecordReader
         {
             response.HasErrors = cursor.Bool();
         }
-        else if (response.Kind >= RequestKind.StructReferences)
+        else if (response.Kind >= RequestKind.StructReferences
+            && response.Kind <= RequestKind.FunctionReferences)
         {
             var references = new List<Reference>(cursor.Allocator);
             for (int i = cursor.Count(); i > 0; i--)

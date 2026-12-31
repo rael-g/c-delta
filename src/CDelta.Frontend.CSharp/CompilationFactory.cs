@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp.Rules;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -50,7 +51,9 @@ public static class CompilationFactory
             trees.Add(SupportTree(parse));
         }
 
-        return CSharpCompilation.Create(assemblyName, trees, [corelib, .. dependencies.Select(dependency => dependency.ToMetadataReference())], CompilationOptions(KindOf(trees)));
+        return HandledMembers.Declare(
+            CSharpCompilation.Create(assemblyName, trees, [corelib, .. dependencies.Select(dependency => dependency.ToMetadataReference())], CompilationOptions(KindOf(trees))),
+            parse);
     }
 
     /// <summary>The parse options every CΔ source is parsed with.</summary>
@@ -79,7 +82,7 @@ public static class CompilationFactory
             changed = changed.AddSyntaxTrees(SupportTree(parse));
         }
 
-        return changed.WithOptions(changed.Options.WithOutputKind(KindOf(changed.SyntaxTrees)));
+        return HandledMembers.Declare(changed.WithOptions(changed.Options.WithOutputKind(KindOf(changed.SyntaxTrees))), parse);
     }
 
     private static SyntaxTree SupportTree(CSharpParseOptions options) => CSharpSyntaxTree.ParseText(RecordSupport, options, RecordSupportPath);

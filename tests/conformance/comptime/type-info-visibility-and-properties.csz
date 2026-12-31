@@ -1,0 +1,86 @@
+using System;
+using CDelta;
+
+static class Program
+{
+    static int Stored;
+
+    class NoteAttribute : Attribute
+    {
+    }
+
+    interface IShape
+    {
+        int Sides { get; }
+    }
+
+    struct Sample
+    {
+        public int Open;
+        internal int Shared;
+        private int _hidden;
+
+        public int Automatic { get; set; }
+
+        [Note]
+        public int Read => _hidden;
+
+        private static int Written
+        {
+            set { }
+        }
+
+        internal ref int Referred => ref Stored;
+
+        public ref readonly int ByReference() => ref Stored;
+
+        internal void Change() => _hidden = Shared + Open;
+    }
+
+    struct Box<T>
+    {
+        public T Value { readonly get; set; }
+    }
+
+    static int Fields()
+    {
+        int code = 0;
+        foreach (var field in TypeInfo.Of<Sample>().Fields)
+        {
+            code = code * 10 + (int)field.Visibility + 1;
+        }
+
+        return code;
+    }
+
+    static int Methods()
+    {
+        int code = 0;
+        foreach (var method in TypeInfo.Of<Sample>().Methods)
+        {
+            code = code * 100 + (int)method.Visibility * 10 + (method.ReturnsRef ? 1 : 0);
+        }
+
+        return code;
+    }
+
+    static int Property(PropertyInfo property) =>
+        property.Name.Length * 100000 + (int)property.Visibility * 10000 + (property.IsStatic ? 1000 : 0)
+        + (property.ReturnsRef ? 100 : 0) + (property.HasGetter ? 10 : 0) + (property.HasSetter ? 1 : 0)
+        + property.Attributes.Length * 10000000 + property.Type.Size * 100000000;
+
+    static int Main()
+    {
+        if (Comptime(() => Fields()) != 1233) return 1;
+        if (Comptime(() => Methods()) != 110) return 2;
+        if (Comptime(() => TypeInfo.Of<Sample>().Properties.Length) != 4) return 3;
+        if (Comptime(() => Property(TypeInfo.Of<Sample>().Properties[0])) != 400900011) return 4;
+        if (Comptime(() => Property(TypeInfo.Of<Sample>().Properties[1])) != 410400010) return 5;
+        if (Comptime(() => Property(TypeInfo.Of<Sample>().Properties[2])) != 400721001) return 6;
+        if (Comptime(() => Property(TypeInfo.Of<Sample>().Properties[3])) != 400810110) return 7;
+        if (Comptime(() => Property(TypeInfo.Of<Box<long>>().Properties[0])) != 800500011) return 8;
+        if (Comptime(() => Property(TypeInfo.Of<IShape>().Properties[0])) != 400500010) return 9;
+        if (Comptime(() => TypeInfo.Of<int>().Properties.Length) != 0) return 10;
+        return 0;
+    }
+}

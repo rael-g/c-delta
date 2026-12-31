@@ -13,6 +13,7 @@
   <ItemGroup>
     <ProjectReference Include="..\CDelta.Ir\CDelta.Ir.csproj" />
     <ProjectReference Include="..\CDelta.Diagnostics\CDelta.Diagnostics.csproj" />
+    <ProjectReference Include="..\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
 

@@ -1,0 +1,14 @@
+namespace CDelta;
+
+/// <summary>The declared accessibility of a member.</summary>
+public enum Visibility
+{
+    /// <summary><c>public</c>.</summary>
+    Public,
+    /// <summary><c>internal</c> or <c>protected internal</c>.</summary>
+    Internal,
+    /// <summary><c>private</c>.</summary>
+    Private,
+    /// <summary><c>file</c>.</summary>
+    File,
+}

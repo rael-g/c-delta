@@ -11,6 +11,9 @@ public readonly struct FieldInfo
     /// <summary>Where the field's name is written.</summary>
     public readonly SourceLocation Location;
 
+    /// <summary>The declared visibility of the field.</summary>
+    public readonly Visibility Visibility;
+
     /// <summary>The offset of the field from the start of its type, in bytes.</summary>
     public readonly int Offset;
 

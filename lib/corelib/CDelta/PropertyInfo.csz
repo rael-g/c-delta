@@ -1,0 +1,34 @@
+using System;
+
+namespace CDelta;
+
+/// <summary>A comptime description of one property of a type.</summary>
+public readonly struct PropertyInfo
+{
+    /// <summary>The name of the property.</summary>
+    public readonly ReadOnlySpan<byte> Name;
+
+    /// <summary>Where the property's name is written.</summary>
+    public readonly SourceLocation Location;
+
+    /// <summary>The declared visibility of the property.</summary>
+    public readonly Visibility Visibility;
+
+    /// <summary>Whether the property is static.</summary>
+    public readonly bool IsStatic;
+
+    /// <summary>The type of the property.</summary>
+    public readonly TypeInfo Type;
+
+    /// <summary>Whether the property returns by <c>ref</c> or <c>ref readonly</c>.</summary>
+    public readonly bool ReturnsRef;
+
+    /// <summary>Whether the property has a getter.</summary>
+    public readonly bool HasGetter;
+
+    /// <summary>Whether the property has a setter.</summary>
+    public readonly bool HasSetter;
+
+    /// <summary>The attribute applications on the property.</summary>
+    public readonly ReadOnlySpan<AttributeInfo> Attributes;
+}

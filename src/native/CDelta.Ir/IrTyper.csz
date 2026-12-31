@@ -66,6 +66,7 @@ public static class IrTyper
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
     public const string TypeInfoGenericMethodsIntrinsic = TypeInfoPrefix + "genericmethods";
     public const string TypeInfoConstructorsIntrinsic = TypeInfoPrefix + "constructors";
+    public const string TypeInfoPropertiesIntrinsic = TypeInfoPrefix + "properties";
     public const string TypeInfoInterfacesIntrinsic = TypeInfoPrefix + "interfaces";
     public const string TypeInfoInvokeIntrinsic = TypeInfoPrefix + "invoke";
     public const string TypeInfoFlagsIntrinsic = TypeInfoPrefix + "flags";
@@ -79,6 +80,7 @@ public static class IrTyper
     public const string TypeInfoTypeArgumentsIntrinsic = TypeInfoPrefix + "typeargs";
     private const string CorelibKeys = Module.CorelibPackage + Module.PackageSeparator;
     public const string FieldInfoKey = CorelibKeys + "CDelta.FieldInfo";
+    public const string PropertyInfoKey = CorelibKeys + "CDelta.PropertyInfo";
     public const string EnumMemberInfoKey = CorelibKeys + "CDelta.EnumMemberInfo";
     public const string AttributeInfoKey = CorelibKeys + "CDelta.AttributeInfo";
     public const string MethodInfoKey = CorelibKeys + "CDelta.MethodInfo";
@@ -380,6 +382,8 @@ public static class IrTyper
                             : TypeId.None;
                     case TypeInfoFieldsIntrinsic:
                         return SliceOfStruct(ref module, FieldInfoKey);
+                    case TypeInfoPropertiesIntrinsic:
+                        return SliceOfStruct(ref module, PropertyInfoKey);
                     case TypeInfoMembersIntrinsic:
                         return SliceOfStruct(ref module, EnumMemberInfoKey);
                     case TypeInfoAttributesIntrinsic:

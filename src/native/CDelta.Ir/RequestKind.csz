@@ -15,4 +15,8 @@ public enum RequestKind
     UnionReferences,
     InterfaceReferences,
     FunctionReferences,
+    StructProperties,
+    InterfaceProperties,
+    FieldVisibility,
+    FunctionVisibility,
 }

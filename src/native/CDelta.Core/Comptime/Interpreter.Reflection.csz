@@ -24,6 +24,15 @@ internal struct ReflectedMethod
     public List<ReflectedParameter> Parameters;
     public IdRange Attributes;
     public SourceSpan Span;
+    public MemberVisibility Visibility;
+    public bool ReturnsRef;
+}
+
+internal struct ReflectedProperty
+{
+    public ReflectedMethod Declared;
+    public bool HasGetter;
+    public bool HasSetter;
 }
 
 internal struct MethodEntry
@@ -52,6 +61,11 @@ public partial struct Instantiator<TProvider>
     private const string AttributesMember = "Attributes";
     private const string ArgumentConstantMember = "constant";
     private const string IsStaticMember = "IsStatic";
+    private const string VisibilityMember = "Visibility";
+    private const string ReturnsRefMember = "ReturnsRef";
+    private const string HasGetterMember = "HasGetter";
+    private const string HasSetterMember = "HasSetter";
+    private const int VisibilitySize = 4;
     private const string ReturnTypeMember = "ReturnType";
     private const string ParametersMember = "Parameters";
     private const string IsComptimeMember = "IsComptime";
@@ -144,6 +158,13 @@ public partial struct Instantiator<TProvider>
         {
             List<Member> fields = FieldsOf(ref m, type);
             return Listing(ref m, result, ref fields);
+        }
+
+        if (name == IrTyper.TypeInfoPropertiesIntrinsic)
+        {
+            List<ReflectedProperty> properties = PropertiesOf(type);
+            List<Member> described = PropertyItems(ref m, result, ref properties);
+            return Listing(ref m, result, ref described);
         }
 
         if (name == IrTyper.TypeInfoMembersIntrinsic)
@@ -338,6 +359,7 @@ public partial struct Instantiator<TProvider>
 
         m.Layouts.OfStruct(ref _destination, new StructId(node.A));
         StructDecl declaration = _destination.Structs[node.A];
+        ReadOnlySpan<int> visibility = FieldVisibilityOf(new StructId(node.A));
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = _destination.Fields[declaration.Fields.Start + i];
@@ -352,6 +374,10 @@ public partial struct Instantiator<TProvider>
             Set(ref item, OffsetMember, Count(field.Offset));
             TypeId declared = IrSubstitution.FieldType(ref _destination, node, i);
             Set(ref item, TypeMember, DescribedHandle(ref m, declared));
+            Set(ref item, VisibilityMember, VisibilityValue(
+                i < visibility.Length
+                    ? (MemberVisibility)visibility[i]
+                    : MemberVisibility.Public));
             items.Add(item);
         }
 
@@ -407,7 +433,37 @@ public partial struct Instantiator<TProvider>
             LocationValue(ref m, SourceLocationType(), null));
         Set(ref item, OffsetMember, Count(offset));
         Set(ref item, TypeMember, DescribedHandle(ref m, type));
+        Set(ref item, VisibilityMember, VisibilityValue(MemberVisibility.Public));
         return item;
+    }
+
+    private Value VisibilityValue(MemberVisibility visibility) =>
+        Number((UInt128)(int)visibility, VisibilitySize);
+
+    private List<Member> PropertyItems(
+        ref Machine m, TypeId slice, ref List<ReflectedProperty> properties)
+    {
+        StructDecl info = ElementStruct(slice);
+        var items = new List<Member>(_allocator);
+        foreach (ReflectedProperty property in properties.AsSpan())
+        {
+            ReflectedMethod declared = property.Declared;
+            Member item = NewMember();
+            Set(ref item, NameMember, TextValue(ref m, declared.Name));
+            Set(ref item, LocationMember,
+                LocationValue(ref m, SourceLocationType(), declared.Span));
+            Set(ref item, VisibilityMember, VisibilityValue(declared.Visibility));
+            Set(ref item, IsStaticMember, Flag(declared.IsStatic));
+            Set(ref item, TypeMember, DescribedHandle(ref m, declared.Return));
+            Set(ref item, ReturnsRefMember, Flag(declared.ReturnsRef));
+            Set(ref item, HasGetterMember, Flag(property.HasGetter));
+            Set(ref item, HasSetterMember, Flag(property.HasSetter));
+            Set(ref item, AttributesMember, Attributed(
+                ref m, FieldTypeOf(info, AttributesMember), declared.Attributes));
+            items.Add(item);
+        }
+
+        return items;
     }
 
     private string MemberName(TypeId member)
@@ -473,6 +529,8 @@ public partial struct Instantiator<TProvider>
                 Parameters = parameters,
                 Attributes = IdRange.Empty,
                 Span = SourceSpan.None,
+                Visibility = MemberVisibility.Public,
+                ReturnsRef = sig.ReturnMode != ParamMode.Value,
             },
         });
         List<Member> items = MethodItems(
@@ -507,6 +565,8 @@ public partial struct Instantiator<TProvider>
             Set(ref item, LocationMember,
                 LocationValue(ref m, SourceLocationType(), method.Span));
             Set(ref item, IsStaticMember, Flag(method.IsStatic));
+            Set(ref item, VisibilityMember, VisibilityValue(method.Visibility));
+            Set(ref item, ReturnsRefMember, Flag(method.ReturnsRef));
             Set(ref item, ReturnTypeMember, DescribedHandle(ref m, method.Return));
             Set(ref item, ParametersMember,
                 ParametersOf(ref m, FieldTypeOf(info, ParametersMember), method));
