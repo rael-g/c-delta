@@ -33,6 +33,10 @@ class Api
   GalleryUse(IGallery gallery) -> int
   GapsNative() -> IGaps
   Greeting() -> string
+  GrowerDrive(IGrower grower) -> int
+  GrownTake(GrownGive give) -> int
+  GrownVisit(GrownVisitFill fill) -> int
+  GrownVisited() -> int
   HolderMake(out Holder made) -> void
   HubNew() -> Hub
   Io(int mode) -> Result<ProbeStatus, ProbeStatusError>
@@ -50,12 +54,15 @@ class Api
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
   LoggerNativeSum() -> int
+  MakeDrive(IGrower grower) -> int
   Missing(bool present) -> string?
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
+  NestDrive(IGrower grower) -> int
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
+  PegList() -> PegRefs
   PoolNative() -> IPool
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
@@ -66,12 +73,23 @@ class Api
   RegistryGet<T>(CString name) -> T
   RegistryPut<T>(CString name, T table) -> void
   Relay(Log fn) -> void
+  RowFill(out ReadOnlyRowRefs rows) -> void
+  RowFirst(uint count) -> ReadOnlyRowRefs
+  RowList() -> ReadOnlyRowRefs
+  RowNone() -> ReadOnlyRowRefs
+  RowQuery(int fail) -> Result<ReadOnlyRowRefs, StatusError>
+  RowWritable() -> RowRefs
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
   ShapeDrive(IShape shape) -> int
   ShapeNative() -> IShape
+  SheetSum(in Sheet sheet) -> int
   SinkNativeSum() -> int
   SinkRun(ISink table, int count) -> int
+  SizedGiven() -> Sized
+  SizedOr(Sized? sized) -> int
+  SizedValue(Sized sized) -> int
+  SizedWrite(out Sized @out) -> void
   Slot<T>(int id) -> ref T
   SourceDrain(ISource reader) -> int
   SourceOpen() -> ISource
@@ -132,6 +150,16 @@ struct Counter
   CounterNext() -> int
 delegate EachVisit
   Invoke(int value) -> bool
+struct Grown
+  First -> int
+  Second -> int
+delegate GrownGive
+  Invoke() -> Grown
+delegate GrownVisitFill
+  Invoke(out Grown @out) -> void
+struct Hold
+  Inner -> Grown
+  Tail -> int
 struct Holder
   Shape -> IShape
   Tag -> int
@@ -163,6 +191,13 @@ interface IGaps
   Next() -> IStall
   Lend(out byte* data) -> void
   Find() -> Result<Relic, StatusError>
+interface IGrower
+  Fill(out Grown @out) -> void
+  Query(int fail) -> Result<Grown, StatusError>
+  Nest(out Nest @out) -> void
+  Hold(out Hold @out) -> void
+  Make() -> Grown
+  Held() -> Hold
 interface IHook
   Invoke(int value) -> void
 interface ILender
@@ -233,6 +268,10 @@ delegate Log
 struct Name
   Dispose() -> void
   NameText() -> string
+struct Nest
+  Inner -> Grown
+  Pair -> Grown[2]
+  Tail -> int
 struct Node
   WithUser(INode value) -> Node
   Name -> CString
@@ -241,6 +280,11 @@ struct NodeCtx
 struct Palette
   Colors() -> ReadOnlySpan<Color>
   WithColors(ReadOnlySpan<Color> value) -> Palette
+struct Peg
+  Key -> int
+struct PegRefs
+  Length() -> int
+  this[int index] -> ref Peg
 enum ProbeStatus
   IoFail = -1
   IoOk = 0
@@ -248,8 +292,21 @@ enum ProbeStatus
 enum ProbeStatusError
   IoFail = -1
   Unknown = 2
+struct ReadOnlyRowRefs
+  Length() -> int
+  this[int index] -> ref readonly Row
 struct Relic
   Dispose() -> void
+struct Row
+  Key -> int
+struct RowRefs
+  Length() -> int
+  this[int index] -> ref Row
+struct Sheet
+  One -> Sized
+  Two -> Sized[2]
+struct Sized
+  Value -> int
 struct Stamp
   Dispose() -> void
 enum Status
@@ -282,8 +339,11 @@ skip pr_format: variadic
 skip pr_hidden_call: skip
 skip pr_keep: ann.kept
 skip pr_raw_cursor: raw pointer
+skip pr_row_take: ann.sequence
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
+skip pr_sized_edit: ann.size
+skip pr_sized_total: ann.size
 skip pr_source: raw pointer
 no implementation pr_depot.label: text return
 no implementation pr_pool.submit: callback

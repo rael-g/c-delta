@@ -57,6 +57,7 @@ internal static class AnnotationVocabulary
         new("flags", Pointer | AnnotationTargets.Enum, [new("type", ArgumentKind.Type)]),
         new("chain", AnnotationTargets.Struct, [new("tag", ArgumentKind.Sibling), new("next", ArgumentKind.Sibling)]),
         new("tag", AnnotationTargets.Struct, [new("value", ArgumentKind.Value)]),
+        new("size", AnnotationTargets.Struct, [new("field", ArgumentKind.Sibling)]),
         new("owned", Pointer, [new("release", ArgumentKind.Function)]),
         new("owner", AnnotationTargets.Struct, [new("value", ArgumentKind.Sibling), new("release", ArgumentKind.Sibling)]),
         new("consumes", AnnotationTargets.Parameter, []),

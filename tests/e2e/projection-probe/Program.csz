@@ -37,6 +37,63 @@ struct PlainSquare : IShape
     public Result<int, StatusError> Resize(int factor) => Side * Side * factor;
 }
 
+struct Grower : IGrower
+{
+    public void Fill(out Grown @out)
+    {
+        @out = default;
+        @out.First = 5;
+        @out.Second = 6;
+    }
+
+    public void Nest(out Nest @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Pair[0] = @out.Inner;
+        @out.Pair[1] = @out.Inner;
+        @out.Tail = 3;
+    }
+
+    public void Hold(out Hold @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Tail = 3;
+    }
+
+    public Grown Make()
+    {
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+
+    public Hold Held()
+    {
+        Hold held = default;
+        held.Inner = Make();
+        held.Tail = 3;
+        return held;
+    }
+
+    public Result<Grown, StatusError> Query(int fail)
+    {
+        if (fail != 0)
+        {
+            return StatusError.Bad;
+        }
+
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+}
+
 struct Tinter : ITinter
 {
     public int Tint(ReadOnlySpan<Color> colors) => colors.Length == 2 && colors[0] == Color.Green && colors[1] == Color.Blue ? 1 : 0;
@@ -748,6 +805,88 @@ static unsafe class Program
         return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 && Api.VaultTotal(Interface<IVault>.Of(ref shelf)) == 1100 && Api.VaultTouch(Interface<IVault>.Of(ref shelf)) == 404 ? 0 : 62;
     }
 
+    static int Sizes()
+    {
+        Sheet sheet = default;
+        sheet.One.Value = 5;
+        Sized one = default;
+        one.Value = 5;
+        if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
+        {
+            return 70;
+        }
+
+        Grower grower = default;
+        if (Api.GrowerDrive(Interface<IGrower>.Of(ref grower)) != 0)
+        {
+            return 75;
+        }
+
+        if (Api.MakeDrive(Interface<IGrower>.Of(ref grower)) != 0)
+        {
+            return 80;
+        }
+
+        if (Api.GrownTake(() =>
+        {
+            Grown grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+            return grown;
+        }) != 0)
+        {
+            return 81;
+        }
+
+        if (Api.NestDrive(Interface<IGrower>.Of(ref grower)) != 0)
+        {
+            return 79;
+        }
+
+        if (Api.GrownVisit((out Grown grown) =>
+        {
+            grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+        }) != 5)
+        {
+            return 77;
+        }
+
+        Api.SizedWrite(out Sized written);
+        Sized given = Api.SizedGiven();
+        return written.Value == 2 && given.Value == 1 ? 0 : 71;
+    }
+
+    static int Refs()
+    {
+        ReadOnlyRowRefs rows = Api.RowList();
+        ref readonly Row second = ref rows[1];
+        Api.RowFill(out ReadOnlyRowRefs filled);
+        Result<ReadOnlyRowRefs, StatusError> queried = Api.RowQuery(0);
+        Result<ReadOnlyRowRefs, StatusError> rejected = Api.RowQuery(1);
+        if (rows.Length() != 3 || second.Key != 20 || Api.RowNone().Length() != 0 || Api.RowFirst(2)[0].Key != 10 || filled.Length() != 2 || filled[1].Key != 20)
+        {
+            return 72;
+        }
+
+        if (queried.IsError || queried.Value[2].Key != 30 || !rejected.IsError)
+        {
+            return 73;
+        }
+
+        RowRefs open = Api.RowWritable();
+        open[1].Key = 8;
+        if (open.Length() != 2 || Api.RowWritable()[1].Key != 8)
+        {
+            return 76;
+        }
+
+        PegRefs pegs = Api.PegList();
+        pegs[0].Key = 7;
+        return pegs.Length() == 2 && Api.PegList()[0].Key == 7 ? 0 : 74;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -777,6 +916,8 @@ static unsafe class Program
         failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Once();
         failed = failed != 0 ? failed : Views();
+        failed = failed != 0 ? failed : Sizes();
+        failed = failed != 0 ? failed : Refs();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

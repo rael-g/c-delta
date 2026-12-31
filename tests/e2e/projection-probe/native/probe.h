@@ -396,4 +396,79 @@ static inline int32_t pr_square(int32_t value)
     return value * value;
 }
 
+typedef struct pr_sized {
+    uint32_t size;
+    int32_t value;
+} pr_sized;
+
+typedef struct pr_sheet {
+    size_t bytes;
+    pr_sized one;
+    pr_sized two[2];
+} pr_sheet;
+
+int32_t pr_sheet_sum(const pr_sheet* sheet);
+int32_t pr_sized_value(pr_sized sized);
+int32_t pr_sized_or(const pr_sized* sized);
+pr_sized pr_sized_given(void);
+void pr_sized_write(pr_sized* out);
+void pr_sized_edit(pr_sized* sized);
+int32_t pr_sized_total(const pr_sized* sized, uint32_t count);
+
+typedef struct pr_row {
+    int32_t key;
+} pr_row;
+
+typedef struct pr_peg {
+    int32_t key;
+} pr_peg;
+
+const pr_row* const* pr_row_list(uint32_t* count);
+const pr_row* const* pr_row_first(uint32_t count);
+const pr_row* const* pr_row_none(uint32_t* count);
+void pr_row_fill(const pr_row* const** rows, size_t* count);
+enum pr_status pr_row_query(int32_t fail, const pr_row* const** rows, uint32_t* count);
+pr_peg* const* pr_peg_list(uint32_t* count);
+int32_t pr_row_take(const pr_row* const* rows, uint32_t count);
+pr_row* const* pr_row_writable(uint32_t* count);
+
+typedef struct pr_grown {
+    unsigned long size;
+    int32_t first;
+    int32_t second;
+} pr_grown;
+
+typedef struct pr_nest {
+    unsigned long size;
+    pr_grown inner;
+    pr_grown pair[2];
+    int32_t tail;
+} pr_nest;
+
+typedef struct pr_hold {
+    pr_grown inner;
+    int32_t tail;
+} pr_hold;
+
+typedef struct pr_grower pr_grower;
+
+struct pr_grower {
+    void (*fill)(pr_grower* self, pr_grown* out);
+    enum pr_status (*query)(pr_grower* self, int32_t fail, pr_grown* out);
+    void (*nest)(pr_grower* self, pr_nest* out);
+    void (*hold)(pr_grower* self, pr_hold* out);
+    pr_grown (*make)(pr_grower* self);
+    pr_hold (*held)(pr_grower* self);
+};
+
+int32_t pr_grower_drive(pr_grower* grower);
+
+typedef void (*pr_grown_fill)(void* user, pr_grown* out);
+int32_t pr_grown_visit(pr_grown_fill fill, void* user);
+int32_t pr_grown_visited(void);
+int32_t pr_nest_drive(pr_grower* grower);
+typedef pr_grown (*pr_grown_give)(void* user);
+int32_t pr_grown_take(pr_grown_give give, void* user);
+int32_t pr_make_drive(pr_grower* grower);
+
 #endif

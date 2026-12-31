@@ -564,7 +564,7 @@ internal partial class ProjectionEmitter
                     TypeId pointee = PointeeOf(item.Type);
                     if (item.Index == folded)
                     {
-                        foldedStore = "*" + name + " = " + OutToRaw(item, ResultLocal + ".Value") + ";";
+                        foldedStore = Written(item, name, OutToRaw(item, ResultLocal + ".Value"));
                         break;
                     }
 
@@ -655,7 +655,7 @@ internal partial class ProjectionEmitter
         {
             string fallback = _module.Types[shape.RawReturn.Index].Kind is TypeKind.Void or TypeKind.NoReturn
                 ? "return;"
-                : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) : "return default;";
+                : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) : DefaultReturn(shape.RawReturn);
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
@@ -714,10 +714,156 @@ internal partial class ProjectionEmitter
     protected static IEnumerable<string> EndedWhenUnasked(ParamShape item, string value) =>
         item.OwnedOut && item.Optional ? ["else", "{", Indent + value + ".Dispose();", "}"] : [];
 
-    protected static IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
-        Guarded(item, pointer, "*" + pointer + " = " + value + ";");
+    protected IEnumerable<string> Stored(ParamShape item, string pointer, string value) =>
+        Guarded(item, pointer, Written(item, pointer, value));
 
-    protected static List<string> EmptiedOutputs(FunctionShape shape) =>
+    protected string Written(ParamShape item, string pointer, string value) => Written(PointeeOf(item.Type), pointer, value);
+
+    protected string Written(TypeId pointee, string pointer, string value) =>
+        SizedWriter(pointee) is { } writer
+            ? ApiName + "." + writer + "(" + pointer + ", " + value + ", sizeof(" + Raw(pointee) + "));"
+            : "*" + pointer + " = " + value + ";";
+
+    private string? SizedWriter(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Struct || !Analysis.WritesWithinSize(type))
+        {
+            return null;
+        }
+
+        StructDecl declaration = _module.Structs[node.A];
+        string key = _module.Text(declaration.Key);
+        string name = SizedWriterPrefix + Analysis.TypeName(key);
+        if (!_helpers.Add(name))
+        {
+            return name;
+        }
+
+        string raw = Raw(type);
+        var lines = new List<string> { "int length = limit < sizeof(" + raw + ") ? limit : sizeof(" + raw + ");" };
+        if (Analysis.SizeFields.TryGetValue(key, out int size) && size >= 0)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + size];
+            string held = Identifier(_module.Text(field.Name));
+            string declared = "target->" + held + (Raw(field.Type) is "CLong" or "CULong" ? ".Value" : string.Empty);
+            lines.Add("if (length < (int)((byte*)&target->" + held + " - (byte*)target) + sizeof(" + Raw(field.Type) + "))");
+            lines.Add("{");
+            lines.Add(Indent + "return;");
+            lines.Add("}");
+            lines.Add(string.Empty);
+            lines.Add("value." + held + " = target->" + held + ";");
+            lines.Add("ulong declared = " + declared + " <= 0 ? 0UL : (ulong)" + declared + ";");
+            lines.Add("if (declared < (ulong)length)");
+            lines.Add("{");
+            lines.Add(Indent + "length = (int)declared;");
+            lines.Add("}");
+            lines.Add(string.Empty);
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (Analysis.WritesWithinSize(field.Type))
+            {
+                string member = Identifier(_module.Text(field.Name));
+                lines.AddRange(HeldWrites(field.Type, "target->" + member, "value." + member, 0));
+            }
+        }
+
+        lines.Add("for (int cdByte = 0; cdByte < length; cdByte++)");
+        lines.Add("{");
+        lines.Add(Indent + "((byte*)target)[cdByte] = ((byte*)&value)[cdByte];");
+        lines.Add("}");
+        string indent = Indent + Indent;
+        _apiMembers.Add((key, string.Join(
+            "\n",
+            [
+                indent + "internal static void " + name + "(" + raw + "* target, " + raw + " value, int limit)",
+                indent + "{",
+                .. lines.Select(line => line.Length == 0 ? line : indent + Indent + line),
+                indent + "}",
+            ]), string.Empty));
+        return name;
+    }
+
+    private List<string> HeldWrites(TypeId type, string target, string value, int depth)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Array)
+        {
+            return HeldWrite(type, depth == 0 ? "&" + target : "(" + Raw(type) + "*)Unsafe.AsPointer(ref " + target + ")", value);
+        }
+
+        string index = "cdIndex" + depth.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "for (int " + index + " = 0; " + index + " < " + node.B.ToString(CultureInfo.InvariantCulture) + "; " + index + "++)",
+            "{",
+            .. HeldWrites(new TypeId(node.A), target + "[" + index + "]", value + "[" + index + "]", depth + 1).Select(line => line.Length == 0 ? line : Indent + line),
+            "}",
+            string.Empty,
+        ];
+    }
+
+    private List<string> HeldWrite(TypeId type, string pointer, string value)
+    {
+        string writer = SizedWriter(type)!;
+        string raw = Raw(type);
+        return
+        [
+            "{",
+            Indent + "int cdOffset = (int)((byte*)(" + pointer + ") - (byte*)target);",
+            Indent + "if (cdOffset < length)",
+            Indent + "{",
+            Indent + Indent + writer + "(" + pointer + ", " + value + ", length - cdOffset);",
+            Indent + Indent + "int cdEnd = cdOffset + sizeof(" + raw + ") < length ? cdOffset + sizeof(" + raw + ") : length;",
+            Indent + Indent + "for (int cdKept = cdOffset; cdKept < cdEnd; cdKept++)",
+            Indent + Indent + "{",
+            Indent + Indent + Indent + "((byte*)&value)[cdKept] = ((byte*)target)[cdKept];",
+            Indent + Indent + "}",
+            Indent + "}",
+            "}",
+            string.Empty,
+        ];
+    }
+
+    protected string DefaultReturn(TypeId type) =>
+        SizedReturn(type) is { } filler ? "return " + ApiName + "." + filler + "(default);" : "return default;";
+
+    protected string Sized(TypeId type, string expression) =>
+        SizedReturn(type) is { } filler ? ApiName + "." + filler + "(" + expression + ")" : expression;
+
+    private string? SizedReturn(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Struct || !Analysis.ReturnsSize(type))
+        {
+            return null;
+        }
+
+        string key = _module.Text(_module.Structs[node.A].Key);
+        string name = SizedReturnPrefix + Analysis.TypeName(key);
+        if (!_helpers.Add(name))
+        {
+            return name;
+        }
+
+        string raw = Raw(type);
+        string indent = Indent + Indent;
+        _apiMembers.Add((key, string.Join(
+            "\n",
+            [
+                indent + "internal static " + raw + " " + name + "(" + raw + " value)",
+                indent + "{",
+                .. SizeLines(type, "value", 0).Select(line => indent + Indent + line),
+                indent + Indent + "return value;",
+                indent + "}",
+            ]), string.Empty));
+        return name;
+    }
+
+    protected List<string> EmptiedOutputs(FunctionShape shape) =>
         [.. shape.Outputs.SelectMany(item => Stored(item, Identifier(item.Name), "default"))];
 
     protected static List<string> WrittenWhenAbsent(string pointer, IEnumerable<string> lines) =>
@@ -773,7 +919,7 @@ internal partial class ProjectionEmitter
             case ReturnRole.Sequence:
                 return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + ".GetPinnableReference()))";
             default:
-                return VisibleToRaw(shape.RawReturn, expression);
+                return Sized(shape.RawReturn, VisibleToRaw(shape.RawReturn, expression));
         }
     }
 

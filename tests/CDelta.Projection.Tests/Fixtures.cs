@@ -502,5 +502,65 @@ internal static class Fixtures
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, Orbit, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers];
+    public static readonly Fixture Sized = new(
+        "sized",
+        "Sized",
+        ["sized.h"],
+        [],
+        """
+        sz_head ann.size(field: size)
+        sz_frame ann.size(field: size)
+        sz_desc ann.chain(tag: kind, next: next) ann.tag(value: 7) ann.size(field: size)
+        sz_odd ann.size(field: size)
+        sz_hooked ann.size(field: size)
+        sz_desc.next ann.hidden
+        sz_maybe.head ann.optional
+        sz_read.out ann.out
+        sz_edit.head ann.inout
+        sz_drop.head ann.default(value: null)
+        sz_sum.heads ann.sequence(count: count)
+        sz_many.heads ann.sequence(count: count)
+        sz_table ann.table(self: self)
+        sz_table.give.out ann.out
+        """,
+        "prefix sz_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture Views = new(
+        "views",
+        "Views",
+        ["views.h"],
+        [],
+        """
+        vw_status ann.status(type: vw_status, success: VW_OK)
+        vw_list ann.sequence(count: count)
+        vw_list.count ann.out
+        vw_first ann.sequence(count: count)
+        vw_cells ann.sequence(count: count)
+        vw_cells.count ann.out
+        vw_read_only ann.sequence(count: count)
+        vw_read_only.count ann.out
+        vw_writable ann.sequence(count: count)
+        vw_writable.count ann.out
+        vw_fill.items ann.out ann.sequence(count: count)
+        vw_fill.count ann.out
+        vw_counted.items ann.out ann.sequence(count: count)
+        vw_query.items ann.out ann.sequence(count: count)
+        vw_query.count ann.out
+        vw_take.items ann.sequence(count: count)
+        vw_array.items ann.sequence(count: count)
+        vw_loose.items ann.out ann.sequence(count: count)
+        vw_holder.items ann.sequence(count: count)
+        vw_each.user ann.context(callback: each, index: 0, scope: call)
+        vw_each.each.items ann.sequence(count: count)
+        vw_table ann.table(self: self)
+        vw_table.list ann.sequence(count: count)
+        vw_table.list.count ann.out
+        vw_table.fill.items ann.out ann.sequence(count: count)
+        vw_table.fill.count ann.out
+        """,
+        "prefix vw_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, Orbit, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers, Sized, Views];
 }

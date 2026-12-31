@@ -1260,3 +1260,178 @@ pr_gaps* pr_gaps_native(void)
     static pr_gaps gaps;
     return &gaps;
 }
+
+int32_t pr_sheet_sum(const pr_sheet* sheet)
+{
+    return (int32_t)(sheet->bytes * 1000 + sheet->one.size * 100 + sheet->two[0].size * 10 + sheet->two[1].size) + sheet->one.value;
+}
+
+int32_t pr_sized_value(pr_sized sized)
+{
+    return (int32_t)sized.size * 100 + sized.value;
+}
+
+int32_t pr_sized_or(const pr_sized* sized)
+{
+    return sized ? pr_sized_value(*sized) : -1;
+}
+
+pr_sized pr_sized_given(void)
+{
+    pr_sized given = { 99, 1 };
+    return given;
+}
+
+void pr_sized_write(pr_sized* out)
+{
+    out->size = 77;
+    out->value = 2;
+}
+
+void pr_sized_edit(pr_sized* sized)
+{
+    sized->value += 1;
+}
+
+int32_t pr_sized_total(const pr_sized* sized, uint32_t count)
+{
+    return count ? sized[0].value : 0;
+}
+
+static const pr_row rows[] = { { 10 }, { 20 }, { 30 } };
+static const pr_row* const row_pointers[] = { &rows[0], &rows[1], &rows[2] };
+static pr_peg pegs[] = { { 1 }, { 2 } };
+static pr_peg* const peg_pointers[] = { &pegs[0], &pegs[1] };
+
+const pr_row* const* pr_row_list(uint32_t* count)
+{
+    *count = 3;
+    return row_pointers;
+}
+
+const pr_row* const* pr_row_first(uint32_t count)
+{
+    (void)count;
+    return row_pointers;
+}
+
+const pr_row* const* pr_row_none(uint32_t* count)
+{
+    *count = 3;
+    return NULL;
+}
+
+void pr_row_fill(const pr_row* const** out, size_t* count)
+{
+    *out = row_pointers;
+    *count = 2;
+}
+
+enum pr_status pr_row_query(int32_t fail, const pr_row* const** out, uint32_t* count)
+{
+    if (fail)
+        return PR_BAD;
+    *out = row_pointers;
+    *count = 3;
+    return PR_OK;
+}
+
+pr_peg* const* pr_peg_list(uint32_t* count)
+{
+    *count = 2;
+    return peg_pointers;
+}
+
+int32_t pr_row_take(const pr_row* const* list, uint32_t count)
+{
+    return count ? list[0]->key : 0;
+}
+
+int32_t pr_grower_drive(pr_grower* grower)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    const unsigned long newer = sizeof(pr_grown) + 40;
+    pr_grown kept = { older, -1, -7 };
+    grower->fill(grower, &kept);
+    if (kept.size != older || kept.first != 5 || kept.second != -7)
+        return 1;
+    kept.first = -1;
+    if (grower->query(grower, 0, &kept) != PR_OK || kept.size != older || kept.first != 5 || kept.second != -7)
+        return 2;
+    if (grower->query(grower, 1, &kept) != PR_BAD || kept.size != older || kept.first != 0 || kept.second != -7)
+        return 3;
+    pr_grown longer = { newer, -1, -7 };
+    grower->fill(grower, &longer);
+    if (longer.size != newer || longer.first != 5 || longer.second != 6)
+        return 4;
+    pr_grown empty = { 0, -1, -7 };
+    grower->fill(grower, &empty);
+    return empty.size == 0 && empty.first == -1 && empty.second == -7 ? 0 : 5;
+}
+
+static pr_row open_rows[] = { { 5 }, { 6 } };
+static pr_row* const open_row_pointers[] = { &open_rows[0], &open_rows[1] };
+
+pr_row* const* pr_row_writable(uint32_t* count)
+{
+    *count = 2;
+    return open_row_pointers;
+}
+
+static int32_t grown_visited;
+
+int32_t pr_grown_visit(pr_grown_fill fill, void* user)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    pr_grown kept = { older, -1, -7 };
+    fill(user, &kept);
+    grown_visited = kept.size == older && kept.second == -7 ? kept.first : -1;
+    return grown_visited;
+}
+
+int32_t pr_grown_visited(void)
+{
+    return grown_visited;
+}
+
+static int pr_grown_is(const pr_grown* grown, unsigned long size, int32_t first, int32_t second)
+{
+    return grown->size == size && grown->first == first && grown->second == second;
+}
+
+int32_t pr_nest_drive(pr_grower* grower)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    const pr_grown declared = { older, -1, -7 };
+    pr_nest whole = { sizeof(pr_nest), declared, { declared, declared }, -9 };
+    grower->nest(grower, &whole);
+    if (whole.size != sizeof(pr_nest) || whole.tail != 3)
+        return 1;
+    if (!pr_grown_is(&whole.inner, older, 5, -7) || !pr_grown_is(&whole.pair[0], older, 5, -7)
+        || !pr_grown_is(&whole.pair[1], older, 5, -7))
+        return 2;
+    const unsigned long cut = offsetof(pr_nest, pair);
+    pr_nest early = { cut, declared, { declared, declared }, -9 };
+    grower->nest(grower, &early);
+    if (early.size != cut || early.tail != -9 || !pr_grown_is(&early.inner, older, 5, -7)
+        || !pr_grown_is(&early.pair[0], older, -1, -7) || !pr_grown_is(&early.pair[1], older, -1, -7))
+        return 3;
+    pr_hold held = { declared, -9 };
+    grower->hold(grower, &held);
+    return held.tail == 3 && pr_grown_is(&held.inner, older, 5, -7) ? 0 : 4;
+}
+
+int32_t pr_grown_take(pr_grown_give give, void* user)
+{
+    const pr_grown given = give(user);
+    return pr_grown_is(&given, sizeof(pr_grown), 5, 6) ? 0 : 1;
+}
+
+int32_t pr_make_drive(pr_grower* grower)
+{
+    const pr_grown made = grower->make(grower);
+    if (!pr_grown_is(&made, sizeof(pr_grown), 5, 6))
+        return 1;
+    const pr_hold held = grower->held(grower);
+    return held.tail == 3 && pr_grown_is(&held.inner, sizeof(pr_grown), 5, 6) ? 0 : 2;
+}

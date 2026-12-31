@@ -13,6 +13,7 @@ internal sealed partial class ZigEmitter
     private const string LocalPrefix = "cd_";
     private const string StopWhenZero = "zero";
     private const string ContextName = "context";
+    private const string ReturnCountName = LocalPrefix + "count";
 
     private enum EnumerateMode
     {
@@ -151,7 +152,7 @@ internal sealed partial class ZigEmitter
         }
         else
         {
-            if (shape.Return == ReturnRole.Sequence)
+            if (shape.Return is ReturnRole.Sequence or ReturnRole.View)
             {
                 draft.ReturnLength ??= names[shape.ReturnCount];
             }
@@ -188,6 +189,67 @@ internal sealed partial class ZigEmitter
         (_raw.IsConstPointer(Node(pointer)) ? "*const " : "*") + Projected(PointeeOf(pointer));
 
     private static string CountLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_raw";
+
+    private static string SizedLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_sized";
+
+    private List<string> SizeLines(TypeId structType, string target, int depth)
+    {
+        var lines = new List<string>();
+        StructDecl declaration = _module.Structs[Node(structType).A];
+        if (_analysis.SizeFields.TryGetValue(_module.Text(declaration.Key), out int size))
+        {
+            string sized = ZigNames.Of(_module.Text(_module.Fields[declaration.Fields.Start + size].Name));
+            lines.Add(target + "." + sized + " = @sizeOf(" + Raw(structType) + ");");
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (_analysis.HoldsSize(field.Type))
+            {
+                lines.AddRange(HeldSizeLines(field.Type, target + "." + ZigNames.Of(_module.Text(field.Name)), depth));
+            }
+        }
+
+        return lines;
+    }
+
+    private List<string> HeldSizeLines(TypeId type, string target, int depth)
+    {
+        TypeNode node = Node(type);
+        if (node.Kind != TypeKind.Array)
+        {
+            return SizeLines(type, target, depth);
+        }
+
+        string item = LocalPrefix + "item" + depth.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "for (&" + target + ") |*" + item + "| {",
+            .. HeldSizeLines(new TypeId(node.A), item, depth + 1).Select(line => Indent + line),
+            "}",
+        ];
+    }
+
+    private string ViewType(TypeId element) =>
+        "[]const *" + (IsReadOnlyView(element) ? "const " : string.Empty) + Projected(PointeeOf(element));
+
+    private bool IsReadOnlyView(TypeId element) => _raw.IsConstPointer(Node(element));
+
+    private string ViewValue(TypeId element, string pointer, string length) =>
+        "if (" + pointer + " == null) &.{} else @as([*]const *" + (IsReadOnlyView(element) ? "const " : string.Empty) + Projected(PointeeOf(element))
+            + ", @ptrCast(@alignCast(" + pointer + ")))[0..@intCast(" + length + ")]";
+
+    private string ViewCount(FunctionShape shape, ParamShape item, Dictionary<int, string> names)
+    {
+        ParamShape count = shape.Params[item.Count];
+        if (count.Role != ParamRole.ReturnCount)
+        {
+            return names[count.Index];
+        }
+
+        return shape.Return is ReturnRole.Sequence or ReturnRole.View && shape.ReturnCount == count.Index ? ReturnCountName : CountLocal(names[count.Index]);
+    }
 
     private void Parameter(
         FunctionShape shape,
@@ -237,10 +299,14 @@ internal sealed partial class ZigEmitter
                 Counter(shape, item, names, draft);
                 break;
             case ParamRole.ReturnCount:
-                string length = LocalPrefix + "count";
+                string length = shape.Return is ReturnRole.Sequence or ReturnRole.View && shape.ReturnCount == item.Index ? ReturnCountName : CountLocal(name);
                 draft.Before.Add("var " + length + ": " + Raw(PointeeOf(item.Type)) + " = 0;");
                 draft.Arguments.Add("&" + length);
-                draft.ReturnLength = length;
+                if (shape.ReturnCount == item.Index)
+                {
+                    draft.ReturnLength = length;
+                }
+
                 break;
             case ParamRole.TableSequence:
                 string scratch = Unique(ScratchName, scope);
@@ -249,6 +315,30 @@ internal sealed partial class ZigEmitter
                 draft.Before.Add("std.debug.assert(" + scratch + ".len >= " + name + ".len);");
                 draft.Before.Add("for (" + name + ", " + scratch + "[0.." + name + ".len]) |" + LocalPrefix + "value, *" + LocalPrefix + "slot| " + LocalPrefix + "slot.* = " + LocalPrefix + "value." + PointerName + ";");
                 draft.Arguments.Add("@ptrCast(" + scratch + ".ptr)");
+                break;
+            case ParamRole.Plain when item.Sized:
+                Visible(Projected(item.Type));
+                string copied = SizedLocal(name);
+                draft.Before.Add("var " + copied + " = @as(*const " + Raw(item.Type) + ", @ptrCast(&" + name + ")).*;");
+                draft.Before.AddRange(SizeLines(item.Type, copied, 0));
+                draft.Arguments.Add(copied);
+                break;
+            case ParamRole.ConstRef when item.Sized:
+                TypeId constSized = PointeeOf(item.Type);
+                Visible("*const " + Projected(constSized));
+                draft.Before.Add("var " + SizedLocal(name) + " = @as(*const " + Raw(constSized) + ", @ptrCast(" + name + ")).*;");
+                draft.Before.AddRange(SizeLines(constSized, SizedLocal(name), 0));
+                draft.Arguments.Add("&" + SizedLocal(name));
+                break;
+            case ParamRole.OptionalRef when item.Sized:
+                TypeId optionalSized = PointeeOf(item.Type);
+                Visible("?*const " + Projected(optionalSized));
+                draft.Before.Add("var " + SizedLocal(name) + ": " + Raw(optionalSized) + " = undefined;");
+                draft.Before.Add("if (" + name + ") |" + LocalPrefix + "v| {");
+                draft.Before.Add(Indent + SizedLocal(name) + " = @as(*const " + Raw(optionalSized) + ", @ptrCast(" + LocalPrefix + "v)).*;");
+                draft.Before.AddRange(SizeLines(optionalSized, SizedLocal(name), 0).Select(line => Indent + line));
+                draft.Before.Add("}");
+                draft.Arguments.Add("if (" + name + " == null) null else &" + SizedLocal(name));
                 break;
             case ParamRole.Plain:
                 (string type, string argument) = Plain(item, name);
@@ -297,6 +387,11 @@ internal sealed partial class ZigEmitter
                 Visible("*const " + Projected(tagged));
                 draft.Before.Add("var " + local + " = @as(*const " + Raw(tagged) + ", @ptrCast(" + name + ")).*;");
                 draft.Before.Add(local + "." + ZigNames.Of(item.TagField) + " = " + Number(item.TagValue) + ";");
+                if (item.Sized)
+                {
+                    draft.Before.AddRange(SizeLines(tagged, local, 0));
+                }
+
                 draft.Arguments.Add("&" + local);
                 break;
             case ParamRole.Typed:
@@ -322,7 +417,7 @@ internal sealed partial class ZigEmitter
                 draft.Arguments.Add(called.Held ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
                 break;
             case ParamRole.Out:
-                Out(shape, item, name, item.Index == folded, draft);
+                Out(shape, item, name, names, item.Index == folded, draft);
                 break;
             case ParamRole.Object:
                 draft.Arguments.Add(slot!.ObjectArgument);
@@ -430,7 +525,7 @@ internal sealed partial class ZigEmitter
         _ => Number(constant.Value),
     };
 
-    private void Out(FunctionShape shape, ParamShape item, string name, bool folded, Draft draft)
+    private void Out(FunctionShape shape, ParamShape item, string name, Dictionary<int, string> names, bool folded, Draft draft)
     {
         string local = CountLocal(name);
         TypeId pointee = PointeeOf(item.Type);
@@ -448,6 +543,22 @@ internal sealed partial class ZigEmitter
                 {
                     draft.Failure.Add(name + ".* = null;");
                 }
+            }
+
+            return;
+        }
+
+        if (item.View)
+        {
+            draft.Before.Add("var " + local + ": ?*anyopaque = null;");
+            draft.Arguments.Add("@ptrCast(&" + local + ")");
+            if (!folded)
+            {
+                TypeId element = PointeeOf(pointee);
+                string stored = name + ".* = " + ViewValue(element, local, ViewCount(shape, item, names)) + ";";
+                draft.Parameters.Add((item.Index, 1, name + ": *" + ViewType(element)));
+                draft.Success.Add(stored);
+                draft.Failure.Add(item.Always ? stored : name + ".* = &.{};");
             }
 
             return;
@@ -613,6 +724,13 @@ internal sealed partial class ZigEmitter
             valueType = status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name);
             value = "@enumFromInt(" + Convert(LocalPrefix + "raw", KindOf(shape.RawReturn), StatusKind(status)) + ")";
         }
+        else if (folded >= 0 && shape.Params[folded].View)
+        {
+            ParamShape viewed = shape.Params[folded];
+            TypeId element = PointeeOf(PointeeOf(viewed.Type));
+            valueType = ViewType(element);
+            value = ViewValue(element, CountLocal(names[folded]), ViewCount(shape, viewed, names));
+        }
         else if (folded >= 0)
         {
             value = FoldedValue(shape.Params[folded], names[folded], out valueType);
@@ -671,6 +789,7 @@ internal sealed partial class ZigEmitter
             ReturnRole.Ref => optional + (shape.ReturnConst ? "*const " : "*") + Projected(PointeeOf(shape.RawReturn)),
             ReturnRole.TypedTable => optional + _typed,
             ReturnRole.Sequence => (shape.ReturnConst ? "[]const " : "[]") + ElementOf(shape.RawReturn),
+            ReturnRole.View => ViewType(PointeeOf(shape.RawReturn)),
             _ => Projected(shape.RawReturn),
         };
     }
@@ -714,6 +833,12 @@ internal sealed partial class ZigEmitter
                 [
                     "const " + bound + " = " + raw + ";",
                     "return if (" + bound + " == null) &.{} else @as(" + many + ", @ptrCast(@alignCast(" + bound + ")))[0..@intCast(" + length + ")];",
+                ];
+            case ReturnRole.View:
+                return
+                [
+                    "const " + bound + " = " + raw + ";",
+                    "return " + ViewValue(PointeeOf(shape.RawReturn), bound, length!) + ";",
                 ];
             case ReturnRole.TypedTable:
                 return shape.ReturnOptional
@@ -831,7 +956,10 @@ internal sealed partial class ZigEmitter
                         emptied.Add(EndAssigned(owner));
                     }
 
-                    string store = argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
+                    TypeId written = PointeeOf(type);
+                    string store = SizedWriter(written) is { } writer
+                        ? writer + "(" + argument + ", std.mem.zeroes(" + Raw(written) + "), @sizeOf(" + Raw(written) + "));"
+                        : argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
                     emptied.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
                     break;
                 case CallbackParamRole.Handle:
@@ -919,7 +1047,7 @@ internal sealed partial class ZigEmitter
     }
 
     private List<string> CallbackResult(TypeId returned, string call, bool stored) =>
-        stored && IsStructType(returned) ? ["return @as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*;"] : RawResult(returned, call);
+        stored && IsStructType(returned) ? ["return " + Sized(returned, "@as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*") + ";"] : RawResult(returned, call);
 
     private List<string> FailedCallback(CallbackStatus status, TypeId returned, List<string> emptied, bool stored)
     {
@@ -992,6 +1120,16 @@ internal sealed partial class ZigEmitter
         }
 
         types.Add("*" + (role.Pointer ? (role.Optional ? "?" : string.Empty) + StructPointer(pointee) : Projected(pointee)));
+        if (SizedWriter(pointee) is { } writer)
+        {
+            string sized = argument + "_sized";
+            prelude.Add("var " + sized + " = std.mem.zeroes(" + Raw(pointee) + ");");
+            invoked.Add("@ptrCast(&" + sized + ")");
+            string write = writer + "(" + argument + ", " + sized + ", @sizeOf(" + Raw(pointee) + "));";
+            after.Add(role.Optional ? "if (" + argument + " != null) " + write : write);
+            return;
+        }
+
         if (!role.Optional)
         {
             invoked.Add("@ptrCast(" + argument + ")");
@@ -1033,7 +1171,7 @@ internal sealed partial class ZigEmitter
 
         if (IsStructType(type))
         {
-            return ["const cd_result = " + call + ";", "return @as(*const " + Raw(type) + ", @ptrCast(&cd_result)).*;"];
+            return ["const cd_result = " + call + ";", "return " + Sized(type, "@as(*const " + Raw(type) + ", @ptrCast(&cd_result)).*") + ";"];
         }
 
         return ["return " + call + ";"];

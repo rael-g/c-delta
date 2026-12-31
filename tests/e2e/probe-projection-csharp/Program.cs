@@ -117,6 +117,63 @@ sealed class Wall : GalleryBase
     public override unsafe void Lend(out byte* data) => data = (byte*)Unsafe.AsPointer(ref Marks[1]);
 }
 
+sealed class Grower : GrowerBase
+{
+    public override void Fill(out Grown @out)
+    {
+        @out = default;
+        @out.First = 5;
+        @out.Second = 6;
+    }
+
+    public override void Nest(out Nest @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Pair[0] = @out.Inner;
+        @out.Pair[1] = @out.Inner;
+        @out.Tail = 3;
+    }
+
+    public override void Hold(out Hold @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Tail = 3;
+    }
+
+    public override Grown Make()
+    {
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+
+    public override Hold Held()
+    {
+        Hold held = default;
+        held.Inner = Make();
+        held.Tail = 3;
+        return held;
+    }
+
+    public override Grown Query(int fail)
+    {
+        if (fail != 0)
+        {
+            throw new StatusException(StatusError.Bad);
+        }
+
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+}
+
 sealed class Foreign : IShape
 {
     public int Area() => 0;
@@ -468,6 +525,91 @@ static unsafe class Program
 
         Span<int> listed = Api.PrimesList(new int[8]);
         return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
+    }
+
+    static int Sizes()
+    {
+        Sheet sheet = default;
+        sheet.One.Value = 5;
+        Sized one = default;
+        one.Value = 5;
+        if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
+        {
+            return 70;
+        }
+
+        using Grower grower = new();
+        if (Api.GrowerDrive(grower) != 0)
+        {
+            return 75;
+        }
+
+        if (Api.MakeDrive(grower) != 0)
+        {
+            return 80;
+        }
+
+        if (Api.GrownTake(() =>
+        {
+            Grown grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+            return grown;
+        }) != 0)
+        {
+            return 81;
+        }
+
+        if (Api.NestDrive(grower) != 0)
+        {
+            return 79;
+        }
+
+        if (Api.GrownVisit((out Grown grown) =>
+        {
+            grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+        }) != 5)
+        {
+            return 77;
+        }
+
+        if (!Throws<InvalidOperationException>(() => Api.GrownVisit((out Grown grown) => throw new InvalidOperationException())) || Api.GrownVisited() != 0)
+        {
+            return 78;
+        }
+
+        Api.SizedWrite(out Sized written);
+        Sized given = Api.SizedGiven();
+        return written.Value == 2 && given.Value == 1 ? 0 : 71;
+    }
+
+    static int Refs()
+    {
+        ReadOnlyRowRefs rows = Api.RowList();
+        ref readonly Row second = ref rows[1];
+        Api.RowFill(out ReadOnlyRowRefs filled);
+        if (rows.Length() != 3 || second.Key != 20 || Api.RowNone().Length() != 0 || Api.RowFirst(2)[0].Key != 10 || filled.Length() != 2 || filled[1].Key != 20)
+        {
+            return 72;
+        }
+
+        if (Api.RowQuery(0)[2].Key != 30 || !Throws<StatusException>(() => Api.RowQuery(1)) || !Throws<IndexOutOfRangeException>(() => _ = Api.RowList()[3].Key))
+        {
+            return 73;
+        }
+
+        RowRefs open = Api.RowWritable();
+        open[1].Key = 8;
+        if (open.Length() != 2 || Api.RowWritable()[1].Key != 8)
+        {
+            return 76;
+        }
+
+        PegRefs pegs = Api.PegList();
+        pegs[0].Key = 7;
+        return pegs.Length() == 2 && Api.PegList()[0].Key == 7 ? 0 : 74;
     }
 
     static int Views()
@@ -939,7 +1081,7 @@ static unsafe class Program
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Once,
-            Views, Namespaces, Shim,
+            Views, Sizes, Refs, Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)
         {
