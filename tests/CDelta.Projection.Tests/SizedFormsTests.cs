@@ -23,6 +23,14 @@ public sealed class SizedFormsTests
             key => Assert.Contains(new Refusal(key, ProjectionAnalyzer.ReasonSize), analysis.Refusals));
     }
 
+    [Fact]
+    public void AStructWhoseSizeFieldIsNotAnIntegerIsRefused()
+    {
+        ProjectionAnalysis analysis = Analyze(Fixtures.Sized);
+        Assert.Contains(new Refusal("sz_odd", ProjectionAnalyzer.ReasonSize), analysis.Refusals);
+        Assert.DoesNotContain(analysis.Structs, shape => shape.Key == "sz_odd");
+    }
+
     private static ProjectionAnalysis Analyze(Fixture fixture) => fixture.Analyze(fixture.Import());
 
     private static FunctionShape Shape(ProjectionAnalysis analysis, string key) => analysis.Functions.Single(f => f.Key == key);

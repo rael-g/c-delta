@@ -151,11 +151,6 @@ namespace Sized
         void Give(out Head @out);
     }
 
-    public unsafe struct Odd
-    {
-        public float Size;
-    }
-
     public static unsafe class TableBridge
     {
         public static ITable FromRaw(void* self)

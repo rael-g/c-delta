@@ -238,11 +238,6 @@ namespace Sized
         void Give(out Head @out);
     }
 
-    public unsafe struct Odd
-    {
-        public float Size;
-    }
-
     public abstract unsafe class TableBase : ITable, IDisposable
     {
         private void* cdBlock;

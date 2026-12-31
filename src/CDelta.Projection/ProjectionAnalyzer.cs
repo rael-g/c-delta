@@ -638,6 +638,12 @@ public static class ProjectionAnalyzer
         {
             StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
             reason = ReasonRawPointer;
+            if (analysis.SizeFields.TryGetValue(key, out int size) && size < 0)
+            {
+                reason = ReasonSize;
+                return null;
+            }
+
             var shape = new StructShape { Key = key, Name = analysis.TypeName(key) };
             for (int i = 0; i < declaration.Fields.Count; i++)
             {

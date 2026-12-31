@@ -29,10 +29,6 @@ pub const Hooked = extern struct {
     run: ?*const fn ([*c]raw.sz_hooked) callconv(.c) void,
 };
 
-pub const Odd = extern struct {
-    size: f32,
-};
-
 pub const Table = struct {
     ptr: *anyopaque,
     vtable: *const raw.sz_table,
