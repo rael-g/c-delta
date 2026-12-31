@@ -184,7 +184,7 @@ skip sqlite3_mprintf
 | `library name` | the native library the C# raw layer imports the functions from, as `LibraryImport` names it | none: `cdc project --lang csharp` of the import is `CD6018` |
 
 Words are split at `_` and at case changes, and joined in the style. A name the rules would start
-with a digit keeps the last word of the removed prefix (`KE_MOUSE_BUTTON_1` becomes `Button1`), and
+with a digit keeps the last word of the removed prefix (`LIB_MOUSE_BUTTON_1` becomes `Button1`), and
 a name that is a C# keyword is written with `@`. An option that does not parse, or a key that names
 nothing, is `CD6018`.
 
