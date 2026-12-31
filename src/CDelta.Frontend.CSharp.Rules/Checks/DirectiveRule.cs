@@ -14,7 +14,7 @@ internal sealed class DirectiveRule : SubsetRule
         "ARCH_X86_64", "ARCH_AARCH64", "ARCH_X86", "ARCH_ARM", "ARCH_RISCV64", "ARCH_WASM32",
         "ABI_GNU", "ABI_MUSL", "ABI_MSVC",
         "MODE_DEBUG", "MODE_RELEASE_SAFE", "MODE_RELEASE_FAST", "MODE_RELEASE_SMALL",
-        "LINK_LIBC", "TEST",
+        "DEBUG", "LINK_LIBC", "TEST",
     ];
 
     public override DiagnosticCode Code => DiagnosticCode.CD1023;

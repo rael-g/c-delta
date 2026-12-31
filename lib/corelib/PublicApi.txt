@@ -182,6 +182,7 @@ public System.AttributeUsageAttribute.AttributeUsageAttribute(System.AttributeTa
 public System.Comparison<in T>.Comparison(object object, System.IntPtr method)
 public System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute.SetsRequiredMembersAttribute()
 public System.Diagnostics.CodeAnalysis.UnscopedRefAttribute.UnscopedRefAttribute()
+public System.Diagnostics.ConditionalAttribute.ConditionalAttribute(string conditionString)
 public System.Diagnostics.StackTraceHiddenAttribute.StackTraceHiddenAttribute()
 public System.Exception.Exception()
 public System.FlagsAttribute.FlagsAttribute()
@@ -566,6 +567,7 @@ public sealed class CDelta.WeakAttribute
 public sealed class System.AttributeUsageAttribute
 public sealed class System.Diagnostics.CodeAnalysis.SetsRequiredMembersAttribute
 public sealed class System.Diagnostics.CodeAnalysis.UnscopedRefAttribute
+public sealed class System.Diagnostics.ConditionalAttribute
 public sealed class System.Diagnostics.StackTraceHiddenAttribute
 public sealed class System.FlagsAttribute
 public sealed class System.ParamArrayAttribute

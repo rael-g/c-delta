@@ -121,17 +121,17 @@ public unsafe partial struct File
     {
         RequireCompatible(mode, access);
         int flags = AccessFlags(access) | ModeFlags(mode);
-        return OpenWith(path, flags);
-    }
-
-    /// <summary>Moves the position and returns the new one; before the start is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
-    public Result<long, IoError> Seek(long offset, SeekOrigin origin)
-    {
-        if ((uint)origin > (uint)SeekOrigin.End)
+        File file = OpenWith(path, flags).Try();
+        if (mode == FileMode.Append)
         {
-            Defect.Illegal("seek origin is not a member of SeekOrigin"u8);
+            file.StartAppending();
         }
 
+        return file;
+    }
+
+    private Result<long, IoError> Reposition(long offset, SeekOrigin origin)
+    {
         long position = lseek((int)Handle, offset, (int)origin);
         if (position < 0)
         {
@@ -205,12 +205,44 @@ public unsafe partial struct File
 #endif
 
 #if !OS_FREESTANDING
+    /// <summary>Moves the position and returns the new one; before the start, or before the end of a file opened with <c>Append</c>, is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
+    public Result<long, IoError> Seek(long offset, SeekOrigin origin)
+    {
+        if ((uint)origin > (uint)SeekOrigin.End)
+        {
+            Defect.Illegal("seek origin is not a member of SeekOrigin"u8);
+        }
+
+        if (!_appends)
+        {
+            return Reposition(offset, origin);
+        }
+
+        long previous = Reposition(0, SeekOrigin.Current).Try();
+        long target = Reposition(offset, origin).Try();
+        long end = Reposition(0, SeekOrigin.End).Try();
+        bool refused = target < end;
+        _ = Reposition(refused ? previous : target, SeekOrigin.Begin).Try();
+        if (refused)
+        {
+            return IoError.InvalidSeek;
+        }
+
+        return target;
+    }
+
+    private void StartAppending()
+    {
+        _appends = true;
+        _ = Reposition(0, SeekOrigin.End);
+    }
+
     /// <summary>Returns the length of the file in bytes.</summary>
     public Result<long, IoError> Length()
     {
-        long position = Seek(0, SeekOrigin.Current).Try();
-        long length = Seek(0, SeekOrigin.End).Try();
-        _ = Seek(position, SeekOrigin.Begin).Try();
+        long position = Reposition(0, SeekOrigin.Current).Try();
+        long length = Reposition(0, SeekOrigin.End).Try();
+        _ = Reposition(position, SeekOrigin.Begin).Try();
         return length;
     }
 
@@ -386,7 +418,7 @@ static unsafe class FileSystemTests
     }
 
     [Test]
-    static Result AppendWritesAtTheEndWhateverTheSeek()
+    static Result AppendRefusesASeekBeforeTheEnd()
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
@@ -394,12 +426,21 @@ static unsafe class FileSystemTests
         string path = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(path, "abc").Try();
         File file = Assert.Ok(File.Open(path, FileMode.Append, FileAccess.Write)).Try();
-        Assert.Equal(0L, Assert.Ok(file.Seek(0, SeekOrigin.Begin)).Try()).Try();
+        Assert.Equal(3L, Assert.Ok(file.Seek(0, SeekOrigin.Current)).Try()).Try();
+        Assert.Error(IoError.InvalidSeek, file.Seek(0, SeekOrigin.Begin)).Try();
+        Assert.Error(IoError.InvalidSeek, file.Seek(-1, SeekOrigin.End)).Try();
+        Assert.Error(IoError.InvalidSeek, file.Seek(-1, SeekOrigin.Current)).Try();
+        Assert.Equal(3L, Assert.Ok(file.Seek(0, SeekOrigin.Current)).Try()).Try();
+        Assert.Equal(3L, Assert.Ok(file.Seek(3, SeekOrigin.Begin)).Try()).Try();
         Assert.Ok(file.Write("def"u8)).Try();
+        Assert.Equal(6L, Assert.Ok(file.Seek(0, SeekOrigin.Current)).Try()).Try();
+        Assert.Equal(6L, Assert.Ok(file.Length()).Try()).Try();
+        Assert.Equal(8L, Assert.Ok(file.Seek(2, SeekOrigin.End)).Try()).Try();
+        Assert.Ok(file.Write("g"u8)).Try();
         file.Dispose();
         IAllocator allocator = Testing.Allocator;
         string text = Assert.Ok(File.ReadAllText(allocator, path)).Try();
-        Assert.Equal("abcdef", text).Try();
+        Assert.Equal("abcdefg", text).Try();
         allocator.Free(text);
         temp.Dispose();
         return default;

@@ -12,7 +12,7 @@ LITERAL = re.compile(
 )
 
 
-BUILD_SYMBOLS = {"ARCH_X86_64", "OS_LINUX", "MODE_DEBUG", "ABI_GNU", "LINK_LIBC"}
+BUILD_SYMBOLS = {"ARCH_X86_64", "OS_LINUX", "MODE_DEBUG", "DEBUG", "ABI_GNU", "LINK_LIBC"}
 ACCESSORS = re.compile(r"\s*(?:(?:get|set|init|private|internal|public|protected)\s*;?\s*)+")
 
 
