@@ -67,7 +67,7 @@ enum Channel
 struct Clock
   ClockTicks() -> ulong
 delegate FindingFn
-  Invoke(Severity severity, string subject, string? detail) -> void
+  Invoke(Severity severity, CString subject, CString? detail) -> void
 interface IDoneFn
   Invoke(Status outcome) -> void
 interface IJournal
@@ -94,7 +94,7 @@ interface ISchedule
   Launch() -> Result<ITicket, StatusError>
   Clock() -> Clock
 interface ISinkFn
-  Invoke(Severity severity, string line) -> void
+  Invoke(Severity severity, CString line) -> void
 interface ITicket
   Poll() -> Result<Status, StatusError>
   Await(uint timeoutMs) -> Result<Void, StatusError>
@@ -149,7 +149,7 @@ enum StatusError
   Pending = 1
   Unknown = 2
 delegate UnitFn
-  Invoke(string name) -> bool
+  Invoke(CString name) -> bool
 enum ValueKind
   Switch = 0
   Count = 1

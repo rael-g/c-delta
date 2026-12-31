@@ -456,5 +456,6 @@ namespace Slots
         }
     }
 
+    [CCallback]
     public unsafe delegate int WalkEachVisit(int value);
 }

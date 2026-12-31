@@ -264,7 +264,7 @@ enum Kind
 delegate ListSink
   Invoke(ReadOnlySpan<CString> names) -> void
 delegate Log
-  Invoke(string message) -> void
+  Invoke(CString message) -> void
 struct Name
   Dispose() -> void
   NameText() -> string
@@ -324,7 +324,7 @@ struct Stream
 struct T
   Value -> int
 delegate TellerHearListen
-  Invoke(string word) -> void
+  Invoke(CString word) -> void
 struct Ticket
   Dispose() -> void
 struct Vec

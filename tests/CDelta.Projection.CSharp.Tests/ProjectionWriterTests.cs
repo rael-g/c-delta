@@ -275,7 +275,8 @@ public sealed class ProjectionWriterTests
             ? ProjectionWriter.WriteDotNet(fixture.Analyze(fixture.Import()), new ProjectionWriterOptions(RawNamespace + "." + RawClassName)).Source
             : Generate(fixture).Output.Source;
         string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
-        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void DescRunLog(string message);", "delegate void Note(string message);", "delegate void TableTellLog(string? message);"], delegates.Order(StringComparer.Ordinal));
+        string text = dotNet ? "string" : "CString";
+        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void DescRunLog(" + text + " message);", "delegate void Note(" + text + " message);", "delegate void TableTellLog(" + text + "? message);"], delegates.Order(StringComparer.Ordinal));
         Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
     }
 
@@ -307,7 +308,7 @@ public sealed class ProjectionWriterTests
         Assert.Contains(" delegate int Visit(int itemValue);", source, StringComparison.Ordinal);
         Assert.Contains(" delegate int InlineReport(int code, int arg1);", source, StringComparison.Ordinal);
         Assert.Contains(" delegate int DescRunStep(int amount);", source, StringComparison.Ordinal);
-        Assert.Contains(" delegate void TableTickLog(string message);", source, StringComparison.Ordinal);
+        Assert.Contains(" delegate void TableTickLog(" + (dotNet ? "string" : "CString") + " message);", source, StringComparison.Ordinal);
         if (!dotNet)
         {
             Assert.Contains("void Invoke(int self, int @params);", source, StringComparison.Ordinal);

@@ -86,7 +86,9 @@ namespace Mapped
         }
     }
 
+    [CCallback]
     public unsafe delegate Mine.Vec2 PickCb();
 
+    [CCallback]
     public unsafe delegate int VisitCb(Mine.Vec2 v);
 }

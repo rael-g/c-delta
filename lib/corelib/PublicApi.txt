@@ -134,6 +134,7 @@ public (T1, T2, T3, T4, T5, T6)
 public (T1, T2, T3, T4, T5, T6, T7)
 public CDelta.AllocationPanicAttribute.AllocationPanicAttribute()
 public CDelta.BitsAttribute.BitsAttribute(int width)
+public CDelta.CCallbackAttribute.CCallbackAttribute()
 public CDelta.CFlexibleAttribute.CFlexibleAttribute(string name, System.Type element)
 public CDelta.CMacroAttribute.CMacroAttribute()
 public CDelta.CMacroAttribute.CMacroAttribute(string template)
@@ -563,6 +564,7 @@ public ref readonly T System.ReadOnlySpan<T>.this[int index] { get; }
 public sbyte : interface System.Numerics.IBinaryInteger<sbyte>, interface System.Numerics.INumber<sbyte>, interface System.Numerics.INumberBase<sbyte>, interface System.Numerics.IAdditionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.ISubtractionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IMultiplyOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IDivisionOperators<sbyte, sbyte, sbyte>, interface System.Numerics.IEqualityOperators<sbyte, sbyte, bool>, interface System.Numerics.IAdditiveIdentity<sbyte, sbyte>, interface System.Numerics.IMultiplicativeIdentity<sbyte, sbyte>, interface System.Numerics.IComparisonOperators<sbyte, sbyte, bool>, interface System.IComparable<sbyte>
 public sealed class CDelta.AllocationPanicAttribute
 public sealed class CDelta.BitsAttribute
+public sealed class CDelta.CCallbackAttribute
 public sealed class CDelta.CFlexibleAttribute
 public sealed class CDelta.CMacroAttribute
 public sealed class CDelta.CNameAttribute
