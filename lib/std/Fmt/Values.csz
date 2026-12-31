@@ -413,9 +413,9 @@ internal static unsafe class Values
 
     private static void WriteRune(ref _FmtSink sink, int scalar)
     {
-        byte* encoded = stackalloc byte[LongestRune];
+        Span<byte> encoded = new byte[LongestRune];
         int length = Utf8.Encode(scalar, encoded);
-        sink.Append(new ReadOnlySpan<byte>(encoded, length));
+        sink.Append(encoded.Slice(0, length));
     }
 
     [CompileErrorAtCaller]

@@ -1,6 +1,6 @@
 namespace Std;
 
-internal static unsafe class CaseTables
+internal static class CaseTables
 {
     private const int UppercaseField = 12;
     private const int LowercaseField = 13;
@@ -61,11 +61,7 @@ internal static unsafe class CaseTables
 
     private static CaseTable Table(ReadOnlySpan<CasePair> found)
     {
-        Span<CasePair> exact = Mem.Dupe<CasePair>(Builtin.ComptimeAllocator, found);
-        fixed (CasePair* start = exact)
-        {
-            return new CaseTable { Pairs = start, Length = exact.Length };
-        }
+        return new CaseTable { Pairs = Mem.Dupe<CasePair>(Builtin.ComptimeAllocator, found) };
     }
 
     private static int Digit(byte value) => value <= (byte)'9' ? value - '0' : value - 'A' + LetterDigitValue;

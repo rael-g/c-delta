@@ -180,8 +180,8 @@ static unsafe class TextTests
     [Test]
     static Result FromUtf8RejectsInvalidBytes()
     {
-        byte* bad = stackalloc byte[] { 0x61, 0xFF, 0x62 };
-        return Assert.Error(TextError.InvalidUtf8, Text.FromUtf8(new ReadOnlySpan<byte>(bad, 3)));
+        Span<byte> bad = [0x61, 0xFF, 0x62];
+        return Assert.Error(TextError.InvalidUtf8, Text.FromUtf8(bad));
     }
 
     [Test]
@@ -226,8 +226,7 @@ static unsafe class TextTests
     [Test]
     static Result SplitIntoSpanWritesViewsAndCounts()
     {
-        string* storage = stackalloc string[4];
-        var parts = new Span<string>(storage, 4);
+        Span<string> parts = new string[4];
         Assert.Equal(3, "a,b,c".Split(",", parts)).Try();
         Assert.Equal("a", parts[0]).Try();
         Assert.Equal("b", parts[1]).Try();
@@ -242,20 +241,19 @@ static unsafe class TextTests
     [Test]
     static Result SplitIntoSpanKeepsTheRestInTheLastElement()
     {
-        string* storage = stackalloc string[2];
-        var parts = new Span<string>(storage, 2);
+        Span<string> storage = new string[2];
+        var parts = storage;
         Assert.Equal(2, "a,b,c,d".Split(",", parts)).Try();
         Assert.Equal("a", parts[0]).Try();
         Assert.Equal("b,c,d", parts[1]).Try();
-        var none = new Span<string>(storage, 0);
+        var none = storage.Slice(0, 0);
         return Assert.Equal(0, "a,b".Split(",", none));
     }
 
     [Test]
     static Result SplitIntoSpanHonorsTheOptions()
     {
-        string* storage = stackalloc string[4];
-        var parts = new Span<string>(storage, 4);
+        Span<string> parts = new string[4];
         Assert.Equal(2, "a,,b,".Split(",", parts, StringSplitOptions.RemoveEmptyEntries)).Try();
         Assert.Equal("b", parts[1]).Try();
         Assert.Equal(3, " a , b ,c".Split(",", parts, StringSplitOptions.TrimEntries)).Try();

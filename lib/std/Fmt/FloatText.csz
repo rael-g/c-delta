@@ -33,9 +33,9 @@ internal static unsafe class FloatText
         ulong mantissa = biased == 0 ? fraction : fraction | (1UL << mantissaBits);
         int bias = special >> 1;
         int exponent = (biased == 0 ? 1 : biased) - bias - mantissaBits - BoundaryShift;
-        byte* value = stackalloc byte[Capacity];
-        byte* low = stackalloc byte[Capacity];
-        byte* high = stackalloc byte[Capacity];
+        Span<byte> value = new byte[Capacity];
+        Span<byte> low = new byte[Capacity];
+        Span<byte> high = new byte[Capacity];
         ulong gap = fraction == 0 && biased > 1 ? NarrowGap : WideGap;
         int highLength = Expand(mantissa * ValueScale + WideGap, exponent, high);
         int length = highLength + 1;
@@ -66,7 +66,7 @@ internal static unsafe class FloatText
         }
     }
 
-    private static int Expand(ulong number, int exponent, byte* digits)
+    private static int Expand(ulong number, int exponent, Span<byte> digits)
     {
         int length = 0;
         while (number != 0)
@@ -92,7 +92,7 @@ internal static unsafe class FloatText
         return length;
     }
 
-    private static int Multiply(byte* digits, int length, ulong factor)
+    private static int Multiply(Span<byte> digits, int length, ulong factor)
     {
         ulong carry = 0;
         for (int i = 0; i < length; i++)
@@ -111,7 +111,7 @@ internal static unsafe class FloatText
         return length;
     }
 
-    private static void Align(ulong number, int exponent, byte* digits, int length)
+    private static void Align(ulong number, int exponent, Span<byte> digits, int length)
     {
         int used = Expand(number, exponent, digits);
         for (int i = used; i < length; i++)
@@ -127,7 +127,7 @@ internal static unsafe class FloatText
         }
     }
 
-    private static int FirstSignificant(byte* digits, int length)
+    private static int FirstSignificant(ReadOnlySpan<byte> digits, int length)
     {
         int first = 0;
         while (first < length - 1 && digits[first] == 0)
@@ -138,7 +138,7 @@ internal static unsafe class FloatText
         return first;
     }
 
-    private static void Truncate(byte* source, int kept, int length, byte* result)
+    private static void Truncate(ReadOnlySpan<byte> source, int kept, int length, Span<byte> result)
     {
         for (int i = 0; i < length; i++)
         {
@@ -146,7 +146,7 @@ internal static unsafe class FloatText
         }
     }
 
-    private static void Increment(byte* digits, int kept)
+    private static void Increment(Span<byte> digits, int kept)
     {
         for (int i = kept - 1; i >= 0; i--)
         {
@@ -160,7 +160,7 @@ internal static unsafe class FloatText
         }
     }
 
-    private static int Compare(byte* left, byte* right, int length)
+    private static int Compare(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right, int length)
     {
         for (int i = 0; i < length; i++)
         {
@@ -173,14 +173,14 @@ internal static unsafe class FloatText
         return 0;
     }
 
-    private static bool Within(byte* candidate, byte* low, byte* high, int length, bool inclusive)
+    private static bool Within(ReadOnlySpan<byte> candidate, ReadOnlySpan<byte> low, ReadOnlySpan<byte> high, int length, bool inclusive)
     {
         int above = Compare(candidate, low, length);
         int below = Compare(high, candidate, length);
         return inclusive ? above >= 0 && below >= 0 : above > 0 && below > 0;
     }
 
-    private static int RemainderAgainstHalf(byte* digits, int kept, int length)
+    private static int RemainderAgainstHalf(ReadOnlySpan<byte> digits, int kept, int length)
     {
         if (kept >= length || digits[kept] < Halfway)
         {
@@ -203,11 +203,11 @@ internal static unsafe class FloatText
         return 0;
     }
 
-    private static void WriteShortest(ref _FmtSink sink, byte* value, byte* low, byte* high, int length, int scale, bool inclusive, int positionalLimit)
+    private static void WriteShortest(ref _FmtSink sink, ReadOnlySpan<byte> value, ReadOnlySpan<byte> low, ReadOnlySpan<byte> high, int length, int scale, bool inclusive, int positionalLimit)
     {
-        byte* down = stackalloc byte[Capacity];
-        byte* up = stackalloc byte[Capacity];
-        byte* chosen = down;
+        Span<byte> down = new byte[Capacity];
+        Span<byte> up = new byte[Capacity];
+        Span<byte> chosen = down;
         for (int kept = FirstSignificant(value, length) + 1; kept <= length; kept++)
         {
             Truncate(value, kept, length, down);
@@ -239,36 +239,36 @@ internal static unsafe class FloatText
             {
                 sink.Append("0."u8);
                 sink.Repeat((byte)'0', -power - 1);
-                AppendDigits(ref sink, chosen + first, count);
+                AppendDigits(ref sink, chosen.Slice(first), count);
             }
             else if (count <= power + 1)
             {
-                AppendDigits(ref sink, chosen + first, count);
+                AppendDigits(ref sink, chosen.Slice(first), count);
                 sink.Repeat((byte)'0', power + 1 - count);
             }
             else
             {
-                AppendDigits(ref sink, chosen + first, power + 1);
+                AppendDigits(ref sink, chosen.Slice(first), power + 1);
                 sink.Append("."u8);
-                AppendDigits(ref sink, chosen + first + power + 1, count - power - 1);
+                AppendDigits(ref sink, chosen.Slice(first + power + 1), count - power - 1);
             }
         }
         else
         {
-            AppendDigits(ref sink, chosen + first, 1);
+            AppendDigits(ref sink, chosen.Slice(first), 1);
             if (count > 1)
             {
                 sink.Append("."u8);
-                AppendDigits(ref sink, chosen + first + 1, count - 1);
+                AppendDigits(ref sink, chosen.Slice(first + 1), count - 1);
             }
 
             AppendExponent(ref sink, (byte)'E', power, GeneralExponentDigits);
         }
     }
 
-    private static void WriteFixed(ref _FmtSink sink, byte* value, int length, int scale, int precision)
+    private static void WriteFixed(ref _FmtSink sink, ReadOnlySpan<byte> value, int length, int scale, int precision)
     {
-        byte* rounded = stackalloc byte[Capacity];
+        Span<byte> rounded = new byte[Capacity];
         int units = length + scale;
         int kept = units + precision < length ? units + precision : length;
         Truncate(value, kept < 0 ? 0 : kept, length, rounded);
@@ -280,7 +280,7 @@ internal static unsafe class FloatText
         int first = FirstSignificant(rounded, length);
         if (first < units)
         {
-            AppendDigits(ref sink, rounded + first, units - first);
+            AppendDigits(ref sink, rounded.Slice(first), units - first);
         }
         else
         {
@@ -303,9 +303,9 @@ internal static unsafe class FloatText
         }
     }
 
-    private static void WriteScientific(ref _FmtSink sink, byte* value, int length, int scale, int precision, byte letter)
+    private static void WriteScientific(ref _FmtSink sink, ReadOnlySpan<byte> value, int length, int scale, int precision, byte letter)
     {
-        byte* rounded = stackalloc byte[Capacity];
+        Span<byte> rounded = new byte[Capacity];
         int start = FirstSignificant(value, length);
         int kept = start + 1 + precision < length ? start + 1 + precision : length;
         Truncate(value, kept, length, rounded);
@@ -316,7 +316,7 @@ internal static unsafe class FloatText
 
         int first = FirstSignificant(rounded, length);
         bool zero = rounded[first] == 0;
-        AppendDigits(ref sink, rounded + first, 1);
+        AppendDigits(ref sink, rounded.Slice(first), 1);
         if (precision > 0)
         {
             sink.Append("."u8);
@@ -330,7 +330,7 @@ internal static unsafe class FloatText
         AppendExponent(ref sink, letter, zero ? 0 : length - 1 - first + scale, ScientificExponentDigits);
     }
 
-    private static void AppendDigits(ref _FmtSink sink, byte* digits, int count)
+    private static void AppendDigits(ref _FmtSink sink, ReadOnlySpan<byte> digits, int count)
     {
         for (int i = 0; i < count; i++)
         {
@@ -343,7 +343,7 @@ internal static unsafe class FloatText
         sink.Repeat(letter, 1);
         sink.Repeat((byte)(power < 0 ? '-' : '+'), 1);
         int magnitude = power < 0 ? -power : power;
-        byte* digits = stackalloc byte[Radix];
+        Span<byte> digits = new byte[Radix];
         int count = 0;
         do
         {
@@ -366,8 +366,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result DoublesWriteTheShortestRoundTrippingDigits()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         Assert.Equal("0", Assert.Ok(string.Format(buffer, $"{0.0}")).Try()).Try();
         Assert.Equal("-0", Assert.Ok(string.Format(buffer, $"{-0.0}")).Try()).Try();
         Assert.Equal("1", Assert.Ok(string.Format(buffer, $"{1.0}")).Try()).Try();
@@ -384,8 +383,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result DoublesSwitchToScientificNotationWhereDotNetDoes()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         Assert.Equal("1E-05", Assert.Ok(string.Format(buffer, $"{1e-5}")).Try()).Try();
         Assert.Equal("0.0001", Assert.Ok(string.Format(buffer, $"{0.0001}")).Try()).Try();
         Assert.Equal("0.0001234", Assert.Ok(string.Format(buffer, $"{0.0001234}")).Try()).Try();
@@ -408,8 +406,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result SinglesSwitchToScientificNotationWhereDotNetDoes()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         Assert.Equal("0.1", Assert.Ok(string.Format(buffer, $"{0.1f}")).Try()).Try();
         Assert.Equal("1234567", Assert.Ok(string.Format(buffer, $"{1234567f}")).Try()).Try();
         Assert.Equal("-Infinity", Assert.Ok(string.Format(buffer, $"{float.NegativeInfinity}")).Try()).Try();
@@ -430,8 +427,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result HalvesWriteWhatDotNetWrites()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         Assert.Equal("10000", Assert.Ok(string.Format(buffer, $"{(Half)10000}")).Try()).Try();
         Assert.Equal("65500", Assert.Ok(string.Format(buffer, $"{(Half)65504f}")).Try()).Try();
         Assert.Equal("0.0001", Assert.Ok(string.Format(buffer, $"{(Half)0.0001f}")).Try()).Try();
@@ -448,8 +444,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result FixedPointRoundsTiesAwayFromZero()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         double pi = 3.14159265358979;
         Assert.Equal("3.14", Assert.Ok(string.Format(buffer, $"{pi:F2}")).Try()).Try();
         Assert.Equal("3", Assert.Ok(string.Format(buffer, $"{pi:F0}")).Try()).Try();
@@ -468,8 +463,7 @@ static unsafe class FloatTextTests
     [Test]
     static Result ScientificSpecifiersWriteDigitsAndExponent()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
+        Span<byte> buffer = new byte[Room];
         Assert.Equal("1.235E+004", Assert.Ok(string.Format(buffer, $"{12345.678:E3}")).Try()).Try();
         Assert.Equal("1.235e+004", Assert.Ok(string.Format(buffer, $"{12345.678:e3}")).Try()).Try();
         Assert.Equal("1.000000E+000", Assert.Ok(string.Format(buffer, $"{1.0:E}")).Try()).Try();
@@ -480,9 +474,8 @@ static unsafe class FloatTextTests
     [Test]
     static Result ParsingGivesBackWhatFormattingWrote()
     {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
-        double* values = stackalloc double[] { 0.1, 1.0 / 3.0, 123456.789, 1e-7, 6.02214076e23, 4.9e-324, 1.7976931348623157e308 };
+        Span<byte> buffer = new byte[Room];
+        Span<double> values = [0.1, 1.0 / 3.0, 123456.789, 1e-7, 6.02214076e23, 4.9e-324, 1.7976931348623157e308];
         for (int i = 0; i < 7; i++)
         {
             double value = values[i];
