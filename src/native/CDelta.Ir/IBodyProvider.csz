@@ -25,6 +25,18 @@ public interface IBodyProvider
     ReadOnlySpan<FunctionId> InterfaceGenericMethods(
         ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract);
 
+    ReadOnlySpan<int> StructProperties(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<int> InterfaceProperties(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract);
+
+    ReadOnlySpan<int> FieldVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure);
+
+    ReadOnlySpan<int> FunctionVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function);
+
     bool HasErrors(ref Module module, ref DiagnosticBag diagnostics, FunctionId function);
 
     ReadOnlySpan<Reference> StructReferences(

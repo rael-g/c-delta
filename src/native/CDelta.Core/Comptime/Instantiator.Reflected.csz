@@ -185,6 +185,70 @@ public partial struct Instantiator<TProvider>
         return known;
     }
 
+    private MemberVisibility VisibilityOf(FunctionId function)
+    {
+        ReadOnlySpan<int> answered = _provider.FunctionVisibility(
+            ref _source, ref _diagnostics, function);
+        return answered.Length > 0
+            ? (MemberVisibility)answered[0]
+            : MemberVisibility.Public;
+    }
+
+    private ReadOnlySpan<int> FieldVisibilityOf(StructId structure)
+    {
+        _reflections++;
+        if (OriginOf(structure) is { } origin)
+        {
+            return _provider.FieldVisibility(ref _source, ref _diagnostics, origin);
+        }
+
+        return default;
+    }
+
+    private List<ReflectedProperty> PropertiesOf(TypeId type)
+    {
+        _reflections++;
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind == TypeKind.Struct
+            && OriginOf(new StructId(node.A)) is { } structure)
+        {
+            ReadOnlySpan<int> listed = _provider.StructProperties(
+                ref _source, ref _diagnostics, structure);
+            return ReflectProperties(listed, TypeArgumentsOf(new StructId(node.A)));
+        }
+
+        if (node.Kind == TypeKind.Interface
+            && _remap.InterfaceInstances.TryGetValue(
+                node.A, out InterfaceOrigin contract))
+        {
+            ReadOnlySpan<int> listed = _provider.InterfaceProperties(
+                ref _source, ref _diagnostics, contract.Source);
+            return ReflectProperties(listed, contract.Arguments);
+        }
+
+        return new List<ReflectedProperty>(_allocator);
+    }
+
+    private List<ReflectedProperty> ReflectProperties(
+        ReadOnlySpan<int> listed, List<TypeId> typeArguments)
+    {
+        var found = new List<ReflectedProperty>(_allocator);
+        for (int i = 0; i + 1 < listed.Length; i += 2)
+        {
+            int flags = listed[i + 1];
+            ReflectedMethod declared = Reflect(new FunctionId(listed[i]), typeArguments);
+            declared.Visibility = (MemberVisibility)(flags & PropertyFlags.VisibilityMask);
+            found.Add(new ReflectedProperty
+            {
+                Declared = declared,
+                HasGetter = (flags & PropertyFlags.Getter) != 0,
+                HasSetter = (flags & PropertyFlags.Setter) != 0,
+            });
+        }
+
+        return found;
+    }
+
     private List<ReflectedMethod> ConstructorsOf(StructId structure)
     {
         _reflections++;
@@ -409,6 +473,8 @@ public partial struct Instantiator<TProvider>
             Parameters = parameters,
             Attributes = MapAttributes(declaration.Attributes),
             Span = declaration.Span,
+            Visibility = VisibilityOf(method),
+            ReturnsRef = declaration.ReturnMode != ParamMode.Value,
         };
         Restore(saved);
         return reflected;

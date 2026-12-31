@@ -45,6 +45,18 @@ public sealed class RecordingBodyProvider : IBodyProvider
     public ImmutableArray<FunctionId> GenericMethods(InterfaceId contract) =>
         Functions(RequestKind.InterfaceGenericMethods, contract.Index, () => _inner.GenericMethods(contract));
 
+    public ImmutableArray<int> Properties(StructId structure) =>
+        Numbers(RequestKind.StructProperties, structure.Index, () => _inner.Properties(structure));
+
+    public ImmutableArray<int> Properties(InterfaceId contract) =>
+        Numbers(RequestKind.InterfaceProperties, contract.Index, () => _inner.Properties(contract));
+
+    public ImmutableArray<int> FieldVisibility(StructId structure) =>
+        Numbers(RequestKind.FieldVisibility, structure.Index, () => _inner.FieldVisibility(structure));
+
+    public MemberVisibility Visibility(FunctionId function) =>
+        (MemberVisibility)Numbers(RequestKind.FunctionVisibility, function.Index, () => [(int)_inner.Visibility(function)])[0];
+
     public bool HasErrors(FunctionId function) =>
         Ask(RequestKind.HasErrors, function.Index, () => _inner.HasErrors(function), (additions, found, reported) =>
             new ProviderResponse { Kind = RequestKind.HasErrors, Additions = additions, HasErrors = found, Diagnostics = reported });
@@ -67,6 +79,10 @@ public sealed class RecordingBodyProvider : IBodyProvider
     private ImmutableArray<FunctionId> Functions(RequestKind kind, int declaration, Func<ImmutableArray<FunctionId>> ask) =>
         Ask(kind, declaration, ask, (additions, functions, reported) =>
             new ProviderResponse { Kind = kind, Additions = additions, Ids = [.. functions.Select(function => function.Index)], Diagnostics = reported });
+
+    private ImmutableArray<int> Numbers(RequestKind kind, int declaration, Func<ImmutableArray<int>> ask) =>
+        Ask(kind, declaration, ask, (additions, numbers, reported) =>
+            new ProviderResponse { Kind = kind, Additions = additions, Ids = numbers, Diagnostics = reported });
 
     private ImmutableArray<Reference> Uses(RequestKind kind, int declaration, Func<ImmutableArray<Reference>> ask) =>
         Ask(kind, declaration, ask, (additions, references, reported) =>

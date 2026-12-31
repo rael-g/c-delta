@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CDelta.Core.Comptime;
 using CDelta.Diagnostics;
 using CDelta.Ir;
@@ -113,6 +114,39 @@ public sealed partial class Instantiator
 
         _genericMethods.Add(type, known);
         return known;
+    }
+
+    IReadOnlyList<ReflectedProperty> IComptimeHost.PropertiesOf(TypeId type)
+    {
+        _reflections++;
+        TypeNode node = _destination.Types[type.Index];
+        if (node.Kind == TypeKind.Struct && _remap.Origin(new StructId(node.A)) is { } structure)
+        {
+            return ReflectProperties(_provider.Properties(structure), ((IComptimeHost)this).TypeArgumentsOf(new StructId(node.A)));
+        }
+
+        return node.Kind == TypeKind.Interface && _remap.InterfaceInstances.TryGetValue(new InterfaceId(node.A), out (InterfaceId Source, IReadOnlyList<TypeId> Arguments) contract)
+            ? ReflectProperties(_provider.Properties(contract.Source), contract.Arguments)
+            : [];
+    }
+
+    IReadOnlyList<int> IComptimeHost.FieldVisibilityOf(StructId structure)
+    {
+        _reflections++;
+        return _remap.Origin(structure) is { } origin ? _provider.FieldVisibility(origin) : [];
+    }
+
+    private List<ReflectedProperty> ReflectProperties(ImmutableArray<int> listed, IReadOnlyList<TypeId> typeArguments)
+    {
+        var found = new List<ReflectedProperty>();
+        for (int i = 0; i + 1 < listed.Length; i += 2)
+        {
+            int flags = listed[i + 1];
+            ReflectedMethod declared = Reflect(new FunctionId(listed[i]), typeArguments) with { Visibility = (MemberVisibility)(flags & PropertyFlags.VisibilityMask) };
+            found.Add(new ReflectedProperty(declared, (flags & PropertyFlags.Getter) != 0, (flags & PropertyFlags.Setter) != 0));
+        }
+
+        return found;
     }
 
     IReadOnlyList<ReflectedMethod> IComptimeHost.ConstructorsOf(StructId structure)
@@ -237,7 +271,11 @@ public sealed partial class Instantiator
             Referred(_remap.Type(declaration.Return), declaration.ReturnMode),
             parameters,
             _remap.CopyAttributes(declaration.Attributes),
-            declaration.Span);
+            declaration.Span)
+        {
+            Visibility = _provider.Visibility(method),
+            ReturnsRef = declaration.ReturnMode != ParamMode.Value,
+        };
         _remap.Bindings = saved;
         return reflected;
     }

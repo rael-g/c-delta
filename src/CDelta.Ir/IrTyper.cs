@@ -60,6 +60,7 @@ public static class IrTyper
     public const string TypeInfoElementIntrinsic = TypeInfoPrefix + "element";
     public const string TypeInfoFieldsIntrinsic = TypeInfoPrefix + "fields";
     public const string TypeInfoMembersIntrinsic = TypeInfoPrefix + "members";
+    public const string TypeInfoPropertiesIntrinsic = TypeInfoPrefix + "properties";
     public const string TypeInfoAttributesIntrinsic = TypeInfoPrefix + "attributes";
     public const string TypeInfoMethodsIntrinsic = TypeInfoPrefix + "methods";
     public const string TypeInfoGenericMethodsIntrinsic = TypeInfoPrefix + "genericmethods";
@@ -80,6 +81,7 @@ public static class IrTyper
     public const string EnumMemberInfoKey = CorelibKeys + "CDelta.EnumMemberInfo";
     public const string AttributeInfoKey = CorelibKeys + "CDelta.AttributeInfo";
     public const string MethodInfoKey = CorelibKeys + "CDelta.MethodInfo";
+    public const string PropertyInfoKey = CorelibKeys + "CDelta.PropertyInfo";
     public const string AllocatorKey = CorelibKeys + "CDelta.IAllocator";
     public const string BuiltinComptimeAllocatorIntrinsic = BuiltinPrefix + "comptimeallocator";
     public const string TypeKindEnumKey = CorelibKeys + "CDelta.TypeKind";
@@ -329,6 +331,8 @@ public static class IrTyper
                         return requested.Kind == OperandKind.Const ? new TypeId((int)module.Constants[requested.A].Value) : TypeId.None;
                     case TypeInfoFieldsIntrinsic:
                         return SliceOfStruct(module, FieldInfoKey);
+                    case TypeInfoPropertiesIntrinsic:
+                        return SliceOfStruct(module, PropertyInfoKey);
                     case TypeInfoMembersIntrinsic:
                         return SliceOfStruct(module, EnumMemberInfoKey);
                     case TypeInfoAttributesIntrinsic:

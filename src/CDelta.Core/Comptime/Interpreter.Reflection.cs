@@ -17,6 +17,11 @@ internal sealed partial class Interpreter
     private const string AttributesMember = "Attributes";
     private const string ArgumentConstantMember = "constant";
     private const string IsStaticMember = "IsStatic";
+    private const string VisibilityMember = "Visibility";
+    private const string ReturnsRefMember = "ReturnsRef";
+    private const string HasGetterMember = "HasGetter";
+    private const string HasSetterMember = "HasSetter";
+    private const int VisibilitySize = 4;
     private const string ReturnTypeMember = "ReturnType";
     private const string ParametersMember = "Parameters";
     private const string IsComptimeMember = "IsComptime";
@@ -87,6 +92,8 @@ internal sealed partial class Interpreter
                 return Location(result, SpanOfType(node));
             case IrTyper.TypeInfoFieldsIntrinsic:
                 return Described(result, FieldsOf(type));
+            case IrTyper.TypeInfoPropertiesIntrinsic:
+                return Described(result, PropertyItems(result, _host.PropertiesOf(type)));
             case IrTyper.TypeInfoMembersIntrinsic:
                 return Described(result, MembersOf(type, result));
             case IrTyper.TypeInfoMethodsIntrinsic:
@@ -161,6 +168,7 @@ internal sealed partial class Interpreter
 
         _layouts.OfStruct(new StructId(node.A));
         StructDecl declaration = _module.Structs[node.A];
+        IReadOnlyList<int> visibility = _host.FieldVisibilityOf(new StructId(node.A));
         for (int i = 0; i < declaration.Fields.Count; i++)
         {
             FieldDecl field = _module.Fields[declaration.Fields.Start + i];
@@ -171,6 +179,7 @@ internal sealed partial class Interpreter
                 [LocationMember] = Location(SourceLocationType(), field.Span),
                 [OffsetMember] = Scalars.Encode(field.Offset, SliceLengthSize),
                 [TypeMember] = DescribedHandle(IrSubstitution.FieldType(_module, node, i).Index),
+                [VisibilityMember] = VisibilityValue(i < visibility.Count ? (MemberVisibility)visibility[i] : MemberVisibility.Public),
             });
         }
 
@@ -208,7 +217,30 @@ internal sealed partial class Interpreter
         [LocationMember] = Location(SourceLocationType(), null),
         [OffsetMember] = Scalars.Encode(offset, SliceLengthSize),
         [TypeMember] = DescribedHandle(type.Index),
+        [VisibilityMember] = VisibilityValue(MemberVisibility.Public),
     };
+
+    private static Value VisibilityValue(MemberVisibility visibility) => Scalars.Encode((int)visibility, VisibilitySize);
+
+    private List<Dictionary<string, Value>> PropertyItems(TypeId slice, IReadOnlyList<ReflectedProperty> properties)
+    {
+        StructDecl info = _module.Structs[_module.Types[_module.Types[slice.Index].A].A];
+        return
+        [
+            .. properties.Select(property => new Dictionary<string, Value>
+            {
+                [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(property.Declared.Name)),
+                [LocationMember] = Location(SourceLocationType(), property.Declared.Span),
+                [VisibilityMember] = VisibilityValue(property.Declared.Visibility),
+                [IsStaticMember] = Scalars.Encode(property.Declared.IsStatic ? 1 : 0, 1),
+                [TypeMember] = DescribedHandle(property.Declared.Return.Index),
+                [ReturnsRefMember] = Scalars.Encode(property.Declared.ReturnsRef ? 1 : 0, 1),
+                [HasGetterMember] = Scalars.Encode(property.HasGetter ? 1 : 0, 1),
+                [HasSetterMember] = Scalars.Encode(property.HasSetter ? 1 : 0, 1),
+                [AttributesMember] = Attributed(FieldType(info, AttributesMember), property.Declared.Attributes),
+            }),
+        ];
+    }
 
     private IEnumerable<TypeId> UnionMembers(UnionDecl union) =>
         Enumerable.Range(union.Members.Start, union.Members.Count).Select(index => _module.UnionMembers[index]);
@@ -272,7 +304,7 @@ internal sealed partial class Interpreter
         }
 
         TypeId returned = sig.ReturnMode == ParamMode.Value ? sig.Return : new TypeId(_module.Types[sig.Return.Index].A);
-        var invoke = new ReflectedMethod(InvokeName, false, returned, parameters, IdRange.Empty, SourceSpan.None);
+        var invoke = new ReflectedMethod(InvokeName, false, returned, parameters, IdRange.Empty, SourceSpan.None) { ReturnsRef = sig.ReturnMode != ParamMode.Value };
         return Structure(result, MethodItems(type, SliceOfReflected(IrTyper.MethodInfoKey), [(UnboundIndex, invoke)])[0]);
     }
 
@@ -291,6 +323,8 @@ internal sealed partial class Interpreter
                 [NameMember] = ByteSlice(System.Text.Encoding.UTF8.GetBytes(entry.Method.Name)),
                 [LocationMember] = Location(SourceLocationType(), entry.Method.Span),
                 [IsStaticMember] = Scalars.Encode(entry.Method.IsStatic ? 1 : 0, 1),
+                [VisibilityMember] = VisibilityValue(entry.Method.Visibility),
+                [ReturnsRefMember] = Scalars.Encode(entry.Method.ReturnsRef ? 1 : 0, 1),
                 [ReturnTypeMember] = DescribedHandle(entry.Method.Return.Index),
                 [ParametersMember] = ParametersOf(FieldType(info, ParametersMember), entry.Method),
                 [AttributesMember] = Attributed(FieldType(info, AttributesMember), entry.Method.Attributes),

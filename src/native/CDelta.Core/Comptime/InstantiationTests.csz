@@ -41,6 +41,18 @@ internal struct SampleProvider : IBodyProvider
     public ReadOnlySpan<FunctionId> InterfaceGenericMethods(
         ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) => default;
 
+    public ReadOnlySpan<int> StructProperties(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<int> InterfaceProperties(
+        ref Module module, ref DiagnosticBag diagnostics, InterfaceId contract) => default;
+
+    public ReadOnlySpan<int> FieldVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, StructId structure) => default;
+
+    public ReadOnlySpan<int> FunctionVisibility(
+        ref Module module, ref DiagnosticBag diagnostics, FunctionId function) => default;
+
     public bool HasErrors(
         ref Module module, ref DiagnosticBag diagnostics, FunctionId function) => false;
 

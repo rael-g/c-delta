@@ -41,6 +41,9 @@ public readonly struct TypeInfo
     /// <summary>The instance fields in declaration order.</summary>
     public readonly ReadOnlySpan<FieldInfo> Fields;
 
+    /// <summary>The properties declared in a struct or an interface, static and instance, of every visibility, in declaration order.</summary>
+    public readonly ReadOnlySpan<PropertyInfo> Properties;
+
     /// <summary>The members of an enum, or the tag values of a union.</summary>
     public readonly ReadOnlySpan<EnumMemberInfo> Members;
 

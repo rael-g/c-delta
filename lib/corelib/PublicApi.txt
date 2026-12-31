@@ -60,6 +60,10 @@ CDelta.TypeKind.Struct = 6
 CDelta.TypeKind.Union = 8
 CDelta.TypeKind.Unknown = 15
 CDelta.TypeKind.Void = 14
+CDelta.Visibility.File = 3
+CDelta.Visibility.Internal = 1
+CDelta.Visibility.Private = 2
+CDelta.Visibility.Public = 0
 System.AttributeTargets.All = System.AttributeTargets.Assembly | System.AttributeTargets.Module | System.AttributeTargets.Class | System.AttributeTargets.Struct | System.AttributeTargets.Enum | System.AttributeTargets.Constructor | System.AttributeTargets.Method | System.AttributeTargets.Property | System.AttributeTargets.Field | System.AttributeTargets.Event | System.AttributeTargets.Interface | System.AttributeTargets.Parameter | System.AttributeTargets.Delegate | System.AttributeTargets.ReturnValue | System.AttributeTargets.GenericParameter
 System.AttributeTargets.Assembly = 1
 System.AttributeTargets.Class = 4
@@ -418,6 +422,7 @@ public enum CDelta.Passing
 public enum CDelta.ReferenceRole
 public enum CDelta.Severity
 public enum CDelta.TypeKind
+public enum CDelta.Visibility
 public enum System.AttributeTargets
 public enum System.Runtime.InteropServices.CallingConvention
 public enum System.Runtime.InteropServices.CharSet
@@ -467,6 +472,7 @@ public readonly CDelta.Passing CDelta.ParameterInfo.Passing
 public readonly CDelta.ReferenceRole CDelta.ReferenceInfo.Role
 public readonly CDelta.SourceLocation CDelta.FieldInfo.Location
 public readonly CDelta.SourceLocation CDelta.MethodInfo.Location
+public readonly CDelta.SourceLocation CDelta.PropertyInfo.Location
 public readonly CDelta.SourceLocation CDelta.ReferenceInfo.Location
 public readonly CDelta.SourceLocation CDelta.TypeInfo.Location
 public readonly CDelta.TypeInfo CDelta.ArgumentInfo.Type
@@ -474,14 +480,19 @@ public readonly CDelta.TypeInfo CDelta.AttributeInfo.Type
 public readonly CDelta.TypeInfo CDelta.FieldInfo.Type
 public readonly CDelta.TypeInfo CDelta.MethodInfo.ReturnType
 public readonly CDelta.TypeInfo CDelta.ParameterInfo.Type
+public readonly CDelta.TypeInfo CDelta.PropertyInfo.Type
 public readonly CDelta.TypeInfo CDelta.ReferenceInfo.Within
 public readonly CDelta.TypeKind CDelta.TypeInfo.Kind
+public readonly CDelta.Visibility CDelta.FieldInfo.Visibility
+public readonly CDelta.Visibility CDelta.MethodInfo.Visibility
+public readonly CDelta.Visibility CDelta.PropertyInfo.Visibility
 public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.Arguments
 public readonly System.ReadOnlySpan<CDelta.ArgumentInfo> CDelta.AttributeInfo.NamedArguments
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.EnumMemberInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.FieldInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.MethodInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.ParameterInfo.Attributes
+public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.PropertyInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.AttributeInfo> CDelta.TypeInfo.Attributes
 public readonly System.ReadOnlySpan<CDelta.EnumMemberInfo> CDelta.TypeInfo.Members
 public readonly System.ReadOnlySpan<CDelta.FieldInfo> CDelta.TypeInfo.Fields
@@ -490,6 +501,7 @@ public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Construct
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.GenericMethods
 public readonly System.ReadOnlySpan<CDelta.MethodInfo> CDelta.TypeInfo.Methods
 public readonly System.ReadOnlySpan<CDelta.ParameterInfo> CDelta.MethodInfo.Parameters
+public readonly System.ReadOnlySpan<CDelta.PropertyInfo> CDelta.TypeInfo.Properties
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.Compilation.Types
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.Interfaces
 public readonly System.ReadOnlySpan<CDelta.TypeInfo> CDelta.TypeInfo.TypeArguments
@@ -500,11 +512,17 @@ public readonly System.ReadOnlySpan<byte> CDelta.InputInfo.Contents
 public readonly System.ReadOnlySpan<byte> CDelta.InputInfo.Path
 public readonly System.ReadOnlySpan<byte> CDelta.MethodInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.ParameterInfo.Name
+public readonly System.ReadOnlySpan<byte> CDelta.PropertyInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.SourceLocation.Path
 public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Name
 public readonly System.ReadOnlySpan<byte> CDelta.TypeInfo.Namespace
 public readonly bool CDelta.MethodInfo.IsStatic
+public readonly bool CDelta.MethodInfo.ReturnsRef
 public readonly bool CDelta.ParameterInfo.IsComptime
+public readonly bool CDelta.PropertyInfo.HasGetter
+public readonly bool CDelta.PropertyInfo.HasSetter
+public readonly bool CDelta.PropertyInfo.IsStatic
+public readonly bool CDelta.PropertyInfo.ReturnsRef
 public readonly bool CDelta.TypeInfo.Flags
 public readonly bool CDelta.TypeInfo.Partial
 public readonly bool CDelta.TypeInfo.Signed
@@ -525,6 +543,7 @@ public readonly readonly struct CDelta.Handle<T>
 public readonly readonly struct CDelta.InputInfo
 public readonly readonly struct CDelta.MethodInfo
 public readonly readonly struct CDelta.ParameterInfo
+public readonly readonly struct CDelta.PropertyInfo
 public readonly readonly struct CDelta.ReferenceInfo
 public readonly readonly struct CDelta.SourceLocation
 public readonly readonly struct CDelta.TypeInfo

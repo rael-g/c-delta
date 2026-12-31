@@ -112,7 +112,8 @@ public static class ProviderRecordWriter
         {
             IrBinaryWriter.Bool(ref output, response.HasErrors);
         }
-        else if (response.Kind >= RequestKind.StructReferences)
+        else if (response.Kind >= RequestKind.StructReferences
+            && response.Kind <= RequestKind.FunctionReferences)
         {
             IrBinaryWriter.Int(ref output, response.References.Length);
             foreach (Reference reference in response.References)

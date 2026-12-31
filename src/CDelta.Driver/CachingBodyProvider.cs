@@ -33,6 +33,14 @@ internal sealed class CachingBodyProvider(IBodyProvider inner, ModuleBuilder bui
         return body;
     }
 
+    public ImmutableArray<int> Properties(StructId structure) => inner.Properties(structure);
+
+    public ImmutableArray<int> Properties(InterfaceId contract) => inner.Properties(contract);
+
+    public ImmutableArray<int> FieldVisibility(StructId structure) => inner.FieldVisibility(structure);
+
+    public MemberVisibility Visibility(FunctionId function) => inner.Visibility(function);
+
     public bool HasErrors(FunctionId function) => inner.HasErrors(function);
 
     public ImmutableArray<Reference> References(StructId structure) => inner.References(structure);
