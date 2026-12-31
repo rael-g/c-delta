@@ -193,29 +193,6 @@ internal sealed partial class CStructWriter(Module module, CNames names)
     private static bool IsAggregateType(TypeNode node) =>
         node.Kind is TypeKind.Array or TypeKind.Optional or TypeKind.Result or TypeKind.Union;
 
-    private int NaturalAlignment(StructDecl declaration)
-    {
-        int alignment = 1;
-        for (int i = 0; i < declaration.Fields.Count; i++)
-        {
-            FieldDecl field = module.Fields[declaration.Fields.Start + i];
-            if (IsVoid(field.Type))
-            {
-                continue;
-            }
-
-            int natural = CLayout.AlignmentOf(module, field.Type);
-            if (declaration.Layout == StructLayoutKind.Packed)
-            {
-                natural = Math.Min(natural, declaration.Pack);
-            }
-
-            alignment = Math.Max(alignment, Math.Max(natural, field.BitWidth == FieldDecl.NoBits ? field.Align : 0));
-        }
-
-        return alignment;
-    }
-
     private bool IsVoid(TypeId type) => module.Types[type.Index].Kind == TypeKind.Void;
 
     public static string[] FieldNames(Module module, StructDecl declaration)
@@ -239,12 +216,9 @@ internal sealed partial class CStructWriter(Module module, CNames names)
 
     private string FieldText(FieldDecl field, string name, bool spelledInFull)
     {
-        string aligned = field.BitWidth == FieldDecl.NoBits && field.Align > 0 && field.Align > CLayout.AlignmentOf(module, field.Type)
-            ? "_Alignas(" + field.Align + ") "
-            : string.Empty;
-        string declaration = aligned + (spelledInFull
+        string declaration = spelledInFull
             ? CHeaderWriter.Declare(module, names, field.Type, name)
-            : CTypes.Spell(module, names, field.Type) + " " + name);
+            : CTypes.Spell(module, names, field.Type) + " " + name;
         return field.BitWidth != FieldDecl.NoBits ? declaration + " : " + field.BitWidth : declaration;
     }
 
@@ -268,8 +242,7 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         });
 
         var body = new StringBuilder();
-        bool alignMarker = declaration.MinAlign > 0 && declaration.MinAlign > NaturalAlignment(declaration);
-        string inner = declaration.MinSize > 0 || alignMarker ? Indent + Indent : Indent;
+        string inner = declaration.MinSize > 0 ? Indent + Indent : Indent;
         if (order.Count == 0)
         {
             body.Append(inner).Append(EmptyField).Append(";\n");
@@ -310,18 +283,13 @@ internal sealed partial class CStructWriter(Module module, CNames names)
         }
 
         text.Append("struct ").Append(name).Append('\n').Append("{\n");
-        if (declaration.MinSize > 0 || alignMarker)
+        if (declaration.MinSize > 0)
         {
             text.Append(Indent).Append("union\n").Append(Indent).Append("{\n").Append(Indent).Append(Indent).Append("struct\n")
                 .Append(Indent).Append(Indent).Append("{\n").Append(Indent).Append(body).Append(Indent).Append(Indent).Append("};\n");
             if (declaration.MinSize > 0)
             {
                 text.Append(Indent).Append(Indent).Append("uint8_t ").Append(MinimumSizeField).Append('[').Append(declaration.MinSize).Append("];\n");
-            }
-
-            if (alignMarker)
-            {
-                text.Append(Indent).Append(Indent).Append("_Alignas(").Append(declaration.MinAlign).Append(") uint8_t ").Append(AlignmentField).Append(";\n");
             }
 
             text.Append(Indent).Append("};\n");

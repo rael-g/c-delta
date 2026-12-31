@@ -14,7 +14,6 @@ public struct StructDecl
     public int Size;
     public int Alignment;
     public IdRange TypeParams;
-    public int MinAlign;
     public StringId ExportName;
     public StringId? Namespace;
     public bool Partial;
@@ -35,7 +34,6 @@ public struct StructDecl
         int size,
         int alignment,
         IdRange typeParams = default,
-        int minAlign = 0,
         StringId exportName = default,
         StringId? @namespace = null,
         bool partial = false,
@@ -53,7 +51,6 @@ public struct StructDecl
         Size = size;
         Alignment = alignment;
         TypeParams = typeParams;
-        MinAlign = minAlign;
         ExportName = exportName;
         Namespace = @namespace;
         Partial = partial;

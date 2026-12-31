@@ -20,4 +20,5 @@ is asked of the allocator; a C struct read from a header keeps the alignment C g
 
 ## Consequences
 
-`CD6014` is retired.
+`CD6014` is retired. The IR asks no alignment of a struct or a field, and the version of its binary
+format is 2.

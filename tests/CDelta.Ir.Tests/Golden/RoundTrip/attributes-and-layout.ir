@@ -11,9 +11,9 @@ enum Gen.Mode: u8 export("gen_mode") @1:1:1 {
 }
 
 #[cdelta.Doc(slice<u8> const bytes "A point.")]
-struct Gen.Point layout c minalign 16 export("gen_point") @1:2:1 {
+struct Gen.Point layout c export("gen_point") @1:2:1 {
   x: i32
-  y: i32 align 8
+  y: i32
 }
 
 global Gen.Table: i32 mutable export("gen_table") weak section ".cd.table" align 16 = i32 3 origin source(csharp) @1:5:1

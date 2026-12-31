@@ -199,7 +199,7 @@ For every concrete struct, union, optional, result, slice, closure and dyn type:
 
 | Layout | Rule |
 |---|---|
-| `c` | the target C ABI rules: fields in order, each at the next multiple of its alignment, size rounded to the struct alignment; a field's `align n` and the struct's `minalign n` raise those alignments to at least `n` |
+| `c` | the target C ABI rules: fields in order, each at the next multiple of its alignment, size rounded to the struct alignment |
 | `c.packed(n)` | the same with alignments capped at `n` |
 | `auto` | fields sorted by decreasing alignment, stable, then the `c` rule |
 | `explicit` | the given offsets; size is the maximum end rounded to the maximum alignment |

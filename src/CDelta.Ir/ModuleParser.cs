@@ -638,7 +638,6 @@ internal sealed class ModuleParser
         }
 
         int minSize = cursor.TryWord("minsize") ? cursor.ReadInt() : 0;
-        int minAlign = cursor.TryWord("minalign") ? cursor.ReadInt() : 0;
         string? structExport = null;
         if (cursor.TryWord("export"))
         {
@@ -657,7 +656,6 @@ internal sealed class ModuleParser
             Alignment = align,
             Namespace = space,
             Partial = partial,
-            MinAlign = minAlign,
             ExportName = structExport is null ? StringId.None : _module.Intern(structExport),
         };
         _builder.SetStructTypeParams(id, typeParams);
@@ -683,7 +681,6 @@ internal sealed class ModuleParser
             string name = cursor.ReadWord();
             cursor.Expect(':');
             TypeId type = _types.ParseType(cursor);
-            int fieldAlign = cursor.TryWord("align") ? cursor.ReadInt() : 0;
             int bits = FieldDecl.NoBits;
             int bitOffset = FieldDecl.NoBitOffset;
             int offset = FieldDecl.NoOffset;
@@ -712,7 +709,7 @@ internal sealed class ModuleParser
                 placed = new SourceSpan(new SourceId(first - 1), line, cursor.ReadInt());
             }
 
-            fields.Add(new FieldDecl(_module.Intern(name), type, Named(attributes), bits, offset, bitOffset, fieldAlign, placed));
+            fields.Add(new FieldDecl(_module.Intern(name), type, Named(attributes), bits, offset, bitOffset, placed));
             attributes = [];
         }
 

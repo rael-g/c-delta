@@ -866,12 +866,6 @@ internal unsafe struct ModuleParser
             minSize = cursor.ReadInt().Try();
         }
 
-        int minAlign = 0;
-        if (cursor.TryWord("minalign"))
-        {
-            minAlign = cursor.ReadInt().Try();
-        }
-
         string? export = null;
         if (cursor.TryWord("export"))
         {
@@ -894,7 +888,6 @@ internal unsafe struct ModuleParser
         declaration.Alignment = align;
         declaration.Namespace = scope.Space;
         declaration.Partial = scope.Partial;
-        declaration.MinAlign = minAlign;
         declaration.ExportName = exportName;
         _module.Structs[id.Index] = declaration;
         _module.SetStructTypeParams(id, typeParams.AsSpan());
@@ -937,12 +930,6 @@ internal unsafe struct ModuleParser
         string name = cursor.ReadWord().Try();
         cursor.ExpectText(":").Try();
         TypeId type = _types.ParseType(ref _module, ref cursor).Try();
-        int align = 0;
-        if (cursor.TryWord("align"))
-        {
-            align = cursor.ReadInt().Try();
-        }
-
         int bits = FieldDecl.NoBits;
         int bitOffset = FieldDecl.NoBitOffset;
         int offset = FieldDecl.NoOffset;
@@ -975,7 +962,7 @@ internal unsafe struct ModuleParser
         StringId interned = _module.Intern(name);
         IdRange declared = Named(attributes);
         return new FieldDecl(
-            interned, type, declared, bits, offset, bitOffset, align, placed);
+            interned, type, declared, bits, offset, bitOffset, placed);
     }
 
     private Result<Void, IrError> DeclareGlobal(ParsedItem item)

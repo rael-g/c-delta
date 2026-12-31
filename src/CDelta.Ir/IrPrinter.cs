@@ -553,11 +553,6 @@ public static partial class IrPrinter
             text.Append(" minsize ").Append(declaration.MinSize);
         }
 
-        if (declaration.MinAlign > 0)
-        {
-            text.Append(" minalign ").Append(declaration.MinAlign);
-        }
-
         if (!declaration.ExportName.IsNone)
         {
             text.Append(" export(").Append(Quote(module.Text(declaration.ExportName))).Append(')');
@@ -576,11 +571,6 @@ public static partial class IrPrinter
             }
 
             text.Append(Indent).Append(module.Text(field.Name)).Append(": ").Append(TypeText(module, field.Type));
-            if (field.Align > 0)
-            {
-                text.Append(" align ").Append(field.Align);
-            }
-
             if (field.BitWidth != FieldDecl.NoBits)
             {
                 text.Append(" bits ").Append(field.BitWidth);

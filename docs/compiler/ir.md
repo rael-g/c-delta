@@ -189,8 +189,8 @@ Slices, stack memory and optionals:
 
 ```
 Struct   name, namespace, partial, declaring, type params,
-         fields (name, type, attributes, [Bits n], [Align n]),
-         layout: c | c.packed(n) | auto | explicit(offsets), min size, min alignment, export name,
+         fields (name, type, attributes, [Bits n]),
+         layout: c | c.packed(n) | auto | explicit(offsets), min size, export name,
          computed: size, alignment, field offsets (Final)
 Enum     name, namespace, partial, declaring, backing integer type,
          members (name, value, attributes), exhaustive flag, export name
@@ -593,11 +593,11 @@ origin      = "origin" ( "source" "(" ident ")" | "cheader" "(" int "," string "
                        | "clibrary" "(" string "," string ")" | "synthetic" )
 
 struct      = attrs "struct" ref [tparams] [nspace] [layout] ["size" int "align" int] ["minsize" int]
-              ["minalign" int] ["export" "(" string ")"]
+              ["export" "(" string ")"]
               [origin] span "{" NL {field} "}" NL
 nspace      = "namespace" string ["partial"] ["in" type] | "partial" ["in" type] | "in" type
 layout      = "layout" ("c" | "c.packed" "(" int ")" | "auto" | "explicit")
-field       = attrs ident ":" type ["align" int] ["bits" int ["at" int]] ["@" int] [span] NL
+field       = attrs ident ":" type ["bits" int ["at" int]] ["@" int] [span] NL
 enum        = attrs "enum" ref [nspace] ":" type ["exhaustive"] ["export" "(" string ")"] [origin] span "{" NL {attrs ident "=" int NL} "}" NL
 union       = attrs "union" ref [nspace] "of" type ["tag" type "size" int "align" int] span "{" NL {type ["=" int] NL} "}" NL
 interface   = attrs "interface" ref [tparams] [nspace] ["thin"] ["extends" type {"," type}] span "{" NL {imethod} "}" NL

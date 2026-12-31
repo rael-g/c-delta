@@ -8,7 +8,6 @@ public struct FieldDecl
     public int BitWidth;
     public int Offset;
     public int BitOffset;
-    public int Align;
     public SourceSpan? Span;
 
     public const int NoOffset = -1;
@@ -24,7 +23,6 @@ public struct FieldDecl
         int bitWidth,
         int offset,
         int bitOffset,
-        int align = 0,
         SourceSpan? span = null)
     {
         Name = name;
@@ -33,7 +31,6 @@ public struct FieldDecl
         BitWidth = bitWidth;
         Offset = offset;
         BitOffset = bitOffset;
-        Align = align;
         Span = span;
     }
 }

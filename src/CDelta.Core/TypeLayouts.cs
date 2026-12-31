@@ -124,11 +124,6 @@ public sealed class TypeLayouts(Module module, Target target)
         {
             FieldDecl field = module.Fields[declaration.Fields.Start + i];
             TypeSizes sizes = Of(field.Type);
-            if (field.BitWidth == FieldDecl.NoBits && field.Align > sizes.Alignment)
-            {
-                sizes = new TypeSizes(sizes.Size, field.Align);
-            }
-
             fields.Add((i, field, sizes));
         }
 
@@ -167,7 +162,7 @@ public sealed class TypeLayouts(Module module, Target target)
 
     private static TypeSizes Finish(StructDecl declaration, TypeSizes raw)
     {
-        int alignment = Math.Max(Math.Max(raw.Alignment, 1), declaration.MinAlign);
+        int alignment = Math.Max(raw.Alignment, 1);
         int size = Math.Max(raw.Size, declaration.MinSize);
         return new TypeSizes(AlignUp(size, alignment), alignment);
     }

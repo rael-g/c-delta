@@ -199,7 +199,7 @@ then the exit code `1`, written by `cd_report_error`. The error name table is al
 | `optional<T>` | `typedef struct { T value; bool has; } cd_T_optional_<T>`; `payload(0)` is `value` |
 | `result<T, E>` | `typedef struct { T value; uint16_t err; } cd_T_result_<T>`, shared by every error set; `uint16_t` alone when `T` is `void`; `haspayload` is `err == 0`, `err` reads the field |
 | `errorset{...}`, `anyerror` | `uint16_t`; an `error` constant is its number from the `errorname` items; `error.error` casts are nothing |
-| `struct` | `struct` with the fields in IR order and `_Alignas` where the IR alignment of the struct or of a field exceeds natural |
+| `struct` | `struct` with the fields in IR order |
 | explicit layout | `union` of one `struct` per field, each with a leading `char` padding array of the field's offset; a member struct whose field offset is not a multiple of the field's alignment is packed (`__attribute__((packed))`, `#pragma pack(1)` on MSVC), and the union has `_Alignas` of the IR alignment |
 | `union` (tagged) | `struct { tag_t tag; union { ... } as; }` |
 | `enum` | a `typedef` of the underlying integer; members are written as typed literals at each use |

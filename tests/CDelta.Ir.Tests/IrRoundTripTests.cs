@@ -35,6 +35,14 @@ public sealed class IrRoundTripTests
     }
 
     [Fact]
+    public void AStructAsksForNoMinimumAlignment()
+    {
+        IrParseResult parsed = IrParser.Parse("module X stage lowered\n\nstruct P layout c minalign 16 @1:1:1 {\n  x: i32\n}\n");
+
+        Assert.Null(parsed.Module);
+    }
+
+    [Fact]
     public void ParseOfPrintIsTheSameModule()
     {
         Module module = SampleModules.Arithmetic(ModuleStage.Lowered, ArithMode.Default);
