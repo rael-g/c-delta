@@ -29,13 +29,8 @@ public sealed class DotNetWriterTests
         GoldenFile.AssertMatches(Golden(name + ".refusals"), output.Refusals);
     }
 
-    public static IEnumerable<TheoryDataRow<string>> CompilableNames() => Fixtures.All.Select(f => new TheoryDataRow<string>(f.Name)
-    {
-        Skip = f.Name == Fixtures.Mapped.Name ? "the C# projection takes the address of the mapped struct a callback returns (CS0211)" : null,
-    });
-
     [Theory]
-    [MemberData(nameof(CompilableNames))]
+    [MemberData(nameof(Names))]
     public void TheSourceAndTheRawStubCompile(string name)
     {
         Fixture fixture = Fixtures.All.Single(f => f.Name == name);

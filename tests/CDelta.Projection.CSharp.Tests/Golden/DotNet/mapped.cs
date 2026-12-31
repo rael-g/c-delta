@@ -58,7 +58,8 @@ namespace Mapped
             try
             {
                 PickCb cdCallback = (PickCb)GCHandle.FromIntPtr((nint)context).Target!;
-                return *(Imports.C.vec2*)&cdCallback();
+                Mine.Vec2 cdResult = cdCallback();
+                return *(Imports.C.vec2*)&cdResult;
             }
             catch (Exception exception)
             {
