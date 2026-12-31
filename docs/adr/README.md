@@ -262,3 +262,4 @@
 * [384. Callbacks of a struct are delegate properties](0384-callbacks-of-a-struct-are-delegate-properties.md)
 * [385. Record structs as in C#](0385-record-structs-as-in-c.md)
 * [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
+* [387. A view of references to structs C gives](0387-a-view-of-references-to-structs-c-gives.md)
