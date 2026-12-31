@@ -1,0 +1,196 @@
+namespace Std;
+
+/// <summary>The handlers of an event over an allocator; it converts to the delegate that calls each in the order they were added, and must be disposed.</summary>
+public unsafe struct EventHandlers<TDelegate> : IDisposable where TDelegate : Delegate
+{
+    internal void* _state;
+
+    /// <summary>Makes an empty list of handlers that allocates from <c>allocator</c>; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public EventHandlers(IAllocator allocator)
+    {
+        _state = EventStorage.Create<TDelegate>(allocator);
+    }
+
+    /// <summary>Returns the delegate that calls each handler in the order they were added and gives the result of the last.</summary>
+    public static implicit operator TDelegate(EventHandlers<TDelegate> handlers) => throw Unreachable();
+
+    /// <summary>Gives the memory back to the allocator.</summary>
+    public void Dispose()
+    {
+        EventStorage.Free<TDelegate>(_state);
+        _state = null;
+    }
+}
+
+internal struct DelegateWords
+{
+    public nint Function;
+    public nint Context;
+    public ulong Word;
+}
+
+internal struct Subscription<TDelegate>
+{
+    public TDelegate Handler;
+    public long Added;
+    public long Removed;
+}
+
+internal struct EventState<TDelegate>
+{
+    public IAllocator Allocator;
+    public List<Subscription<TDelegate>> Items;
+    public long Version;
+    public int Invocations;
+    public bool Disposed;
+}
+
+internal static unsafe class EventStorage
+{
+    [AllocationPanic]
+    public static void* Create<TDelegate>(IAllocator allocator)
+    {
+        Span<EventState<TDelegate>> state = Mem.AllocSpan<EventState<TDelegate>>(allocator, 1);
+        state[0] = new EventState<TDelegate> { Allocator = allocator, Items = new List<Subscription<TDelegate>>(allocator) };
+        return Unsafe.AsPointer(ref state[0]);
+    }
+
+    [AllocationPanic]
+    public static void Add<TDelegate>(TDelegate held, TDelegate marker, TDelegate handler)
+    {
+        if (IsNull(handler))
+        {
+            return;
+        }
+
+        void* state = StateOf(held, marker);
+        if (state == null)
+        {
+            throw Panic("event has no handlers"u8);
+        }
+
+        ref EventState<TDelegate> owned = ref State<TDelegate>(state);
+        owned.Items.Add(new Subscription<TDelegate> { Handler = handler, Added = ++owned.Version });
+    }
+
+    public static void Remove<TDelegate>(TDelegate held, TDelegate marker, TDelegate handler)
+    {
+        void* state = StateOf(held, marker);
+        if (state == null)
+        {
+            return;
+        }
+
+        ref EventState<TDelegate> owned = ref State<TDelegate>(state);
+        Span<Subscription<TDelegate>> items = owned.Items.AsSpan();
+        for (int i = items.Length - 1; i >= 0; i--)
+        {
+            if (items[i].Removed == 0 && Same(items[i].Handler, handler))
+            {
+                if (owned.Invocations == 0)
+                {
+                    owned.Items.RemoveAt(i);
+                }
+                else
+                {
+                    items[i].Removed = ++owned.Version;
+                }
+
+                return;
+            }
+        }
+    }
+
+    public static void Dispose<TDelegate>(TDelegate held, TDelegate marker) => Free<TDelegate>(StateOf(held, marker));
+
+    public static void Free<TDelegate>(void* state)
+    {
+        if (state == null)
+        {
+            return;
+        }
+
+        ref EventState<TDelegate> owned = ref State<TDelegate>(state);
+        if (owned.Invocations == 0)
+        {
+            Release(ref owned);
+        }
+        else
+        {
+            owned.Disposed = true;
+        }
+    }
+
+    public static long Enter<TDelegate>(void* state)
+    {
+        ref EventState<TDelegate> entered = ref State<TDelegate>(state);
+        entered.Invocations++;
+        return entered.Version;
+    }
+
+    public static bool Next<TDelegate>(void* state, long version, ref int index, ref TDelegate handler)
+    {
+        Span<Subscription<TDelegate>> items = State<TDelegate>(state).Items.AsSpan();
+        while (index < items.Length && items[index].Added <= version)
+        {
+            Subscription<TDelegate> item = items[index];
+            index++;
+            if (item.Removed == 0 || item.Removed > version)
+            {
+                handler = item.Handler;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static void Leave<TDelegate>(void* state)
+    {
+        ref EventState<TDelegate> left = ref State<TDelegate>(state);
+        if (--left.Invocations > 0)
+        {
+            return;
+        }
+
+        if (left.Disposed)
+        {
+            Release(ref left);
+            return;
+        }
+
+        Span<Subscription<TDelegate>> items = left.Items.AsSpan();
+        for (int i = items.Length - 1; i >= 0; i--)
+        {
+            if (items[i].Removed != 0)
+            {
+                left.Items.RemoveAt(i);
+            }
+        }
+    }
+
+    private static ref EventState<TDelegate> State<TDelegate>(void* state) => ref Unsafe.AsRef<EventState<TDelegate>>(state);
+
+    private static void Release<TDelegate>(ref EventState<TDelegate> state)
+    {
+        IAllocator allocator = state.Allocator;
+        state.Items.Dispose();
+        Mem.FreeSpan<EventState<TDelegate>>(allocator, MemoryMarshal.CreateSpan(ref state, 1));
+    }
+
+    private static void* StateOf<TDelegate>(TDelegate held, TDelegate marker)
+    {
+        DelegateWords words = Unsafe.As<TDelegate, DelegateWords>(ref held);
+        return words.Function == Unsafe.As<TDelegate, DelegateWords>(ref marker).Function ? (void*)words.Context : null;
+    }
+
+    private static bool IsNull<TDelegate>(TDelegate value) => Unsafe.As<TDelegate, DelegateWords>(ref value).Function == 0;
+
+    private static bool Same<TDelegate>(TDelegate left, TDelegate right)
+    {
+        DelegateWords first = Unsafe.As<TDelegate, DelegateWords>(ref left);
+        DelegateWords second = Unsafe.As<TDelegate, DelegateWords>(ref right);
+        return first.Function == second.Function && first.Context == second.Context && first.Word == second.Word;
+    }
+}

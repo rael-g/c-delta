@@ -55,6 +55,11 @@ internal sealed class PrimitiveImpls(CSharpFrontend frontend)
             }
         }
 
+        if (type is INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Delegate } delegateType)
+        {
+            frontend.Events.EnsureDisposable(delegateType);
+        }
+
         if (type is not INamedTypeSymbol { TypeKind: Microsoft.CodeAnalysis.TypeKind.Struct } primitive
             || primitive.SpecialType == SpecialType.None
                 && TypeMapper.CorelibNumberKind(primitive) is null

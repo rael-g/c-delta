@@ -1,0 +1,22 @@
+using System;
+using Std;
+
+internal struct Source
+{
+    public event Action Fired;
+}
+
+internal static class Program
+{
+    private static void Ping()
+    {
+    }
+
+    private static void Main()
+    {
+        var source = new Source();
+        source.Fired -= Ping;
+        Console.WriteLine("removed");
+        source.Fired += Ping;
+    }
+}

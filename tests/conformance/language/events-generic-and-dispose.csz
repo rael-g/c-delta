@@ -1,0 +1,100 @@
+using System;
+using CDelta;
+using Std;
+
+internal unsafe struct Counting : IAllocator
+{
+    public int Live;
+
+    public Result<Span<byte>> Alloc(nuint size, nuint alignment)
+    {
+        Live++;
+        return Heap.C.Alloc(size, alignment);
+    }
+
+    public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Heap.C.Resize(memory, size, alignment);
+
+    public void Free(ReadOnlySpan<byte> memory)
+    {
+        Live--;
+        Heap.C.Free(memory);
+    }
+}
+
+internal interface INotifies
+{
+    event Action<int> Changed;
+}
+
+internal struct Source<T> : INotifies
+{
+    public event Action<T> Typed;
+    public event Action<int> Changed;
+    public static event Action<T> Shared;
+
+    public Source(IAllocator allocator)
+    {
+        Typed = new EventHandlers<Action<T>>(allocator);
+        Changed = new EventHandlers<Action<int>>(allocator);
+    }
+
+    public static void Start(IAllocator allocator) => Shared = new EventHandlers<Action<T>>(allocator);
+
+    public void Raise(T value)
+    {
+        Typed?.Invoke(value);
+        Shared?.Invoke(value);
+        Changed(1);
+    }
+
+    public void Drop()
+    {
+        Typed.Dispose();
+        Changed.Dispose();
+        Shared.Dispose();
+        Changed = null;
+        Console.WriteLine($"{Changed == null}");
+    }
+}
+
+internal static class Program
+{
+    private static void Seen(int value) => Console.WriteLine($"seen {value}");
+
+    private static void Release<T>(T value) where T : IDisposable => value.Dispose();
+
+    private static void Plain<T>(T value) where T : Delegate => value.Dispose();
+
+    private static void Attach<S>(ref S source) where S : struct, INotifies => source.Changed += Seen;
+
+    private static void Main()
+    {
+        var counting = new Counting();
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
+        var source = new Source<int>(allocator);
+        Source<int>.Start(allocator);
+        source.Typed += Seen;
+        Source<int>.Shared += Seen;
+        Attach(ref source);
+        INotifies boxed = Interface<INotifies>.Of(ref source);
+        boxed.Changed += Seen;
+        for (int i = 0; i < 40; i++) source.Typed += Seen;
+        for (int i = 0; i < 40; i++) source.Typed -= Seen;
+        source.Raise(5);
+        Console.WriteLine($"{counting.Live > 0}");
+        source.Drop();
+        Console.WriteLine($"{counting.Live}");
+
+        Action<int> first = new EventHandlers<Action<int>>(allocator);
+        Release(first);
+        Action<int> second = new EventHandlers<Action<int>>(allocator);
+        Plain(second);
+        Action<int> third = new EventHandlers<Action<int>>(allocator);
+        IDisposable disposable = Interface<IDisposable>.Of(ref third);
+        using (third)
+        {
+        }
+
+        Console.WriteLine($"{counting.Live}");
+    }
+}

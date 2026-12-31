@@ -1,0 +1,24 @@
+using System;
+using Std;
+
+struct Source
+{
+    public event Action Fired;
+}
+
+static class Program
+{
+    static void Ping()
+    {
+    }
+
+    static int Main()
+    {
+        var source = new Source();
+        source.Fired += Ping;
+        var handlers = new EventHandlers<Action>(Heap.C);
+        handlers.Dispose();
+        source.Fired -= Ping;
+        return 0;
+    }
+}

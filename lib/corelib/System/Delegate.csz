@@ -1,6 +1,10 @@
 namespace System;
 
 /// <summary>The base type of delegates.</summary>
-public abstract class Delegate
+public abstract class Delegate : IDisposable
 {
+    /// <summary>Frees the handlers of an <c>EventHandlers</c> delegate and does nothing for any other.</summary>
+    public void Dispose()
+    {
+    }
 }

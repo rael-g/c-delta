@@ -496,7 +496,7 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
 
 public struct EventHandlers<TDelegate> : IDisposable where TDelegate : Delegate
 {
-    public EventHandlers(IAllocator allocator);
+    [AllocationPanic] public EventHandlers(IAllocator allocator);
     public static implicit operator TDelegate(EventHandlers<TDelegate> handlers);
     public void Dispose();
 }

@@ -17,6 +17,8 @@ internal sealed class AllocationPanicRule : SubsetRule
     {
         context.RegisterOperationAction(Check, OperationKind.Invocation);
         context.RegisterOperationAction(CheckSetter, OperationKind.PropertyReference);
+        context.RegisterOperationAction(CheckConstruction, OperationKind.ObjectCreation);
+        context.RegisterOperationAction(CheckSubscription, OperationKind.EventAssignment);
     }
 
     private static bool Panics(ISymbol method) =>
@@ -47,6 +49,30 @@ internal sealed class AllocationPanicRule : SubsetRule
         if (Denied(context) && Panics(invocation.TargetMethod.OriginalDefinition) && !Panics(context.ContainingSymbol))
         {
             Report(context, invocation);
+        }
+    }
+
+    private void CheckConstruction(OperationAnalysisContext context)
+    {
+        var creation = (IObjectCreationOperation)context.Operation;
+        if (Denied(context) && creation.Constructor?.OriginalDefinition is { } constructor && Panics(constructor) && !Panics(context.ContainingSymbol))
+        {
+            Report(context, creation);
+        }
+    }
+
+    private void CheckSubscription(OperationAnalysisContext context)
+    {
+        var subscription = (IEventAssignmentOperation)context.Operation;
+        if (!Denied(context) || !subscription.Adds || Panics(context.ContainingSymbol))
+        {
+            return;
+        }
+
+        IEventSymbol declared = ((IEventReferenceOperation)subscription.EventReference).Event.OriginalDefinition;
+        if (declared.AddMethod is { } add && (add.IsImplicitlyDeclared || declared.ContainingType.TypeKind == TypeKind.Interface || Panics(add)))
+        {
+            Report(context, subscription);
         }
     }
 

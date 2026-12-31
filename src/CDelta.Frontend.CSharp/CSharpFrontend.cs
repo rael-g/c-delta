@@ -64,6 +64,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _diagnostics = diagnostics;
         Primitives = new PrimitiveImpls(this);
         Records = new RecordMembers(this);
+        Events = new Events(this);
         Closures = new ClosureFunctions(this);
         _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare, ModelOf = ModelOf, Primary = new PrimaryConstructors(ModelOf) };
     }
@@ -261,6 +262,10 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     private RecordMembers Records { get; }
 
+    internal Events Events { get; }
+
+    internal Compilation Compilation => _compilation;
+
     internal ClosureFunctions Closures { get; }
 
     internal string KeyOf(IMethodSymbol method) =>
@@ -329,6 +334,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             return Records.LowerText(function);
         }
 
+        if (Events.Owns(function))
+        {
+            return Events.Lower(function);
+        }
+
         if (Closures.IsThunk(function))
         {
             return Closures.ThunkBody(function);
@@ -358,6 +368,12 @@ public sealed partial class CSharpFrontend : IBodyProvider
             }
 
             return body;
+        }
+
+        if (_symbols[function.Index] is { MethodKind: MethodKind.EventAdd or MethodKind.EventRemove, AssociatedSymbol: IEventSymbol subscribed } accessor
+            && Events.IsFieldLike(subscribed))
+        {
+            return Events.LowerAccessor(function, accessor);
         }
 
         _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
@@ -432,6 +448,40 @@ public sealed partial class CSharpFrontend : IBodyProvider
         _importedArrays.Add(property, declared);
         return declared;
     }
+
+    internal GlobalId DeclareEventGlobal(IEventSymbol declared)
+    {
+        declared = declared.OriginalDefinition;
+        if (_eventGlobals.TryGetValue(declared, out GlobalId existing))
+        {
+            return existing;
+        }
+
+        Location location = declared.Locations.FirstOrDefault() ?? Location.None;
+        if (declared.DeclaringSyntaxReferences is [{ } reference, ..] && reference.GetSyntax() is VariableDeclaratorSyntax { Initializer: not null })
+        {
+            throw new UnsupportedConstructException("an initializer of a static event is not supported yet", location);
+        }
+
+        Module module = Module;
+        TypeId type = _types.Map(declared.Type, location);
+        GlobalId id = Builder.DeclareGlobal(
+            KeyFor(declared),
+            declared.ContainingType.ToDisplayString(_typeFormat) + "." + declared.Name,
+            SpanOf(location),
+            Origin.FromSource(module.Intern(Language)),
+            type,
+            true,
+            declared.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == "System.ThreadStaticAttribute"),
+            ZeroConstant(type),
+            LinkageKind.Internal,
+            null);
+        Builder.SetTypeParams(id, [.. TypeMapper.AllTypeParameters(declared.ContainingType).Select(parameter => parameter.Name)]);
+        _eventGlobals.Add(declared, id);
+        return id;
+    }
+
+    private readonly Dictionary<IEventSymbol, GlobalId> _eventGlobals = new(SymbolEqualityComparer.Default);
 
     internal GlobalId DeclareGlobal(IFieldSymbol field)
     {
@@ -636,7 +686,8 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal void CopyCompilerAttributes(IMethodSymbol method, FunctionId function)
     {
-        if (method.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "CDelta.AllocationPanicAttribute"))
+        if (method.GetAttributes().Any(item => item.AttributeClass?.ToDisplayString() == "CDelta.AllocationPanicAttribute")
+            || method is { MethodKind: MethodKind.EventAdd, AssociatedSymbol: IEventSymbol subscribed } && Events.IsFieldLike(subscribed))
         {
             Builder.AddMarkerAttribute(function, IrTypes.AllocationPanicAttribute);
         }

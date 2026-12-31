@@ -220,6 +220,19 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                         }
                     }
                 }
+                else if (!listedOnly && member is EventFieldDeclarationSyntax events)
+                {
+                    foreach (VariableDeclaratorSyntax declarator in events.Declaration.Variables.Where(variable => variable.Initializer is not null))
+                    {
+                        IOperation assigned = model.GetOperation(declarator.Initializer!.Value)!;
+                        while (assigned.Parent is IDelegateCreationOperation or IConversionOperation)
+                        {
+                            assigned = assigned.Parent;
+                        }
+
+                        InitializeEvent(owner, target, (IEventSymbol)model.GetDeclaredSymbol(declarator)!, assigned);
+                    }
+                }
                 else if (!listedOnly && member is PropertyDeclarationSyntax { Initializer: { } assigned } property)
                 {
                     var initializer = (IPropertyInitializerOperation)model.GetOperation(assigned)!;
@@ -236,6 +249,14 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             : ReferenceTo(initial, field.RefKind != RefKind.Ref, span);
         int index = frontend.Types.FieldIndex(owner, field);
         _f.Assign(_f.Project(target, ProjectionKind.Field, index), _f.Use(value), span);
+    }
+
+    private void InitializeEvent(INamedTypeSymbol owner, PlaceId target, IEventSymbol declared, IOperation initial)
+    {
+        SourceSpan span = SpanOf(initial);
+        TypeId type = frontend.Types.Map(declared.Type, initial.Syntax.GetLocation());
+        OperandId value = Reconciled(LowerValue(initial), type, span);
+        _f.Assign(_f.Project(target, ProjectionKind.Field, frontend.Types.EventFieldIndex(owner, declared)), _f.Use(value), span);
     }
 
     private static bool InFinally(BasicBlock block)
@@ -648,7 +669,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             .SelectMany(block => block.Operations.Concat(block.BranchValue is null ? [] : [block.BranchValue]))
             .SelectMany(operation => operation.DescendantsAndSelf())
             .Any(operation => operation.Type is { Name: "IDisposable", TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface }
-                && operation is not IConversionOperation { Operand.Type.TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface });
+                && operation is not IConversionOperation { Operand.Type.TypeKind: Microsoft.CodeAnalysis.TypeKind.Interface or Microsoft.CodeAnalysis.TypeKind.Delegate });
 
     private void InlineCfg(ControlFlowGraph cfg, int first, int last, SourceSpan span)
     {
@@ -836,7 +857,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private static bool IsStorage(IOperation operation) => operation switch
     {
-        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation => true,
+        ILocalReferenceOperation or IParameterReferenceOperation or IFieldReferenceOperation or IArrayElementReferenceOperation or IEventReferenceOperation => true,
         IInstanceReferenceOperation => true,
         IPropertyReferenceOperation property => property.Property.RefKind != RefKind.None
             || (property.Property.IsIndexer && TypeMapper.IsSpanLike(property.Instance?.Type)),
@@ -1127,6 +1148,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 return LowerFunctionPointerCall(pointerCall);
             case IDelegateCreationOperation creation:
                 return LowerDelegateCreation(creation);
+            case IEventReferenceOperation subscribed:
+                return Snapshot(_f.Copy(PlaceOf(subscribed)), SpanOf(subscribed));
+            case IEventAssignmentOperation assignment:
+                LowerEventAssignment(assignment);
+                return null;
             case ISizeOfOperation sizeOf:
                 return Emit(_builder.Primitive(TypeKind.I32), _f.SizeOf(frontend.Types.Map(sizeOf.TypeOperand, location)), SpanOf(operation));
             case IParenthesizedOperation parenthesized:
@@ -1622,6 +1648,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return LowerLiftedConversion(conversion);
         }
 
+        if (conversion.OperatorMethod is { MethodKind: MethodKind.Conversion } handlers && Events.IsHandlers(handlers.ContainingType))
+        {
+            return LowerHandlersConversion(conversion);
+        }
+
         if (UserOperator(conversion.OperatorMethod) is { } converter)
         {
             return CallOperator(converter, [Snapshot(LowerValue(conversion.Operand), SpanOf(conversion))], ModeOf(conversion), SpanOf(conversion))!.Value;
@@ -2064,6 +2095,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                     field.Field.ContainingType.IsGenericType
                         ? [.. TypeMapper.AllTypeArguments(field.Field.ContainingType).Select(argument => frontend.Types.Map(argument, declared))]
                         : null);
+            case IEventReferenceOperation subscribed:
+                return EventPlace(subscribed);
             case IFieldReferenceOperation field when !TypeMapper.IsTypeInfo(field.Field.ContainingType):
                 PlaceId owner = PlaceOf(field.Instance!);
                 int index = frontend.Types.FieldIndex((INamedTypeSymbol)field.Field.ContainingType, field.Field);
@@ -2424,6 +2457,12 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 : target.Name is "Implements" or "Implementation"
                     ? LowerImplementationQuery(invocation, span)
                     : TypeInfoMember(target.Name, target.ReturnType, invocation.Instance!, span);
+        }
+
+        if (DisposedDelegate(invocation) is { } disposed)
+        {
+            LowerDelegateDispose(disposed, span);
+            return null;
         }
 
         if (IsAttributeIs(target))

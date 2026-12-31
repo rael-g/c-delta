@@ -1,0 +1,16 @@
+using System;
+
+struct Button
+{
+    public event Action Clicked;
+
+    public void Listen(Action handler)
+    {
+        Clicked += handler;
+    }
+
+    public readonly void Poke(Action handler)
+    {
+        Clicked += handler;
+    }
+}

@@ -15,6 +15,18 @@ internal sealed class ReadOnlyReceiverRule : SubsetRule
     {
         context.RegisterOperationAction(CheckInvocation, OperationKind.Invocation);
         context.RegisterOperationAction(CheckProperty, OperationKind.PropertyReference);
+        context.RegisterOperationAction(CheckSubscription, OperationKind.EventAssignment);
+    }
+
+    private void CheckSubscription(OperationAnalysisContext context)
+    {
+        var subscription = (IEventAssignmentOperation)context.Operation;
+        var reference = (IEventReferenceOperation)subscription.EventReference;
+        IMethodSymbol? accessor = subscription.Adds ? reference.Event.AddMethod : reference.Event.RemoveMethod;
+        if (reference.Instance is { } receiver && accessor is not null && IsMutating(accessor) && IsCopied(receiver, context.ContainingSymbol))
+        {
+            Report(context, subscription, reference.Event.Name);
+        }
     }
 
     private void CheckInvocation(OperationAnalysisContext context)

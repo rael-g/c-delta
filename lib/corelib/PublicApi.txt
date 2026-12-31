@@ -305,7 +305,7 @@ public T7 (T1, T2, T3, T4, T5, T6, T7).Item7
 public TDelegate CDelta.MethodInfo.As<TDelegate>()
 public abstract class System.Array
 public abstract class System.Attribute
-public abstract class System.Delegate
+public abstract class System.Delegate : interface System.IDisposable
 public abstract class System.Enum
 public abstract class System.MulticastDelegate
 public abstract class System.Type
@@ -1197,5 +1197,6 @@ public virtual void System.Action<in T>.Invoke(T arg)
 public void
 public void CDelta.DiagnosticOutput.Report(System.ReadOnlySpan<byte> id, CDelta.Severity severity, CDelta.SourceLocation location, System.ReadOnlySpan<byte> message)
 public void CDelta.SourceOutput.Add(System.ReadOnlySpan<byte> name, System.ReadOnlySpan<byte> source)
+public void System.Delegate.Dispose()
 void CDelta.IAllocator.Free(System.ReadOnlySpan<byte> memory)
 void System.IDisposable.Dispose()

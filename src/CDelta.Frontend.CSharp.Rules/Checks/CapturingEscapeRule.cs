@@ -47,6 +47,16 @@ internal sealed class CapturingEscapeRule : SubsetRule
             SyntaxKind.ParenthesizedLambdaExpression,
             SyntaxKind.AnonymousMethodExpression,
             SyntaxKind.LocalFunctionStatement);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                var subscription = (IEventAssignmentOperation)operation.Operation;
+                if (subscription.Adds && IsCapturing(operation.Compilation, subscription.HandlerValue, 0))
+                {
+                    Report(operation, subscription);
+                }
+            },
+            OperationKind.EventAssignment);
     }
 
     private static bool IsInlined(SyntaxNodeAnalysisContext context) =>
@@ -62,6 +72,10 @@ internal sealed class CapturingEscapeRule : SubsetRule
                 return true;
             case IFieldReferenceOperation { Instance: { } instance }:
                 return LeavesFrame(instance);
+            case IEventReferenceOperation { Event.IsStatic: true }:
+                return true;
+            case IEventReferenceOperation { Instance: { } subscribed }:
+                return LeavesFrame(subscribed);
             case IParameterReferenceOperation parameter:
                 return parameter.Parameter.RefKind is RefKind.Ref or RefKind.Out;
             case IArrayElementReferenceOperation element:
@@ -138,7 +152,9 @@ internal sealed class CapturingEscapeRule : SubsetRule
         }
 
         return type.TypeKind == TypeKind.Struct
-            && type.GetMembers().OfType<IFieldSymbol>().Any(f => !f.IsStatic && HoldsDelegate(f.Type, depth + 1));
+            && type.GetMembers().Any(member =>
+                member is IFieldSymbol { IsStatic: false } field && HoldsDelegate(field.Type, depth + 1)
+                || member is IEventSymbol { IsStatic: false });
     }
 
     private static IOperation? LocalInitializer(Compilation compilation, ILocalSymbol local)
