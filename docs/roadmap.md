@@ -151,7 +151,7 @@ arena work in a sample.
 
 - The rest of the C frontend: comments into doc comments (`cdelta.Doc`), the import cache.
 - `[CMacro]` in every form of D030, `CSource` items, macros of constant addresses.
-- `[Align]`, `[Interrupt]`, `[NoAlias]`, `AsmSource` and `CppSource` items, `EntrySymbol`,
+- `[Interrupt]`, `[NoAlias]`, `AsmSource` and `CppSource` items, `EntrySymbol`,
   `LinkerScript`, `LinkerArgs`, the embedded targets ([language/c-parity.md](language/c-parity.md)).
 - `[Export]`, the export header, static and shared libraries, `--emit-c`; the CMake and
   `pkg-config` files of libraries and the `CMakeLists.txt` of the C source output (D165).

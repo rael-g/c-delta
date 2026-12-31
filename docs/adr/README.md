@@ -310,3 +310,4 @@
 * [373. Contexts C copies, and callbacks a later call replaces](0373-contexts-c-copies-and-callbacks-a-later-call-replaces.md)
 * [374. Memory lent to C until a callback](0374-memory-lent-to-c-until-a-callback.md)
 * [375. An export implements an annotated declaration with its projected signature](0375-an-export-implements-an-annotated-declaration-with-its-projected-signature.md)
+* [376. Align is removed](0376-align-is-removed.md)

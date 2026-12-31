@@ -1,0 +1,13 @@
+struct Wide
+{
+    [Align(16)] public int Value;
+}
+
+static class P
+{
+    public static int Main()
+    {
+        Wide wide = default;
+        return wide.Value;
+    }
+}

@@ -74,7 +74,6 @@ The second table lists the C# names CΔ reuses.
 | `[MemberData(string name)]` | `[Theory]` method | a `static readonly` array whose elements are cases | [modules-build.md](modules-build.md#tests) |
 | `[Section(string name)]` | static field, static method | place in a linker section, kept even when nothing refers to it | [c-interop.md](c-interop.md#exporting) |
 | `[Weak]` | exported static method or static field | a definition that a strong one of the same name replaces (`CD6015`) | [c-interop.md](c-interop.md#exporting) |
-| `[Align(int bytes)]` | struct, field, static field | minimum alignment, `_Alignas` in C; a power of two, and a multiple of the field's offset under explicit layout (`CD6014`); one below the natural alignment changes nothing | [c-parity.md](c-parity.md#alignment-aliasing-and-interrupts) |
 | `[Naked]` | static method | no prologue or epilogue; the body is only `Asm`, so it comes with `Asm` | [c-parity.md](c-parity.md) |
 | `[Interrupt(InterruptKind kind)]` | `static void` method without parameters | an interrupt handler with the target's attribute for `kind` (`CD6013`) | [c-parity.md](c-parity.md#alignment-aliasing-and-interrupts) |
 | `[NoAlias]` | pointer parameter | `restrict` in C | [c-parity.md](c-parity.md#alignment-aliasing-and-interrupts) |

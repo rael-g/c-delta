@@ -162,7 +162,6 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         module.Structs[id.Index] = module.Structs[id.Index] with
         {
-            MinAlign = AlignOf(type),
             ExportName = ExportNameOf(type) is { } structExport ? module.Intern(structExport) : StringId.None,
         };
 
@@ -840,7 +839,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new UnsupportedConstructException("a field of an explicit layout needs [FieldOffset]", location);
         }
 
-        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, AlignOf(field), field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
+        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, Span: field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
     }
 
     public static string? DocOf(ISymbol symbol)
@@ -873,9 +872,6 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "CDelta.ExportAttribute") is { } export
             ? export.ConstructorArguments is [{ Value: string given }] ? given : symbol.Name
             : null;
-
-    public static int AlignOf(ISymbol symbol) =>
-        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "CDelta.AlignAttribute") is { ConstructorArguments: [{ Value: int bytes }] } ? bytes : 0;
 
     private static (StructLayoutKind Layout, int Pack, int MinSize) LayoutOf(INamedTypeSymbol type)
     {
