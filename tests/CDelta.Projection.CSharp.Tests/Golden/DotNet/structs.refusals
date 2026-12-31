@@ -1,0 +1,4 @@
+skip st_bits: layout
+skip st_packed: layout
+skip st_raw: raw pointer
+skip st_wrap: layout

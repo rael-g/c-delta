@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CDelta.Projection.Zig\CDelta.Projection.Zig.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Projection\CDelta.Projection.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Frontend.C\CDelta.Frontend.C.csproj" />
+    <ProjectReference Include="..\..\src\CDelta.Toolchain\CDelta.Toolchain.csproj" />
+    <Compile Include="..\Shared\GoldenFile.cs" Link="GoldenFile.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Fixture.cs" Link="Fixture.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Fixtures.cs" Link="Fixtures.cs" />
+    <Compile Include="..\CDelta.Projection.Tests\Imports.cs" Link="Imports.cs" />
+  </ItemGroup>
+
+</Project>

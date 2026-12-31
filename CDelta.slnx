@@ -53,6 +53,7 @@
     <Project Path="tests/CDelta.Frontend.C.Tests/CDelta.Frontend.C.Tests.csproj" />
     <Project Path="tests/CDelta.Projection.CSharp.Tests/CDelta.Projection.CSharp.Tests.csproj" />
     <Project Path="tests/CDelta.Projection.Tests/CDelta.Projection.Tests.csproj" />
+    <Project Path="tests/CDelta.Projection.Zig.Tests/CDelta.Projection.Zig.Tests.csproj" />
     <Project Path="tests/CDelta.Toolchain.Tests/CDelta.Toolchain.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.CSharp.Rules.Tests/CDelta.Frontend.CSharp.Rules.Tests.csproj" />
     <Project Path="tests/CDelta.Frontend.CSharp.Tests/CDelta.Frontend.CSharp.Tests.csproj" />

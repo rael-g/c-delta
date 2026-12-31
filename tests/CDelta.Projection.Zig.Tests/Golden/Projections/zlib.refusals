@@ -1,0 +1,2 @@
+skip compress2: raw pointer
+skip crc32_z: raw pointer

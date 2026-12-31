@@ -1,0 +1,4 @@
+skip pt_keep: raw pointer
+skip pt_loose: ann.sequence
+skip pt_pair: ann.typed
+no implementation pt_wall.hang: sequence of tables

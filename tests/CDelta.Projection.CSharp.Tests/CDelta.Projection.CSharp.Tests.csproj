@@ -19,6 +19,7 @@
     <Content Include="..\CDelta.Frontend.C.Tests\Headers\sample.h" Link="Headers\sample.h" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\CDelta.Frontend.C.Tests\Headers\statics.h" Link="Headers\statics.h" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Headers\arrays.h" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Headers\dotnet.h" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="CopyCorelib" BeforeTargets="AssignTargetPaths">

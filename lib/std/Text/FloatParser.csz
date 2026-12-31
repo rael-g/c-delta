@@ -394,6 +394,7 @@ internal static unsafe class FloatParser
 
 static class FloatParserTests
 {
+    private const int DigitsPastTheCapacity = 900;
     private const int SingleMantissa = 23;
     private const int SingleExponent = 8;
     private const int DoubleMantissa = 52;
@@ -428,6 +429,27 @@ static class FloatParserTests
         Assert.Equal(0x3FF0000000000000UL, Assert.Ok(FloatParser.Bits("1.00000000000000011102230246251565404236316680908203125", DoubleMantissa, DoubleExponent)).Try()).Try();
         Assert.Equal(0x3FF0000000000002UL, Assert.Ok(FloatParser.Bits("1.00000000000000033306690738754696212708950042724609375", DoubleMantissa, DoubleExponent)).Try()).Try();
         return Assert.Equal(0x3FF0000000000001UL, Assert.Ok(FloatParser.Bits("1.0000000000000002", DoubleMantissa, DoubleExponent)).Try());
+    }
+
+    [Test]
+    static Result BitsOfFarExponentsAndLongDigitRunsMatchTheirIeeeEncoding()
+    {
+        Assert.Equal(0x01A56E1FC2F8F359UL, Assert.Ok(FloatParser.Bits("1e-300", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x7E51EB2D66005835UL, Assert.Ok(FloatParser.Bits("3e300", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x3EB0C6F7A0B5ED8DUL, Assert.Ok(FloatParser.Bits("0.000001", DoubleMantissa, DoubleExponent)).Try()).Try();
+        Assert.Equal(0x45F8EE90FF6C373EUL, Assert.Ok(FloatParser.Bits("123456789012345678901234567890", DoubleMantissa, DoubleExponent)).Try()).Try();
+        IAllocator allocator = Testing.Allocator();
+        var builder = new StringBuilder(allocator);
+        builder.Append("1.00000000000000011102230246251565404236316680908203125");
+        for (int i = 0; i < DigitsPastTheCapacity; i++)
+        {
+            builder.Append("0");
+        }
+
+        builder.Append("1");
+        Assert.Equal(0x3FF0000000000001UL, Assert.Ok(FloatParser.Bits(builder.AsString(), DoubleMantissa, DoubleExponent)).Try()).Try();
+        builder.Dispose();
+        return default;
     }
 
     [Test]

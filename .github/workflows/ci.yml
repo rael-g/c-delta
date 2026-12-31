@@ -61,7 +61,7 @@ jobs:
         run: bash eng/ci.sh --full
 
       - name: Measure coverage
-        if: inputs.coverage != false
+        if: format('{0}', inputs.coverage) != 'false'
         run: bash eng/coverage.sh
 
   host:
