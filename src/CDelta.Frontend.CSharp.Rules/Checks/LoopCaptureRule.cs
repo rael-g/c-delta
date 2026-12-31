@@ -55,7 +55,7 @@ internal sealed class LoopCaptureRule : SubsetRule
                 => reference.Method.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax(),
             _ => null,
         };
-        if (model is null || function is null)
+        if (model is null || function is null || HandleCaptures.Held(model, function) is not null)
         {
             yield break;
         }

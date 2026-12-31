@@ -203,7 +203,7 @@ internal static unsafe class CConstants
                     allocator,
                     "{ .fn = (cd_fn)",
                     names.Function(new FunctionId((int)constant.Value)),
-                    ", .ctx = 0 }");
+                    ", .ctx = 0, .word = 0 }");
             case ConstKind.Null:
                 return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn
                     && !IrTypes.IsThinDyn(ref module, node) ? "{ 0 }" : "0";
@@ -238,7 +238,7 @@ internal static unsafe class CConstants
 
         if (node.Kind == TypeKind.Closure)
         {
-            return "{ .fn = 0, .ctx = 0 }";
+            return "{ .fn = 0, .ctx = 0, .word = 0 }";
         }
 
         if (node.Kind == TypeKind.Union)

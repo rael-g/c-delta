@@ -25,6 +25,9 @@ public partial struct Instantiator<TProvider>
         Module.CorelibPackage + Module.PackageSeparator + "System.IEquatable`1";
     private const string EqualsMethod = "Equals";
     private const int AddressWords = 2;
+    private const string ClosureWordsName = "cdelta.ClosureWords";
+
+    private TypeId? _closureWords;
 
     private FunctionId Equality(TypeId type, SourceSpan span)
     {
@@ -217,6 +220,43 @@ public partial struct Instantiator<TProvider>
             builder.Project(reinterpreted, ProjectionKind.Index, at.Index));
     }
 
+    private PlaceId ContextWord(ref FunctionBuilder builder, PlaceId place)
+    {
+        if (!(_closureWords is { } words))
+        {
+            TypeId address = _destination.Primitive(TypeKind.USize);
+            Span<FieldDecl> fields =
+            [
+                Word("fn", address),
+                Word("ctx", address),
+                Word("word", _destination.Primitive(TypeKind.U64)),
+            ];
+            StructId declared = _destination.DeclareStruct(
+                ClosureWordsName,
+                ClosureWordsName,
+                SourceSpan.None,
+                Origin.Synthetic,
+                fields,
+                StructLayoutKind.C,
+                0,
+                0,
+                default);
+            words = _destination.StructType(declared);
+            _closureWords = words;
+        }
+
+        PlaceId reinterpreted = Reinterpret(ref builder, place, words);
+        return builder.Project(reinterpreted, ProjectionKind.Field, AddressWords);
+    }
+
+    private FieldDecl Word(string name, TypeId type) => new(
+        _destination.Intern(name),
+        type,
+        IdRange.Empty,
+        FieldDecl.NoBits,
+        FieldDecl.NoOffset,
+        FieldDecl.NoBitOffset);
+
     private PlaceId Reinterpret(
         ref FunctionBuilder builder, PlaceId place, TypeId target)
     {
@@ -337,6 +377,16 @@ public partial struct Instantiator<TProvider>
                         ref builder, word, builder.Use(Word(ref builder, left, i)));
                     OperandId theirs = Emit(
                         ref builder, word, builder.Use(Word(ref builder, right, i)));
+                    Same(ref builder, comparison, mine, theirs);
+                }
+
+                if (node.Kind == TypeKind.Closure)
+                {
+                    TypeId generation = _destination.Primitive(TypeKind.U64);
+                    OperandId held = builder.Copy(ContextWord(ref builder, left));
+                    OperandId mine = Emit(ref builder, generation, builder.Use(held));
+                    OperandId other = builder.Copy(ContextWord(ref builder, right));
+                    OperandId theirs = Emit(ref builder, generation, builder.Use(other));
                     Same(ref builder, comparison, mine, theirs);
                 }
 

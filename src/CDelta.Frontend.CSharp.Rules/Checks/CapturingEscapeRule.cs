@@ -1,5 +1,6 @@
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
@@ -34,7 +35,24 @@ internal sealed class CapturingEscapeRule : SubsetRule
                 }
             },
             OperationKind.SimpleAssignment);
+        context.RegisterSyntaxNodeAction(
+            node =>
+            {
+                if (!IsInlined(node) && HandleCaptures.Misused(node.SemanticModel, node.Node))
+                {
+                    Report(node, node.Node);
+                }
+            },
+            SyntaxKind.SimpleLambdaExpression,
+            SyntaxKind.ParenthesizedLambdaExpression,
+            SyntaxKind.AnonymousMethodExpression,
+            SyntaxKind.LocalFunctionStatement);
     }
+
+    private static bool IsInlined(SyntaxNodeAnalysisContext context) =>
+        context.Node is AnonymousFunctionExpressionSyntax
+        && context.Node.Parent?.Parent?.Parent is InvocationExpressionSyntax invocation
+        && context.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol { ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } };
 
     private static bool LeavesFrame(IOperation target)
     {
@@ -102,10 +120,9 @@ internal sealed class CapturingEscapeRule : SubsetRule
             return false;
         }
 
-        DataFlowAnalysis flow = function is LocalFunctionStatementSyntax local ? model.AnalyzeDataFlow(local) : model.AnalyzeDataFlow(function);
-        return flow.Succeeded
-            && flow.ReadInside.Concat(flow.WrittenInside).Any(symbol =>
-                symbol is ILocalSymbol or IParameterSymbol && !symbol.DeclaringSyntaxReferences.Any(r => function.Span.Contains(r.GetSyntax().Span)));
+        IReadOnlyList<ISymbol> captured = HandleCaptures.Of(model, function);
+        return captured.Count > 0 && !captured.Any(symbol => symbol is ILocalSymbol { Type: var local } && HandledMembers.IsHandle(local)
+            || symbol is IParameterSymbol { Type: var parameter } && HandledMembers.IsHandle(parameter));
     }
 
     private static bool HoldsDelegate(ITypeSymbol? type, int depth)

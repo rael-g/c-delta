@@ -63,7 +63,7 @@ internal sealed partial class Interpreter
             case RvalueKind.Tag:
                 return TagOf(body, frame, rvalue, span);
             case RvalueKind.ClosureMake:
-                return MakePair(Scalars.Encode(rvalue.CalleeId + 1, _target.PointerSize), Operand(body, frame, rvalue.A, span));
+                return MakeClosure(body, frame, rvalue, span);
             case RvalueKind.DynMake:
                 return MakePair(Operand(body, frame, rvalue.A, span), Scalars.Encode(rvalue.Aux + 1, _target.PointerSize));
             case RvalueKind.Intrinsic:
@@ -90,6 +90,7 @@ internal sealed partial class Interpreter
             case CalleeKind.Closure:
                 Value closure = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
                 arguments.Insert(0, closure.Part(_target.PointerSize, _target.PointerSize));
+                arguments.Insert(1, closure.Part(TypeLayouts.ContextWordOffset(_target), sizeof(ulong)));
                 return Call(Callable(closure, 0, span), arguments, span);
             case CalleeKind.Dyn:
                 Value held = Operand(body, frame, new OperandId(rvalue.CalleeId), span);
@@ -105,6 +106,26 @@ internal sealed partial class Interpreter
             default:
                 throw new ComptimeError(DiagnosticCode.CD4010, NotAtComptime, span);
         }
+    }
+
+    private Value MakeClosure(Body body, Allocation[] frame, Rvalue rvalue, SourceSpan span)
+    {
+        TypeId type = IrTyper.OfOperand(_module, body, rvalue.A);
+        Value context = Operand(body, frame, rvalue.A, span);
+        var closure = Value.Zero(TypeLayouts.ContextWordOffset(_target) + sizeof(ulong));
+        closure.Put(0, Scalars.Encode(rvalue.CalleeId + 1, _target.PointerSize));
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind == TypeKind.Struct)
+        {
+            closure.Put(_target.PointerSize, context.Part(0, _target.PointerSize));
+            closure.Put(TypeLayouts.ContextWordOffset(_target), context.Part(TypeLayouts.ContextWordOffset(_target) - _target.PointerSize, sizeof(ulong)));
+        }
+        else
+        {
+            closure.Put(_target.PointerSize, context);
+        }
+
+        return closure;
     }
 
     private Value MakePair(Value first, Value second)

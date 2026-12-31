@@ -116,7 +116,10 @@ public partial struct Instantiator<TProvider>
             case TypeKind.Closure:
                 OperandId code = Widen(ref builder, Word(ref builder, place, 1));
                 OperandId context = Widen(ref builder, Word(ref builder, place, 0));
-                return Combine(ref builder, code, context);
+                PlaceId held = ContextWord(ref builder, place);
+                OperandId word = Bits(
+                    ref builder, held, _destination.Primitive(TypeKind.U64));
+                return Combine(ref builder, code, context, word);
             case TypeKind.Optional:
                 return HashOptional(ref builder, span, place, new TypeId(node.A));
             case TypeKind.Union:
@@ -189,6 +192,13 @@ public partial struct Instantiator<TProvider>
     private OperandId Combine(
         ref FunctionBuilder builder, OperandId first, OperandId second) =>
         Step(ref builder, Combine(ref builder, first), second);
+
+    private OperandId Combine(
+        ref FunctionBuilder builder,
+        OperandId first,
+        OperandId second,
+        OperandId third) =>
+        Step(ref builder, Combine(ref builder, first, second), third);
 
     private OperandId Element(ref FunctionBuilder builder, PlaceId array, int index)
     {

@@ -224,7 +224,7 @@ internal static class CPrelude
 
     public const string DynType = "typedef struct { void* self; const cd_slot* table; } cd_dyn;\n";
 
-    public const string ClosureType = "typedef struct { cd_fn fn; void* ctx; } cd_closure;\n";
+    public const string ClosureType = "typedef struct { cd_fn fn; void* ctx; uint64_t word; } cd_closure;\n";
 
     public const string TextEql = """
         static inline bool cd_text_eql(cd_T_slice_const_uint8_t a, cd_T_slice_const_uint8_t b)

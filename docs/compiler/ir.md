@@ -100,7 +100,7 @@ the core creates them for the whole module.
 | `slice<T>` with flag `const` | pointer and `i32` length; `slice<u8> const text` is a `string`, the same value marked as text for projections and diagnostics |
 | `array<T, N>` | value array |
 | `fn(sig)` | function pointer; `sig` = calling convention, parameters, return, variadic |
-| `closure(sig)` | function pointer and context pointer |
+| `closure(sig)` | function pointer and a context of two words, the second a `u64` |
 | `dyn<I>` | self pointer and table pointer; one pointer when `I` is `thin` |
 | `optional<T>` | |
 | `result<T, E>` | `E` is an error set or `anyerror`; `T` may be `void` |
@@ -288,7 +288,10 @@ Rvalue   := Operand
   `int.ptr` also take a `fn(sig)` on either side, as C# casts `delegate*` to another `delegate*`,
   to `void*` and to `nint` and back, so a function loaded at run time gets its type.
 - `closure.make` names its function with type arguments, as `call` does: the lambda of a generic
-  method declares the method's type parameters and is given them as `param` types.
+  method declares the method's type parameters and is given them as `param` types. The function's
+  first two parameters receive the two words of the context. A pointer operand is the first word
+  and the second is zero; an operand of a struct of two fields, as a `Handle<T>`, gives one word
+  from each.
 - `Callee`: `direct(Function<args>)`, `indirect(Operand)` for function pointers, `new(param T)`
   (Lowered only, resolved by instantiation),
   `closure(Operand)`, `dyn(Operand, method)`, `union(Operand, method)` (Lowered only, lowered by

@@ -9,6 +9,7 @@ public sealed partial class Instantiator
 {
     private const string ThunkSuffix = "/thunk";
     private const string ContextName = "ctx";
+    private const string WordName = "word";
     private const string ConstructorName = ".ctor";
     private const string UnboundMethod = "the signature of the method does not match the delegate";
 
@@ -330,7 +331,11 @@ public sealed partial class Instantiator
     private FunctionId DeclareThunk(string key, FunctionId target, SigParam[] expected, FunctionDecl method)
     {
         TypeId context = _builder.Pointer(_builder.Primitive(TypeKind.Void), TypeFlags.Nullable | TypeFlags.Many);
-        var parameters = new List<ParamDecl> { new(_destination.Intern(ContextName), context, ParamMode.Value) };
+        var parameters = new List<ParamDecl>
+        {
+            new(_destination.Intern(ContextName), context, ParamMode.Value),
+            new(_destination.Intern(WordName), _builder.Primitive(TypeKind.U64), ParamMode.Value),
+        };
         for (int i = 0; i < expected.Length; i++)
         {
             parameters.Add(new ParamDecl(_destination.Params[method.Params.Start + i].Name, expected[i].Type, expected[i].Mode));
@@ -345,7 +350,7 @@ public sealed partial class Instantiator
         for (int i = 0; i < expected.Length; i++)
         {
             TypeId wanted = _destination.Params[method.Params.Start + i].Type;
-            OperandId passed = function.Copy(function.LocalPlace(locals[i + 1]));
+            OperandId passed = function.Copy(function.LocalPlace(locals[i + IrTypes.ContextParameters]));
             if (wanted != expected[i].Type)
             {
                 LocalId converted = function.NewLocal(null, wanted, LocalKind.Temp, method.Span);

@@ -897,6 +897,24 @@ internal struct FunctionVerifier
         return IrSubstitution.Apply(ref module, type, ref bindings);
     }
 
+    private bool TakesContext(
+        ref Module module, FunctionDecl function, ReadOnlySpan<int> typeArgs, TypeId context)
+    {
+        TypeId first = Apply(
+            ref module, module.Params[function.Params.Start].Type, function, typeArgs);
+        TypeId second = Apply(
+            ref module, module.Params[function.Params.Start + 1].Type, function, typeArgs);
+        TypeNode node = module.Types[context.Index];
+        if (node.Kind != TypeKind.Struct)
+        {
+            return first == context && KindOf(ref module, second) == TypeKind.U64;
+        }
+
+        return module.Structs[node.A].Fields.Count == IrTypes.ContextParameters
+            && IrSubstitution.FieldType(ref module, node, 0) == first
+            && IrSubstitution.FieldType(ref module, node, 1) == second;
+    }
+
     private TypeId ClosureMakeType(ref Module module, ref Body body, Rvalue r)
     {
         TypeId context = OperandType(ref module, ref body, r.A);
@@ -919,16 +937,12 @@ internal struct FunctionVerifier
             return TypeId.None;
         }
 
-        if (function.Params.Count == 0 || context.IsNone()
-            || Apply(
-                ref module,
-                module.Params[function.Params.Start].Type,
-                function,
-                typeArgs) != context)
+        if (function.Params.Count < IrTypes.ContextParameters || context.IsNone()
+            || !TakesContext(ref module, function, typeArgs, context))
         {
             Fail(
                 ref module,
-                "closure.make needs a function whose first parameter has the type of the context");
+                "closure.make needs a function whose first two parameters have the types of the context's words");
             return TypeId.None;
         }
 

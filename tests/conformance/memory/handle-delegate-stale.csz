@@ -1,0 +1,28 @@
+using System;
+using Std;
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+}
+
+public static class Program
+{
+    static Func<int> Watch(Handle<Enemy> enemy) => () => enemy.Health;
+
+    public static int Main()
+    {
+        var pages = DebugAllocator.Pages();
+        IAllocator allocator = Interface<IAllocator>.Of(ref pages);
+        var enemies = new Pool<Enemy>(allocator);
+        Func<int> watch = Watch(enemies.Add(new Enemy { Health = 500 }));
+        foreach (ref Enemy enemy in enemies)
+        {
+            enemy.Health = 1;
+        }
+
+        enemies.Dispose();
+        return watch();
+    }
+}

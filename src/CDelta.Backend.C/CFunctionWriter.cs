@@ -576,15 +576,28 @@ internal sealed partial class CFunctionWriter(
         return text.Append(')').ToString();
     }
 
+    private string ContextWords(OperandId context)
+    {
+        TypeNode node = module.Types[IrTyper.OfOperand(module, _body, context).Index];
+        string value = OperandText(context);
+        if (node.Kind != TypeKind.Struct)
+        {
+            return "(void*)" + value + ", 0";
+        }
+
+        string[] fields = CStructWriter.FieldNames(module, module.Structs[node.A]);
+        return "(void*)" + value + "." + fields[0] + ", " + value + "." + fields[1];
+    }
+
     private string ClosureCallText(Rvalue rvalue)
     {
         OperandId closure = new(rvalue.CalleeId);
         TypeNode type = module.Types[IrTyper.OfOperand(module, _body, closure).Index];
         SigNode sig = module.Sigs[type.A];
-        string pointerType = CTypes.Spell(module, names, sig.Return) + " (*)(void*"
+        string pointerType = CTypes.Spell(module, names, sig.Return) + " (*)(void*, uint64_t"
             + string.Concat(module.TypeLists[sig.Params.Index].Select(item => ", " + CTypes.Spell(module, names, SigParam.Decode(item).Type))) + ")";
         string value = OperandText(closure);
-        var text = new StringBuilder("((" + pointerType + ")" + value + ".fn)(" + value + ".ctx");
+        var text = new StringBuilder("((" + pointerType + ")" + value + ".fn)(" + value + ".ctx, " + value + ".word");
         for (int i = 0; i < rvalue.Args.Count; i++)
         {
             text.Append(", ").Append(OperandText(_body.Args[rvalue.Args.Start + i]));
@@ -753,7 +766,7 @@ internal sealed partial class CFunctionWriter(
                 WriteIntrinsic(rvalue, destination);
                 break;
             case RvalueKind.ClosureMake:
-                Statement(destination + " = (cd_closure){ (cd_fn)" + names.Function(new FunctionId(rvalue.CalleeId)) + ", (void*)" + OperandText(rvalue.A) + " };");
+                Statement(destination + " = (cd_closure){ (cd_fn)" + names.Function(new FunctionId(rvalue.CalleeId)) + ", " + ContextWords(rvalue.A) + " };");
                 break;
             case RvalueKind.UnionMake:
                 Statement(destination + " = (" + cType + "){ .tag = " + UnionDecl.TagOf(rvalue.Aux) + ", .payload = { .m" + rvalue.Aux + " = " + OperandText(rvalue.A) + " } };");

@@ -8,6 +8,9 @@ public sealed partial class Instantiator
     private const string EquatableKey = Module.CorelibPackage + Module.PackageSeparator + "System.IEquatable`1";
     private const string EqualsMethod = "Equals";
     private const int AddressWords = 2;
+    private const string ClosureWordsName = "cdelta.ClosureWords";
+
+    private TypeId? _closureWords;
 
     private readonly Dictionary<TypeId, FunctionId> _equalities = [];
 
@@ -130,6 +133,20 @@ public sealed partial class Instantiator
         return builder.Copy(builder.Project(reinterpreted, ProjectionKind.Index, at.Index));
     }
 
+    private PlaceId ContextWord(FunctionBuilder builder, PlaceId place)
+    {
+        if (_closureWords is not { } words)
+        {
+            TypeId address = _builder.Primitive(TypeKind.USize);
+            FieldDecl Field(string name, TypeId type) => new(_destination.Intern(name), type, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset);
+            StructId declared = _builder.DeclareStruct(ClosureWordsName, ClosureWordsName, SourceSpan.None, Origin.Synthetic, [Field("fn", address), Field("ctx", address), Field("word", _builder.Primitive(TypeKind.U64))], StructLayoutKind.C, 0, 0, []);
+            words = _builder.StructType(declared, []);
+            _closureWords = words;
+        }
+
+        return builder.Project(Reinterpret(builder, place, words), ProjectionKind.Field, AddressWords);
+    }
+
     private PlaceId Reinterpret(FunctionBuilder builder, PlaceId place, TypeId target)
     {
         TypeId source = IrTyper.OfPlace(_destination, builder.Body, place);
@@ -197,6 +214,12 @@ public sealed partial class Instantiator
                     for (int i = 0; i < AddressWords; i++)
                     {
                         Same(Emit(word, builder.Use(Word(left, i))), Emit(word, builder.Use(Word(right, i))));
+                    }
+
+                    if (node.Kind == TypeKind.Closure)
+                    {
+                        TypeId generation = owner._builder.Primitive(TypeKind.U64);
+                        Same(Emit(generation, builder.Use(builder.Copy(owner.ContextWord(builder, left)))), Emit(generation, builder.Use(builder.Copy(owner.ContextWord(builder, right)))));
                     }
 
                     break;
