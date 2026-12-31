@@ -179,9 +179,9 @@ public T Std.BufferedReader<T>.Inner
 public T Std.BufferedWriter<T>.Inner
 public TKey Std.KeyValuePair<TKey, TValue>.Key { get; }
 public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
-public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; }
+public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; set; }
 public TValue Std.Dictionary<TKey, TValue>.GetValueOrDefault(TKey key)
-public TValue Std.Dictionary<TKey, TValue>.this[TKey key] { get; }
+public TValue Std.Dictionary<TKey, TValue>.this[TKey key] { get; set; }
 public TValue Std.KeyValuePair<TKey, TValue>.Value { get; }
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value)
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value, System.ReadOnlySpan<byte> format)

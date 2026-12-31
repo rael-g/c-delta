@@ -449,7 +449,7 @@ public struct Dictionary<TKey, TValue, TComparer> : IDisposable
 {
     public Dictionary(IAllocator allocator, TComparer comparer);
     public int Count { get; }
-    public TValue this[TKey key];
+    public TValue this[TKey key] { get; [AllocationPanic] set; }
     [AllocationPanic] public Result<Void, CollectionError> Add(TKey key, TValue value);
     [AllocationPanic] public bool TryAdd(TKey key, TValue value);
     [AllocationPanic] public ref TValue GetValueRefOrAddDefault(TKey key, out bool exists);
@@ -515,9 +515,9 @@ or `OutOfMemory`, and `TrimExcess` shrinks through
 present, as `Add` is. `AsSpan()`, which .NET has as `CollectionsMarshal.AsSpan`, gives the items in
 use and is valid until the next call that adds or removes.
 
-The indexer of a `Dictionary` gives the value of a key and its absence is illegal behavior;
-`GetValueRefOrNullRef` and `GetValueRefOrAddDefault` keep the names of .NET's `CollectionsMarshal`,
-and `dict.GetValueRefOrAddDefault(key, out _) = value` inserts or replaces. A `Dictionary` and a
+The indexer of a `Dictionary` gives the value of a key, whose absence is illegal behavior, and
+setting it inserts or replaces, as in .NET. `GetValueRefOrNullRef` and `GetValueRefOrAddDefault`
+keep the names of .NET's `CollectionsMarshal`. A `Dictionary` and a
 `HashSet` enumerate in the order of insertion, and `Remove` moves the last entry into the place of
 the one it removes, so the order is the same on every run and every target. Adding, removing or
 clearing while an enumerator is in use is illegal behavior, found in safe modes by a count the

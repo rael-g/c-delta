@@ -16,8 +16,14 @@ public struct Dictionary<TKey, TValue> : IDisposable
     /// <summary>Returns the number of entries.</summary>
     public readonly int Count => _table.Count;
 
-    /// <summary>Returns the value of <c>key</c>; a missing key is illegal behavior.</summary>
-    public TValue this[TKey key] => _table[key];
+    /// <summary>Returns the value of <c>key</c>, a missing key being illegal behavior; setting it adds or replaces the value and panics when memory runs out.</summary>
+    public TValue this[TKey key]
+    {
+        get => _table[key];
+
+        [AllocationPanic]
+        set => _table[key] = value;
+    }
 
     /// <summary>Adds <c>key</c> with <c>value</c>, or returns <c>DuplicateKey</c>; panics when memory runs out.</summary>
     [AllocationPanic]

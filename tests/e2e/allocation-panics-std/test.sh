@@ -23,3 +23,13 @@ test "$(grep -c 'error CD2011' "$work/denied/out")" = 11 || { cat "$work/denied/
 
 stage reserved reserved.csz
 $CDC build "$work/reserved/app.csproj" -o "$work/reserved/program"
+
+stage setters setters.csz
+set +e
+$CDC build "$work/setters/app.csproj" -o "$work/setters/program" > "$work/setters/out" 2>&1
+status=$?
+set -e
+test "$status" = 1
+for line in 8 9 10 11; do
+    grep -q "Program.csz($line,.*CD2011" "$work/setters/out" || { cat "$work/setters/out"; exit 1; }
+done

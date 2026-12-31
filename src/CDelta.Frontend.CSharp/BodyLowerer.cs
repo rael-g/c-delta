@@ -1245,7 +1245,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private static bool IsPure(IOperation operation) =>
         operation.ConstantValue.HasValue
         || operation is ILocalReferenceOperation or IParameterReferenceOperation or IFlowCaptureReferenceOperation
-        || operation is IConversionOperation { Operand: var inner } && IsPure(inner)
+        || operation is IConversionOperation { Operand: var inner, OperatorMethod: null } && IsPure(inner)
         || operation is IParenthesizedOperation { Operand: var wrapped } && IsPure(wrapped);
 
     private OperandId Snapshot(OperandId operand, SourceSpan span)
@@ -1828,11 +1828,22 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         for (int i = 0; i < target.TupleElements.Length; i++)
         {
             OperandId element = _f.Copy(_f.Project(held, ProjectionKind.Field, i));
-            OperandId converted = ConvertValue(element, source.TupleElements[i].Type, target.TupleElements[i].Type, conversion);
+            ITypeSymbol from = source.TupleElements[i].Type;
+            ITypeSymbol to = target.TupleElements[i].Type;
+            OperandId converted = UserConversionBetween(from, to, conversion.Syntax) is { } converter
+                ? CallOperator(converter, [Snapshot(element, span)], ModeOf(conversion), span)!.Value
+                : ConvertValue(element, from, to, conversion);
             elements.Add(Snapshot(converted, span));
         }
 
         return Emit(type, _f.Aggregate(type, elements), span);
+    }
+
+    private IMethodSymbol? UserConversionBetween(ITypeSymbol source, ITypeSymbol target, SyntaxNode syntax)
+    {
+        var compilation = (CSharpCompilation)frontend.ModelOf(syntax.SyntaxTree).Compilation;
+        Conversion conversion = compilation.ClassifyConversion(source, target);
+        return conversion.IsUserDefined ? UserOperator(conversion.MethodSymbol) : null;
     }
 
     private static bool IsPointerLike(TypeKind kind) => kind is TypeKind.Ptr or TypeKind.Fn;
@@ -2115,6 +2126,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerCompound(ICompoundAssignmentOperation compound)
     {
         Location location = compound.Syntax.GetLocation();
+        if (InstanceOperator(compound.OperatorMethod) is { } member)
+        {
+            return LowerInstanceOperator(member, compound.Target, compound.Value, SpanOf(compound));
+        }
+
         bool unsignedShift = compound.OperatorKind == BinaryOperatorKind.UnsignedRightShift;
         BinOp op = unsignedShift ? BinOp.Shr : BinaryOperator(compound.OperatorKind)
             ?? throw new UnsupportedConstructException("the operator " + compound.OperatorKind + " is not supported yet", location);
@@ -2145,7 +2161,57 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Reconciled(_f.Copy(target.Place), type, span);
     }
 
+    private static IMethodSymbol? InstanceOperator(IMethodSymbol? method) =>
+        UserOperator(method) is { IsStatic: false } member ? member : null;
+
+    private OperandId LowerInstanceOperator(IMethodSymbol method, IOperation changed, IOperation? value, SourceSpan span)
+    {
+        Target target = TargetOf(changed);
+        PlaceId place = Pinned(target.Place, span);
+        List<OperandId> arguments = value is null ? [] : [Snapshot(LowerValue(value), span)];
+        ITypeSymbol owner = changed.Type!;
+        RefKind? extension = method.ContainingType.IsExtension ? method.ContainingType.ExtensionParameter!.RefKind : null;
+        bool mutable = extension is null or RefKind.Ref;
+        TypeId pointer = _builder.Pointer(IrTyper.OfPlace(_module, _body, place), mutable ? TypeFlags.None : TypeFlags.Const);
+        arguments.Insert(0, extension == RefKind.None ? Snapshot(_f.Copy(place), span) : Emit(pointer, _f.Addr(place, mutable), span));
+        if (method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && owner is ITypeParameterSymbol parameter)
+        {
+            TypeId contract = frontend.Types.InterfaceType(method.ContainingType, method.Locations.FirstOrDefault() ?? Location.None);
+            _f.CallStatement(_f.CallConstrained(_builder.ConstrainedRef(parameter.Name, contract, method.Name), arguments), span);
+        }
+        else
+        {
+            _f.CallStatement(_f.CallDirect(frontend.Declare(method), arguments, TypeArguments(method)), span);
+        }
+
+        return _f.Copy(place);
+    }
+
     private OperandId Combined(ICompoundAssignmentOperation compound, BinOp op, OperandId current, OperandId right, TypeId type, SourceSpan span)
+    {
+        IMethodSymbol? inward = UserConversion(compound.InConversion);
+        IMethodSymbol? outward = UserConversion(compound.OutConversion);
+        if (inward is null && outward is null)
+        {
+            return Computed(compound, op, current, right, type, span);
+        }
+
+        ArithMode mode = ModeOf(compound);
+        if (inward is not null)
+        {
+            current = CallOperator(inward, [current], mode, span)!.Value;
+        }
+
+        OperandId result = UserOperator(compound.OperatorMethod) is { } method
+            ? CallOperator(method, [current, Snapshot(right, span)], mode, span)!.Value
+            : Computed(compound, op, current, right, inward is null ? type : OperandType(current), span);
+        return outward is null ? Reconciled(result, type, span) : CallOperator(outward, [result], mode, span)!.Value;
+    }
+
+    private static IMethodSymbol? UserConversion(CommonConversion conversion) =>
+        conversion.IsUserDefined ? UserOperator(conversion.MethodSymbol) : null;
+
+    private OperandId Computed(ICompoundAssignmentOperation compound, BinOp op, OperandId current, OperandId right, TypeId type, SourceSpan span)
     {
         ArithMode mode = ModeOf(compound);
         if (UserOperator(compound.OperatorMethod) is { } method)
@@ -2290,6 +2356,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private OperandId LowerIncrement(IIncrementOrDecrementOperation increment)
     {
         SourceSpan span = SpanOf(increment);
+        if (InstanceOperator(increment.OperatorMethod) is { } member)
+        {
+            return LowerInstanceOperator(member, increment.Target, null, span);
+        }
+
         Target target = TargetOf(increment.Target);
         TypeId stored = StoredType(target);
         TypeId type = ViewOf(increment.Target, target);
@@ -2316,6 +2387,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         TypeKind incrementKind = _module.Types[type.Index].Kind;
+        if (incrementKind == TypeKind.Struct)
+        {
+            throw new UnsupportedConstructException("++ and -- through a conversion to a number are not supported yet", increment.Syntax.GetLocation());
+        }
+
         TypeId step = incrementKind == TypeKind.Enum ? _module.Enums[_module.Types[type.Index].A].Underlying : type;
         OperandId one = _f.Const(incrementKind switch
         {
@@ -4079,19 +4155,32 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private DeconstructionInfo DeconstructionOf(IDeconstructionAssignmentOperation deconstruction)
     {
         SemanticModel model = frontend.ModelOf(deconstruction.Syntax.SyntaxTree);
-        return deconstruction.Syntax.AncestorsAndSelf().FirstOrDefault(node => node is AssignmentExpressionSyntax or ForEachVariableStatementSyntax) switch
+        switch (deconstruction.Syntax.AncestorsAndSelf().FirstOrDefault(node => node is AssignmentExpressionSyntax or ForEachVariableStatementSyntax))
         {
-            AssignmentExpressionSyntax assignment => model.GetDeconstructionInfo(assignment),
-            ForEachVariableStatementSyntax loop => model.GetDeconstructionInfo(loop),
-            _ => throw new UnsupportedConstructException("this deconstruction is not supported yet", deconstruction.Syntax.GetLocation()),
-        };
+            case AssignmentExpressionSyntax assignment:
+                DeconstructionInfo found = model.GetDeconstructionInfo(assignment);
+                return found.Nested.IsDefaultOrEmpty && found.Method is null ? Rebound(model, assignment) : found;
+            case ForEachVariableStatementSyntax loop:
+                return model.GetDeconstructionInfo(loop);
+            default:
+                throw new UnsupportedConstructException("this deconstruction is not supported yet", deconstruction.Syntax.GetLocation());
+        }
     }
 
-    private OperandId Split(PlaceId source, ITupleOperation targets, DeconstructionInfo info, Dictionary<IOperation, Target> accessed, ITypeSymbol? produced, SourceSpan span, out bool generated)
+    private static DeconstructionInfo Rebound(SemanticModel model, AssignmentExpressionSyntax assignment)
     {
-        generated = info.Method is { } method && RecordMembers.IsGenerated(method);
-        PlaceId[] parts = generated
-            ? Deconstructed(info.Method!, source, span)
+        StatementSyntax? enclosing = assignment.FirstAncestorOrSelf<StatementSyntax>();
+        ExpressionStatementSyntax alone = SyntaxFactory.ExpressionStatement(assignment.WithoutTrivia());
+        return enclosing is not null && model.TryGetSpeculativeSemanticModel(enclosing.SpanStart, alone, out SemanticModel? speculative)
+            ? speculative.GetDeconstructionInfo((AssignmentExpressionSyntax)speculative.SyntaxTree.GetRoot().DescendantNodesAndSelf().First(node => node is AssignmentExpressionSyntax))
+            : throw new UnsupportedConstructException("this deconstruction is not supported yet", assignment.GetLocation());
+    }
+
+    private OperandId Split(PlaceId source, ITupleOperation targets, DeconstructionInfo info, Dictionary<IOperation, Target> accessed, ITypeSymbol? produced, SourceSpan span, out bool rebuilt)
+    {
+        rebuilt = info.Method is not null;
+        PlaceId[] parts = info.Method is { } method
+            ? Deconstructed(method, source, targets.Syntax.GetLocation(), span)
             : [.. Enumerable.Range(0, targets.Elements.Length).Select(index => _f.Project(source, ProjectionKind.Field, index))];
         var values = new List<OperandId>();
         for (int i = 0; i < targets.Elements.Length; i++)
@@ -4101,11 +4190,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             {
                 ITypeSymbol? inner = produced is INamedTypeSymbol { IsTupleType: true } tuple ? tuple.TupleElements[i].Type : null;
                 values.Add(Split(parts[i], TargetsOf(target), info.Nested[i], accessed, inner, span, out bool nested));
-                generated |= nested;
+                rebuilt |= nested;
                 continue;
             }
 
             OperandId part = _f.Copy(parts[i]);
+            if (info.Nested.Length > i && info.Nested[i].Conversion is { IsUserDefined: true } declared && UserOperator(declared.MethodSymbol) is { } converter)
+            {
+                part = CallOperator(converter, [Snapshot(part, span)], ArithMode.Default, span)!.Value;
+                rebuilt = true;
+            }
+
             if (accessed.TryGetValue(target, out Target through))
             {
                 part = Widened(part, StoredType(through), span);
@@ -4120,7 +4215,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             values.Add(part);
         }
 
-        if (!generated || produced is null)
+        if (!rebuilt || produced is null)
         {
             return default;
         }
@@ -4128,6 +4223,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         TypeId aggregate = frontend.Types.Map(produced, targets.Syntax.GetLocation());
         return Emit(aggregate, _f.Aggregate(aggregate, values), span);
     }
+
+    private PlaceId Copied(PlaceId place, SourceSpan span) => _f.LocalPlace(Spill(_f.Copy(place), span));
 
     private OperandId Widened(OperandId value, TypeId target, SourceSpan span)
     {
@@ -4161,13 +4258,31 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return value;
     }
 
-    private PlaceId[] Deconstructed(IMethodSymbol method, PlaceId source, SourceSpan span)
+    private PlaceId[] Deconstructed(IMethodSymbol method, PlaceId source, Location use, SourceSpan span)
     {
+        IMethodSymbol callee = method.GetConstructedReducedFrom() ?? method;
+        bool classic = callee.IsExtensionMethod;
         Location location = method.Locations.FirstOrDefault() ?? Location.None;
         TypeId self = IrTyper.OfPlace(_module, _body, source);
-        var arguments = new List<OperandId> { Emit(_builder.Pointer(self, TypeFlags.Const), _f.Addr(source, false), span) };
+        if (method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface && _module.Types[self.Index].Kind != TypeKind.Param)
+        {
+            throw new UnsupportedConstructException("Deconstruct of an interface value is not supported yet", use);
+        }
+
+        RefKind kind = classic
+            ? callee.Parameters[0].RefKind
+            : method.ContainingType.IsExtension
+                ? method.ContainingType.ExtensionParameter!.RefKind
+                : frontend.IsReadOnlyMember(method) ? RefKind.In : RefKind.Ref;
+        bool mutable = kind == RefKind.Ref;
+        var arguments = new List<OperandId>
+        {
+            kind == RefKind.None
+                ? Snapshot(_f.Copy(source), span)
+                : Emit(_builder.Pointer(self, mutable ? TypeFlags.None : TypeFlags.Const), _f.Addr(source, mutable), span),
+        };
         var parts = new List<PlaceId>();
-        foreach (IParameterSymbol parameter in method.Parameters)
+        foreach (IParameterSymbol parameter in classic ? callee.Parameters.Skip(1) : method.Parameters)
         {
             PlaceId part = _f.LocalPlace(NewTemp(frontend.Types.Map(parameter.Type, location)));
             TypeId pointer = _builder.Pointer(IrTyper.OfPlace(_module, _body, part), TypeFlags.None);
@@ -4175,7 +4290,18 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             parts.Add(part);
         }
 
-        _f.CallStatement(_f.CallDirect(frontend.Declare(method), arguments, TypeArguments(method)), span);
+        if (_module.Types[self.Index].Kind == TypeKind.Param && method.ContainingType.TypeKind == Microsoft.CodeAnalysis.TypeKind.Interface)
+        {
+            TypeId contract = frontend.Types.InterfaceType(method.ContainingType, location);
+            string name = _module.Text(new StringId(_module.Types[self.Index].A));
+            _f.CallStatement(_f.CallConstrained(_builder.ConstrainedRef(name, contract, method.Name), arguments), span);
+        }
+        else
+        {
+            frontend.Referenced(callee, use);
+            _f.CallStatement(_f.CallDirect(frontend.Declare(callee), arguments, TypeArguments(callee)), span);
+        }
+
         return [.. parts];
     }
 
@@ -4458,8 +4584,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             result = Emit(boolean, _f.Binop(BinOp.And, ArithMode.Default, result, test), span);
         }
 
-        PlaceId[]? parts = pattern.DeconstructSymbol is IMethodSymbol deconstruct && RecordMembers.IsGenerated(deconstruct)
-            ? Deconstructed(deconstruct, place, span)
+        PlaceId[]? parts = pattern.DeconstructSymbol is IMethodSymbol deconstruct
+            ? Deconstructed(deconstruct, Copied(place, span), pattern.Syntax.GetLocation(), span)
             : null;
         int position = 0;
         foreach (IPatternOperation sub in pattern.DeconstructionSubpatterns)

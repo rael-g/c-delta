@@ -1,0 +1,85 @@
+using Std;
+
+struct Grid
+{
+    int a, b, c;
+
+    public int this[int i]
+    {
+        get => i == 0 ? a : i == 1 ? b : c;
+        set
+        {
+            if (i == 0) a = value;
+            else if (i == 1) b = value;
+            else c = value;
+        }
+    }
+}
+
+interface ICells
+{
+    int this[int i] { get; set; }
+}
+
+struct Cell : ICells
+{
+    int held;
+
+    public int this[int i]
+    {
+        get => held + i;
+        set => held = value - i;
+    }
+}
+
+static class Program
+{
+    static int Next(ref int i)
+    {
+        i++;
+        return i;
+    }
+
+    static void Bump<T>(ref T cells) where T : ICells => cells[1] += 10;
+
+    static int Main()
+    {
+        Grid g = default;
+        int k = 0;
+        g[k] = Next(ref k);
+        g[Next(ref k)] = 7;
+        g[2] += 5;
+        g[2]++;
+        int got = g[2]--;
+        int assigned = g[1] = 4;
+        Console.WriteLine($"{g[0]} {g[1]} {g[2]} {k} {got} {assigned}");
+        int j = 0;
+        g[j++] += 100;
+        g[j++] = g[0] > 0 ? 8 : 9;
+        Console.WriteLine($"{g[0]} {g[1]} {j}");
+
+        Cell cell = default;
+        cell[0] = 1;
+        Bump(ref cell);
+        ICells view = Interface<ICells>.Of(ref cell);
+        view[2] += 100;
+        Console.WriteLine($"{cell[0]} {view[5]}");
+
+        var table = new Dictionary<int, int>(Heap.C);
+        table[1] = 2;
+        table[1] = 3;
+        table[4] = 8;
+        table[4] += 1;
+        table[4]++;
+        Console.WriteLine($"{table[1]} {table[4]} {table.Count}");
+        table.Dispose();
+
+        var list = new List<int>(Heap.C);
+        list.Add(1);
+        list[0] = 6;
+        list[0] += 1;
+        Console.WriteLine($"{list[0]}");
+        list.Dispose();
+        return 0;
+    }
+}

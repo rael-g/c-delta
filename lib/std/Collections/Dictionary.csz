@@ -49,7 +49,7 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
     /// <summary>Returns the number of entries.</summary>
     public readonly int Count => _count;
 
-    /// <summary>Returns the value of <c>key</c>; a missing key is illegal behavior.</summary>
+    /// <summary>Returns the value of <c>key</c>, a missing key being illegal behavior; setting it adds or replaces the value and panics when memory runs out.</summary>
     public TValue this[TKey key]
     {
         get
@@ -62,6 +62,9 @@ public unsafe struct Dictionary<TKey, TValue, TComparer> : IDisposable where TCo
 
             return _pairs[index].Value;
         }
+
+        [AllocationPanic]
+        set => GetValueRefOrAddDefault(key, out _) = value;
     }
 
     /// <summary>Adds <c>key</c> with <c>value</c>, or returns <c>DuplicateKey</c>; panics when memory runs out.</summary>

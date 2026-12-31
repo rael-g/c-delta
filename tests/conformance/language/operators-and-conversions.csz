@@ -1,0 +1,88 @@
+using Std;
+
+struct Meters
+{
+    public int Value;
+
+    public Meters(int value) => Value = value;
+
+    public static implicit operator Meters(int value) => new Meters(value);
+    public static implicit operator int(Meters m) => m.Value;
+    public static Meters operator +(Meters a, Meters b) => new Meters(a.Value + b.Value);
+    public static Meters operator ++(Meters a) => new Meters(a.Value + 1);
+    public static Meters operator --(Meters a) => new Meters(a.Value - 1);
+}
+
+struct Count
+{
+    public int Value;
+    public static implicit operator int(Count c) => c.Value;
+    public static implicit operator Count(int value) => new Count { Value = value };
+}
+
+struct Truth
+{
+    public int V;
+    public Truth(int v) => V = v;
+    public static bool operator true(Truth t) => t.V > 0;
+    public static bool operator false(Truth t) => t.V <= 0;
+    public static Truth operator &(Truth a, Truth b) => new Truth(a.V < b.V ? a.V : b.V);
+    public static Truth operator |(Truth a, Truth b) => new Truth(a.V > b.V ? a.V : b.V);
+}
+
+struct Sum
+{
+    public int Total;
+    public int Steps;
+    public void operator +=(int x) => Total += x;
+    public void operator ++() => Steps++;
+}
+
+static class Program
+{
+    static Meters Twice(Meters m) => m.Value * 2;
+
+    static int Raise(ref int i)
+    {
+        i++;
+        return 100;
+    }
+
+    static unsafe int Main()
+    {
+        Meters m = 5;
+        int plain = m;
+        m++;
+        ++m;
+        Meters old = m--;
+        m += 10;
+        long wide = m;
+        Meters? maybe = 3;
+        Console.WriteLine($"{plain} {m.Value} {old.Value} {wide} {Twice(4).Value} {maybe?.Value ?? 0}");
+
+        Count count = 4;
+        count += 3;
+        Console.WriteLine($"{count.Value}");
+
+        (Meters, int) pair = (1, 2);
+        (int, int) raw = (3, 4);
+        (Meters, Meters) both = raw;
+        Console.WriteLine($"{pair.Item1.Value} {both.Item1.Value} {both.Item2.Value}");
+
+        Truth yes = new Truth(2);
+        Truth no = new Truth(0);
+        Console.WriteLine($"{(yes ? 1 : 0)} {(no ? 1 : 0)} {((yes && no) ? 1 : 0)} {((yes || no) ? 1 : 0)}");
+
+        Sum* sumsMemory = stackalloc Sum[2];
+        var sums = new Span<Sum>(sumsMemory, 2);
+        int i = 0;
+        sums[i] += Raise(ref i);
+        sums[i]++;
+        ++sums[i];
+        Sum one = default;
+        one += 4;
+        one += 5;
+        Console.WriteLine($"{sums[0].Total} {sums[1].Total} {sums[1].Steps} {one.Total}");
+        return 0;
+    }
+}

@@ -13,23 +13,50 @@ internal sealed class AllocationPanicRule : SubsetRule
 
     public override DiagnosticCode Code => DiagnosticCode.CD2011;
 
-    public override void Register(AnalysisContext context) =>
+    public override void Register(AnalysisContext context)
+    {
         context.RegisterOperationAction(Check, OperationKind.Invocation);
+        context.RegisterOperationAction(CheckSetter, OperationKind.PropertyReference);
+    }
 
     private static bool Panics(ISymbol method) =>
         method.GetAttributes().Any(attribute => attribute.AttributeClass?.ToDisplayString() == AttributeName);
 
-    private void Check(OperationAnalysisContext context)
+    private static bool Denied(OperationAnalysisContext context) =>
+        context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(Property, out string? value) && value == Deny;
+
+    private static bool IsWritten(IOperation operation)
     {
-        if (!context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue(Property, out string? value) || value != Deny)
+        IOperation part = operation;
+        while (part.Parent is ITupleOperation or IConversionOperation)
         {
-            return;
+            part = part.Parent;
         }
 
+        return part.Parent switch
+        {
+            IAssignmentOperation assignment => assignment.Target == part,
+            IIncrementOrDecrementOperation => true,
+            _ => false,
+        };
+    }
+
+    private void Check(OperationAnalysisContext context)
+    {
         var invocation = (IInvocationOperation)context.Operation;
-        if (Panics(invocation.TargetMethod.OriginalDefinition) && !Panics(context.ContainingSymbol))
+        if (Denied(context) && Panics(invocation.TargetMethod.OriginalDefinition) && !Panics(context.ContainingSymbol))
         {
             Report(context, invocation);
+        }
+    }
+
+    private void CheckSetter(OperationAnalysisContext context)
+    {
+        var reference = (IPropertyReferenceOperation)context.Operation;
+        if (Denied(context) && reference.Property.OriginalDefinition.SetMethod is { } setter && Panics(setter) && IsWritten(reference)
+            && !Panics(context.ContainingSymbol))
+        {
+            Report(context, reference);
         }
     }
 }

@@ -35,9 +35,13 @@ internal sealed partial class BodyLowerer
             case IFlowCaptureReferenceOperation reference when _targetCaptures.TryGetValue((_cfg, reference.Id), out Target captured):
                 return captured;
             case IPropertyReferenceOperation handled when IsHandleAccessor(handled):
-                return new Target(default, handled, HandleValue(handled.Instance!), null, []);
+                PlaceId handle = HandleValue(handled.Instance!);
+                HoldArguments(handled);
+                return new Target(default, handled, handle, null, []);
             case IPropertyReferenceOperation { Property.SetMethod: { } setter } property when IsAccessorTarget(property):
-                return new Target(default, property, Pin(property.Instance, setter), null, []);
+                PlaceId? receiver = Pin(property.Instance, setter);
+                HoldArguments(property);
+                return new Target(default, property, receiver, null, []);
             case IPropertyReferenceOperation property when IsAccessorTarget(property):
                 IFieldSymbol storage = TypeMapper.BackingFieldOf(property.Property)!;
                 int index = frontend.Types.FieldIndex(property.Property.ContainingType, storage);
@@ -53,6 +57,21 @@ internal sealed partial class BodyLowerer
         int mark = _checked.Count;
         PlaceId found = place();
         return new Target(found, null, null, null, [.. _checked.Skip(mark)]);
+    }
+
+    private void HoldArguments(IPropertyReferenceOperation property)
+    {
+        foreach (IArgumentOperation argument in property.Arguments)
+        {
+            if (argument.Parameter is not { RefKind: RefKind.None })
+            {
+                continue;
+            }
+
+            _held.Remove(argument.Value);
+            SourceSpan span = SpanOf(argument.Value);
+            _held[argument.Value] = _f.LocalPlace(Spill(Snapshot(LowerValue(argument.Value), span), span));
+        }
     }
 
     private PlaceId? Pin(IOperation? instance, IMethodSymbol setter)
