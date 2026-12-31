@@ -806,11 +806,23 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
 
     private static IFlowCaptureReferenceOperation? ReferencedCapture(IOperation node) => node switch
     {
+        IFlowCaptureReferenceOperation part when IsDeconstructed(part) => part,
         IAssignmentOperation { Target: IFlowCaptureReferenceOperation assigned } => assigned,
         IInvocationOperation { TargetMethod.IsStatic: false, Instance: IFlowCaptureReferenceOperation { Type.IsValueType: true } receiver } => receiver,
         IArgumentOperation { Parameter.RefKind: not RefKind.None, Value: IFlowCaptureReferenceOperation passed } => passed,
         _ => null,
     };
+
+    private static bool IsDeconstructed(IOperation operation)
+    {
+        IOperation part = operation;
+        while (part.Parent is ITupleOperation or IConversionOperation)
+        {
+            part = part.Parent;
+        }
+
+        return part != operation && part.Parent is IDeconstructionAssignmentOperation deconstruction && deconstruction.Target == part;
+    }
 
     private Dictionary<CaptureId, bool> AddressCaptures()
     {
