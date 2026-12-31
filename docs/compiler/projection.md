@@ -20,7 +20,7 @@ Owners, factories and tables come from annotations, never from names or field ty
 | Analysis | Result |
 |---|---|
 | owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function, one owner per release (D354); and every struct with `ann.owner` |
-| handles | every opaque type that is not `ann.owned` anywhere, a pointer to which is `ann.borrowed` somewhere (a return, an `ann.out` parameter, a field, a parameter of a callback) (D354); and every type with an owner, a pointer to which is `ann.borrowed` somewhere, its handle named `<Name>Ref` when the owner takes `<Name>` (D358) |
+| handles | every opaque type that is not `ann.owned` anywhere, a pointer to which is `ann.borrowed` somewhere (a return, an `ann.out` parameter, a field, a parameter of a callback) (D354); and every type with an owner, a pointer to which is `ann.borrowed` somewhere, its handle named `<Name>Handle` when the owner takes `<Name>` (D358, D390) |
 | receivers | for each function, the owner or handle that its first parameter pointing to one points to, wherever that parameter stands, unless the options make it `free` |
 | shape | for each function: `status` when it has `ann.status`, directly or through its return's enum; the `ann.out` parameters it answers through; its sequences, texts, callbacks and enumerations |
 | status types | for each `ann.status`, the members that are successes and those that are errors |

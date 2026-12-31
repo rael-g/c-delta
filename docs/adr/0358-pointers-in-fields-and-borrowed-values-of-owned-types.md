@@ -8,6 +8,8 @@ Accepted
 
 Amends [267. Annotation vocabulary](0267-annotation-vocabulary.md)
 
+Amended by [390. Handles of owned types end in Handle](0390-handles-of-owned-types-end-in-handle.md)
+
 ## Context
 
 Descriptions that C reads and results that C fills hold pointers: to another struct, optional or
