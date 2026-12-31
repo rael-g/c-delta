@@ -688,3 +688,17 @@ test "sizes" {
     probe.sizedWrite(&written);
     try expect(written.size == 77 and probe.sizedGiven().size == 99);
 }
+
+test "views of pointers" {
+    const rows: []const *const probe.Row = probe.rowList();
+    try expect(rows.len == 3 and rows[1].key == 20);
+    try expect(probe.rowNone().len == 0 and probe.rowFirst(2)[0].key == 10);
+    var filled: []const *const probe.Row = undefined;
+    probe.rowFill(&filled);
+    try expect(filled.len == 2 and filled[1].key == 20);
+    try expect((try probe.rowQuery(0))[2].key == 30);
+    try expectError(error.Bad, probe.rowQuery(1));
+    const pegs: []const *probe.Peg = probe.pegList();
+    pegs[0].key = 7;
+    try expect(pegs.len == 2 and probe.pegList()[0].key == 7);
+}

@@ -764,6 +764,28 @@ static unsafe class Program
         return written.Value == 2 && given.Value == 1 ? 0 : 71;
     }
 
+    static int Refs()
+    {
+        RowRefs rows = Api.RowList();
+        ref readonly Row second = ref rows[1];
+        Api.RowFill(out RowRefs filled);
+        Result<RowRefs, StatusError> queried = Api.RowQuery(0);
+        Result<RowRefs, StatusError> rejected = Api.RowQuery(1);
+        if (rows.Length() != 3 || second.Key != 20 || Api.RowNone().Length() != 0 || Api.RowFirst(2)[0].Key != 10 || filled.Length() != 2 || filled[1].Key != 20)
+        {
+            return 72;
+        }
+
+        if (queried.IsError || queried.Value[2].Key != 30 || !rejected.IsError)
+        {
+            return 73;
+        }
+
+        PegRefs pegs = Api.PegList();
+        pegs[0].Key = 7;
+        return pegs.Length() == 2 && Api.PegList()[0].Key == 7 ? 0 : 74;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -794,6 +816,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Once();
         failed = failed != 0 ? failed : Views();
         failed = failed != 0 ? failed : Sizes();
+        failed = failed != 0 ? failed : Refs();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

@@ -149,3 +149,15 @@ pr_sized_or.sized ann.optional
 pr_sized_write.out ann.out
 pr_sized_edit.sized ann.inout
 pr_sized_total.sized ann.sequence(count: count)
+pr_row_list ann.sequence(count: count)
+pr_row_list.count ann.out
+pr_row_first ann.sequence(count: count)
+pr_row_none ann.sequence(count: count)
+pr_row_none.count ann.out
+pr_row_fill.rows ann.out ann.sequence(count: count)
+pr_row_fill.count ann.out
+pr_row_query.rows ann.out ann.sequence(count: count)
+pr_row_query.count ann.out
+pr_peg_list ann.sequence(count: count)
+pr_peg_list.count ann.out
+pr_row_take.rows ann.sequence(count: count)

@@ -54,12 +54,14 @@ public static class ProjectionAnalyzer
         private readonly List<HashSet<Int128>> _successes = [];
         private readonly List<bool> _nonNegative = [];
         private readonly Dictionary<string, (string Context, HashSet<string> Callbacks)> _contextFields = [];
+        private readonly HashSet<string> _constViews = [];
 
         public void Execute()
         {
             CollectReachable();
             FindSizeFields();
             FindOwnersAndTables();
+            FindConstViews();
             FindTableFields();
             FindContextStructs();
             FindStructMethods();
@@ -391,6 +393,73 @@ public static class ProjectionAnalyzer
 
         private static bool IsInteger(TypeKind kind) => kind != TypeKind.Bool && kind is not (TypeKind.F32 or TypeKind.F64) && (IsFixedBufferElement(kind) || kind is TypeKind.ISize or TypeKind.USize or TypeKind.CLong or TypeKind.CULong);
 
+        private void FindConstViews()
+        {
+            foreach (string key in _functionKeys)
+            {
+                Sig sig = SigOf(module.Functions[module.FunctionsByKey[key].Index]);
+                AddConstViews(sig);
+            }
+
+            foreach (string key in SortedKeys(_structs))
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                for (int i = 0; i < declaration.Fields.Count; i++)
+                {
+                    FieldDecl field = module.Fields[declaration.Fields.Start + i];
+                    if (module.Types[field.Type.Index].Kind == TypeKind.Fn)
+                    {
+                        AddConstViews(SigOfSlot(field));
+                    }
+                }
+            }
+        }
+
+        private void AddConstViews(Sig sig)
+        {
+            if (sig.Attributes.Has("ann.sequence") && module.Types[sig.Return.Index] is { Kind: TypeKind.Ptr } returned)
+            {
+                AddConstView(new TypeId(returned.A), sig.Attributes);
+            }
+
+            for (int i = 0; i < sig.Count; i++)
+            {
+                if (ViewElement(sig.Sets[i], sig.Types[i]) is { } element)
+                {
+                    AddConstView(element, sig.Sets[i]);
+                }
+            }
+        }
+
+        private void AddConstView(TypeId element, AnnotationSet set)
+        {
+            if (IsViewElement(element, set) && IsConstPointee(module.Types[element.Index]))
+            {
+                _constViews.Add(PointedKey(element));
+            }
+        }
+
+        private TypeId? ViewElement(AnnotationSet set, TypeId type) =>
+            set.Has(AnnotationOut) && set.Has("ann.sequence") && module.Types[type.Index] is { Kind: TypeKind.Ptr } written && module.Types[written.A] is { Kind: TypeKind.Ptr } sequence
+                && IsViewElement(new TypeId(sequence.A), set)
+                ? new TypeId(sequence.A)
+                : null;
+
+        private bool IsViewElement(TypeId element, AnnotationSet set)
+        {
+            TypeNode node = module.Types[element.Index];
+            if (node.Kind != TypeKind.Ptr || module.Types[node.A].Kind != TypeKind.Struct || set.Has("ann.text") || set.Has("ann.owned"))
+            {
+                return false;
+            }
+
+            StructDecl pointee = module.Structs[module.Types[node.A].A];
+            return !IsOwnedPointer(element) && analysis.ElementHandleOf(element) < 0 && TableOfPointer(element) < 0 && !new AnnotationSet(module, pointee.Attributes).Has("ann.table");
+        }
+
+        private bool IsViewClash(TypeId element) =>
+            !IsConstPointee(module.Types[element.Index]) && _constViews.Contains(PointedKey(element));
+
         private void FindTableFields()
         {
             foreach (string key in SortedKeys(_structs))
@@ -711,6 +780,11 @@ public static class ProjectionAnalyzer
 
                     return ShapeArrayElement(new TypeId(type.A), ref item, refused);
                 case TypeKind.Ptr:
+                    if (set.Has("ann.sequence") && IsViewElement(new TypeId(type.A), set))
+                    {
+                        return ReasonSequence;
+                    }
+
                     if (analysis.HoldsSize(new TypeId(type.A)))
                     {
                         return ReasonSize;
@@ -1138,6 +1212,11 @@ public static class ProjectionAnalyzer
             if (shape.EnumerateCount >= 0)
             {
                 return "ann.enumerate";
+            }
+
+            if (shape.Return == ReturnRole.View || shape.Params.Exists(item => item.View))
+            {
+                return ReasonSequence;
             }
 
             if (shape.Return == ReturnRole.Text || shape.Params.Exists(item => item.Text))
@@ -1712,6 +1791,7 @@ public static class ProjectionAnalyzer
                 shape.Refusal = ReasonSequence;
             }
 
+            ShapeViewCounts(sig, ref shape);
             for (int i = 0; i < count; i++)
             {
                 ParamShape item = shape.Params[i];
@@ -1727,14 +1807,48 @@ public static class ProjectionAnalyzer
             {
                 shape.Refusal = ReasonSequence;
             }
+
+            List<ParamShape> parameters = shape.Params;
+            if (shape.Refusal.Length == 0 && parameters.Exists(item => item.View && parameters[item.Count].Role is not (ParamRole.Plain or ParamRole.ReturnCount)))
+            {
+                shape.Refusal = ReasonSequence;
+            }
+        }
+
+        private void ShapeViewCounts(Sig sig, ref FunctionShape shape)
+        {
+            for (int i = 0; i < sig.Count; i++)
+            {
+                if (ViewElement(sig.Sets[i], sig.Types[i]) is null)
+                {
+                    continue;
+                }
+
+                int count = Sibling(sig, sig.Sets[i].Argument("ann.sequence", "count"));
+                if (count < 0 || module.Types[sig.Types[count].Index] is not { Kind: TypeKind.Ptr } node)
+                {
+                    continue;
+                }
+
+                if (!sig.Sets[count].Has(AnnotationOut) || sig.Sets[count].Has("ann.inout") || IsPointerLike(new TypeId(node.A)))
+                {
+                    Refuse(ref shape, ReasonSequence);
+                    continue;
+                }
+
+                ParamShape item = shape.Params[count];
+                item.Role = ParamRole.ReturnCount;
+                shape.Params[count] = item;
+            }
         }
 
         private bool ShapeReturnCount(Sig sig, ref FunctionShape shape)
         {
             AnnotationSet attributes = sig.Attributes;
             int count = Sibling(sig, attributes.Argument("ann.sequence", "count"));
+            var element = new TypeId(module.Types[sig.Return.Index].A);
             if (count < 0 || attributes.Argument("ann.sequence", "written") is not null || attributes.Has("ann.owned") || attributes.Has("ann.text")
-                || ElementRefusal(new TypeId(module.Types[sig.Return.Index].A), false, true, attributes) is not null)
+                || (IsViewElement(element, attributes) ? IsViewClash(element) : ElementRefusal(element, false, true, attributes) is not null))
             {
                 return false;
             }
@@ -1889,6 +2003,10 @@ public static class ProjectionAnalyzer
                     }
 
                     shape.Role = CallbackParamRole.Context;
+                }
+                else if (set.Has("ann.sequence") && node.Kind == TypeKind.Ptr && (IsViewElement(new TypeId(node.A), set) || ViewElement(set, type) is not null))
+                {
+                    return ReasonSequence;
                 }
                 else if (set.Has("ann.out") && set.Has("ann.text") && node.Kind == TypeKind.Ptr && module.Types[node.A].Kind == TypeKind.Ptr)
                 {
@@ -2132,8 +2250,22 @@ public static class ProjectionAnalyzer
                 return null;
             }
 
+            if (ViewElement(set, parameterType) is { } viewed)
+            {
+                item.Role = ParamRole.Out;
+                item.View = true;
+                item.Always = set.Word("ann.out", "when") == "always";
+                item.Count = Sibling(function, set.Argument("ann.sequence", "count"));
+                return item.Count < 0 || set.Argument("ann.sequence", "written") is not null || IsViewClash(viewed) ? ReasonSequence : null;
+            }
+
             if (set.Has("ann.sequence") && type.Kind == TypeKind.Ptr)
             {
+                if (IsViewElement(new TypeId(type.A), set))
+                {
+                    return ReasonSequence;
+                }
+
                 if (analysis.HoldsSize(new TypeId(type.A)))
                 {
                     return ReasonSize;
@@ -2430,8 +2562,10 @@ public static class ProjectionAnalyzer
 
             if (type.Kind == TypeKind.Ptr && attributes.Has("ann.sequence"))
             {
-                shape.Return = ReturnRole.Sequence;
-                shape.ReturnConst = IsConstPointee(type);
+                var element = new TypeId(type.A);
+                bool view = IsViewElement(element, attributes);
+                shape.Return = view ? ReturnRole.View : ReturnRole.Sequence;
+                shape.ReturnConst = IsConstPointee(view ? module.Types[element.Index] : type);
                 return;
             }
 

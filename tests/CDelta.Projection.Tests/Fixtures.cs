@@ -520,5 +520,41 @@ internal static class Fixtures
         "prefix sz_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers, Sized];
+    public static readonly Fixture Views = new(
+        "views",
+        "Views",
+        ["views.h"],
+        [],
+        """
+        vw_status ann.status(type: vw_status, success: VW_OK)
+        vw_list ann.sequence(count: count)
+        vw_list.count ann.out
+        vw_first ann.sequence(count: count)
+        vw_cells ann.sequence(count: count)
+        vw_cells.count ann.out
+        vw_read_only ann.sequence(count: count)
+        vw_read_only.count ann.out
+        vw_writable ann.sequence(count: count)
+        vw_writable.count ann.out
+        vw_fill.items ann.out ann.sequence(count: count)
+        vw_fill.count ann.out
+        vw_counted.items ann.out ann.sequence(count: count)
+        vw_query.items ann.out ann.sequence(count: count)
+        vw_query.count ann.out
+        vw_take.items ann.sequence(count: count)
+        vw_array.items ann.sequence(count: count)
+        vw_loose.items ann.out ann.sequence(count: count)
+        vw_holder.items ann.sequence(count: count)
+        vw_each.user ann.context(callback: each, index: 0, scope: call)
+        vw_each.each.items ann.sequence(count: count)
+        vw_table ann.table(self: self)
+        vw_table.list ann.sequence(count: count)
+        vw_table.list.count ann.out
+        vw_table.fill.items ann.out ann.sequence(count: count)
+        vw_table.fill.count ann.out
+        """,
+        "prefix vw_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers, Sized, Views];
 }

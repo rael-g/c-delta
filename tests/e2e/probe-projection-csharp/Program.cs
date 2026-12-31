@@ -486,6 +486,26 @@ static unsafe class Program
         return written.Value == 2 && given.Value == 1 ? 0 : 71;
     }
 
+    static int Refs()
+    {
+        RowRefs rows = Api.RowList();
+        ref readonly Row second = ref rows[1];
+        Api.RowFill(out RowRefs filled);
+        if (rows.Length() != 3 || second.Key != 20 || Api.RowNone().Length() != 0 || Api.RowFirst(2)[0].Key != 10 || filled.Length() != 2 || filled[1].Key != 20)
+        {
+            return 72;
+        }
+
+        if (Api.RowQuery(0)[2].Key != 30 || !Throws<StatusException>(() => Api.RowQuery(1)) || !Throws<IndexOutOfRangeException>(() => _ = Api.RowList()[3].Key))
+        {
+            return 73;
+        }
+
+        PegRefs pegs = Api.PegList();
+        pegs[0].Key = 7;
+        return pegs.Length() == 2 && Api.PegList()[0].Key == 7 ? 0 : 74;
+    }
+
     static int Views()
     {
         ref Vec origin = ref Api.VecOrigin();
@@ -955,7 +975,7 @@ static unsafe class Program
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Once,
-            Views, Sizes, Namespaces, Shim,
+            Views, Sizes, Refs, Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)
         {

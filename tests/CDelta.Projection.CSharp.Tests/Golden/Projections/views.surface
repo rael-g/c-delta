@@ -1,0 +1,42 @@
+class Api
+  Cells() -> CellRefs
+  Counted(out ItemRefs items, uint count) -> void
+  Fill(out ItemRefs items) -> void
+  First(uint count) -> ItemRefs
+  Hold(in Imports.C.vw_holder holder) -> void
+  List() -> ItemRefs
+  Query() -> Result<ItemRefs, StatusError>
+  ReadOnly() -> BothRefs
+  TableOpen() -> ITable
+struct Both
+  Key -> int
+struct BothRefs
+  Length() -> int
+  this[int index] -> ref readonly Both
+struct Cell
+  Key -> int
+struct CellRefs
+  Length() -> int
+  this[int index] -> ref Cell
+interface ITable
+  List() -> ItemRefs
+  Fill(out ItemRefs items) -> void
+struct Item
+  Key -> int
+struct ItemRefs
+  Length() -> int
+  this[int index] -> ref readonly Item
+enum Status
+  VwOk = 0
+  VwBad = 1
+enum StatusError
+  VwBad = 1
+  Unknown = 2
+skip vw_array: ann.sequence
+skip vw_each: ann.sequence
+skip vw_holder: ann.sequence
+skip vw_loose: ann.sequence
+skip vw_take: ann.sequence
+skip vw_writable: ann.sequence
+no implementation vw_table.list: ann.sequence
+no implementation vw_table.fill: ann.sequence

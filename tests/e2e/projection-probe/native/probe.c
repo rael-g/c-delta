@@ -1297,3 +1297,52 @@ int32_t pr_sized_total(const pr_sized* sized, uint32_t count)
 {
     return count ? sized[0].value : 0;
 }
+
+static const pr_row rows[] = { { 10 }, { 20 }, { 30 } };
+static const pr_row* const row_pointers[] = { &rows[0], &rows[1], &rows[2] };
+static pr_peg pegs[] = { { 1 }, { 2 } };
+static pr_peg* const peg_pointers[] = { &pegs[0], &pegs[1] };
+
+const pr_row* const* pr_row_list(uint32_t* count)
+{
+    *count = 3;
+    return row_pointers;
+}
+
+const pr_row* const* pr_row_first(uint32_t count)
+{
+    (void)count;
+    return row_pointers;
+}
+
+const pr_row* const* pr_row_none(uint32_t* count)
+{
+    *count = 3;
+    return NULL;
+}
+
+void pr_row_fill(const pr_row* const** out, size_t* count)
+{
+    *out = row_pointers;
+    *count = 2;
+}
+
+enum pr_status pr_row_query(int32_t fail, const pr_row* const** out, uint32_t* count)
+{
+    if (fail)
+        return PR_BAD;
+    *out = row_pointers;
+    *count = 3;
+    return PR_OK;
+}
+
+pr_peg* const* pr_peg_list(uint32_t* count)
+{
+    *count = 2;
+    return peg_pointers;
+}
+
+int32_t pr_row_take(const pr_row* const* list, uint32_t count)
+{
+    return count ? list[0]->key : 0;
+}

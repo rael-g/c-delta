@@ -13,6 +13,7 @@ internal sealed partial class ZigEmitter
     private const string LocalPrefix = "cd_";
     private const string StopWhenZero = "zero";
     private const string ContextName = "context";
+    private const string ReturnCountName = LocalPrefix + "count";
 
     private enum EnumerateMode
     {
@@ -151,7 +152,7 @@ internal sealed partial class ZigEmitter
         }
         else
         {
-            if (shape.Return == ReturnRole.Sequence)
+            if (shape.Return is ReturnRole.Sequence or ReturnRole.View)
             {
                 draft.ReturnLength ??= names[shape.ReturnCount];
             }
@@ -230,6 +231,26 @@ internal sealed partial class ZigEmitter
         ];
     }
 
+    private string ViewType(TypeId element) =>
+        "[]const *" + (IsReadOnlyView(element) ? "const " : string.Empty) + Projected(PointeeOf(element));
+
+    private bool IsReadOnlyView(TypeId element) => _raw.IsConstPointer(Node(element));
+
+    private string ViewValue(TypeId element, string pointer, string length) =>
+        "if (" + pointer + " == null) &.{} else @as([*]const *" + (IsReadOnlyView(element) ? "const " : string.Empty) + Projected(PointeeOf(element))
+            + ", @ptrCast(@alignCast(" + pointer + ")))[0..@intCast(" + length + ")]";
+
+    private string ViewCount(FunctionShape shape, ParamShape item, Dictionary<int, string> names)
+    {
+        ParamShape count = shape.Params[item.Count];
+        if (count.Role != ParamRole.ReturnCount)
+        {
+            return names[count.Index];
+        }
+
+        return shape.Return is ReturnRole.Sequence or ReturnRole.View && shape.ReturnCount == count.Index ? ReturnCountName : CountLocal(names[count.Index]);
+    }
+
     private void Parameter(
         FunctionShape shape,
         ParamShape item,
@@ -278,10 +299,14 @@ internal sealed partial class ZigEmitter
                 Counter(shape, item, names, draft);
                 break;
             case ParamRole.ReturnCount:
-                string length = LocalPrefix + "count";
+                string length = shape.Return is ReturnRole.Sequence or ReturnRole.View && shape.ReturnCount == item.Index ? ReturnCountName : CountLocal(name);
                 draft.Before.Add("var " + length + ": " + Raw(PointeeOf(item.Type)) + " = 0;");
                 draft.Arguments.Add("&" + length);
-                draft.ReturnLength = length;
+                if (shape.ReturnCount == item.Index)
+                {
+                    draft.ReturnLength = length;
+                }
+
                 break;
             case ParamRole.TableSequence:
                 string scratch = Unique(ScratchName, scope);
@@ -392,7 +417,7 @@ internal sealed partial class ZigEmitter
                 draft.Arguments.Add(called.Held ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
                 break;
             case ParamRole.Out:
-                Out(shape, item, name, item.Index == folded, draft);
+                Out(shape, item, name, names, item.Index == folded, draft);
                 break;
             case ParamRole.Object:
                 draft.Arguments.Add(slot!.ObjectArgument);
@@ -500,7 +525,7 @@ internal sealed partial class ZigEmitter
         _ => Number(constant.Value),
     };
 
-    private void Out(FunctionShape shape, ParamShape item, string name, bool folded, Draft draft)
+    private void Out(FunctionShape shape, ParamShape item, string name, Dictionary<int, string> names, bool folded, Draft draft)
     {
         string local = CountLocal(name);
         TypeId pointee = PointeeOf(item.Type);
@@ -518,6 +543,22 @@ internal sealed partial class ZigEmitter
                 {
                     draft.Failure.Add(name + ".* = null;");
                 }
+            }
+
+            return;
+        }
+
+        if (item.View)
+        {
+            draft.Before.Add("var " + local + ": ?*anyopaque = null;");
+            draft.Arguments.Add("@ptrCast(&" + local + ")");
+            if (!folded)
+            {
+                TypeId element = PointeeOf(pointee);
+                string stored = name + ".* = " + ViewValue(element, local, ViewCount(shape, item, names)) + ";";
+                draft.Parameters.Add((item.Index, 1, name + ": *" + ViewType(element)));
+                draft.Success.Add(stored);
+                draft.Failure.Add(item.Always ? stored : name + ".* = &.{};");
             }
 
             return;
@@ -683,6 +724,13 @@ internal sealed partial class ZigEmitter
             valueType = status.FromEnum ? EnumName(status.Key) : ZigNames.Of(status.Name);
             value = "@enumFromInt(" + Convert(LocalPrefix + "raw", KindOf(shape.RawReturn), StatusKind(status)) + ")";
         }
+        else if (folded >= 0 && shape.Params[folded].View)
+        {
+            ParamShape viewed = shape.Params[folded];
+            TypeId element = PointeeOf(PointeeOf(viewed.Type));
+            valueType = ViewType(element);
+            value = ViewValue(element, CountLocal(names[folded]), ViewCount(shape, viewed, names));
+        }
         else if (folded >= 0)
         {
             value = FoldedValue(shape.Params[folded], names[folded], out valueType);
@@ -741,6 +789,7 @@ internal sealed partial class ZigEmitter
             ReturnRole.Ref => optional + (shape.ReturnConst ? "*const " : "*") + Projected(PointeeOf(shape.RawReturn)),
             ReturnRole.TypedTable => optional + _typed,
             ReturnRole.Sequence => (shape.ReturnConst ? "[]const " : "[]") + ElementOf(shape.RawReturn),
+            ReturnRole.View => ViewType(PointeeOf(shape.RawReturn)),
             _ => Projected(shape.RawReturn),
         };
     }
@@ -784,6 +833,12 @@ internal sealed partial class ZigEmitter
                 [
                     "const " + bound + " = " + raw + ";",
                     "return if (" + bound + " == null) &.{} else @as(" + many + ", @ptrCast(@alignCast(" + bound + ")))[0..@intCast(" + length + ")];",
+                ];
+            case ReturnRole.View:
+                return
+                [
+                    "const " + bound + " = " + raw + ";",
+                    "return " + ViewValue(PointeeOf(shape.RawReturn), bound, length!) + ";",
                 ];
             case ReturnRole.TypedTable:
                 return shape.ReturnOptional

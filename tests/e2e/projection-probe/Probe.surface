@@ -56,6 +56,7 @@ class Api
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
+  PegList() -> PegRefs
   PoolNative() -> IPool
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
@@ -66,6 +67,11 @@ class Api
   RegistryGet<T>(CString name) -> T
   RegistryPut<T>(CString name, T table) -> void
   Relay(Log fn) -> void
+  RowFill(out RowRefs rows) -> void
+  RowFirst(uint count) -> RowRefs
+  RowList() -> RowRefs
+  RowNone() -> RowRefs
+  RowQuery(int fail) -> Result<RowRefs, StatusError>
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
   ShapeDrive(IShape shape) -> int
@@ -246,6 +252,11 @@ struct NodeCtx
 struct Palette
   Colors() -> ReadOnlySpan<Color>
   WithColors(ReadOnlySpan<Color> value) -> Palette
+struct Peg
+  Key -> int
+struct PegRefs
+  Length() -> int
+  this[int index] -> ref Peg
 enum ProbeStatus
   IoFail = -1
   IoOk = 0
@@ -255,6 +266,11 @@ enum ProbeStatusError
   Unknown = 2
 struct Relic
   Dispose() -> void
+struct Row
+  Key -> int
+struct RowRefs
+  Length() -> int
+  this[int index] -> ref readonly Row
 struct Sheet
   One -> Sized
   Two -> Sized[2]
@@ -292,6 +308,7 @@ skip pr_format: variadic
 skip pr_hidden_call: skip
 skip pr_keep: ann.kept
 skip pr_raw_cursor: raw pointer
+skip pr_row_take: ann.sequence
 skip pr_sink_native: raw pointer
 skip pr_sink_native_context: raw pointer
 skip pr_sized_edit: ann.size

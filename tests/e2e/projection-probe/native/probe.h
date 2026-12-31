@@ -415,4 +415,20 @@ void pr_sized_write(pr_sized* out);
 void pr_sized_edit(pr_sized* sized);
 int32_t pr_sized_total(const pr_sized* sized, uint32_t count);
 
+typedef struct pr_row {
+    int32_t key;
+} pr_row;
+
+typedef struct pr_peg {
+    int32_t key;
+} pr_peg;
+
+const pr_row* const* pr_row_list(uint32_t* count);
+const pr_row* const* pr_row_first(uint32_t count);
+const pr_row* const* pr_row_none(uint32_t* count);
+void pr_row_fill(const pr_row* const** rows, size_t* count);
+enum pr_status pr_row_query(int32_t fail, const pr_row* const** rows, uint32_t* count);
+pr_peg* const* pr_peg_list(uint32_t* count);
+int32_t pr_row_take(const pr_row* const* rows, uint32_t count);
+
 #endif
