@@ -300,6 +300,43 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void TheCommentOfAFunctionPointerFieldOrTypedefAnnotatesItsParametersAsAManifestDoes()
+    {
+        const string lines = "visit_fn.1 ann.borrowed(scope: call)\nvisit_fn.0 ann.optional\nmake_fn.0 ann.out\nmake_fn.2 ann.inout\nmake_fn.1 ann.text\n"
+            + "table.add.total ann.out\ntable.add.2 ann.inout\ntable.add.label ann.text\ntable.add.3 ann.bool\ntable.add ann.optional\n"
+            + "table.visit.found.name ann.text\ntable.visit.found.1 ann.borrowed(scope: call)\ntable.unnamed_count.count ann.inout\ntable.anonymous.p0 ann.out\ntable.each.name ann.text\n";
+
+        string commented = ReadSlots("slot_comments.h", null);
+        string listed = ReadSlots("slot_plain.h", new AnnotationManifest("slots.ann", lines, true));
+
+        Assert.Equal(listed.Replace("slot_plain", "slot_comments", StringComparison.Ordinal), commented);
+    }
+
+    [Fact]
+    public void TheCommentOfAFunctionPointerTypedefNamesTheParametersOfANestedCallback()
+    {
+        Assert.Contains("#[ann.cb0.cb1.text]", ReadSlots("slot_nested.h", null), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RejectsAnAnnLineNamingAParameterTheFunctionPointerLacks()
+    {
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["slot_comments_invalid.h"], [], [], [])], Options(), diagnostics);
+        Assert.All(diagnostics.Items, item => Assert.Equal(DiagnosticCode.CD6017, item.Code));
+        Assert.Equal([2, 5, 8, 11, 15, 17, 19, 23], diagnostics.Items.Select(item => item.Location.Line).Order());
+    }
+
+    private static string ReadSlots(string header, AnnotationManifest? manifest)
+    {
+        var diagnostics = new DiagnosticBag();
+        var options = new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], manifest is null ? [] : [manifest]);
+        CImportResult result = CHeaderReader.Read("probe", [new ImportRequest([header], [], [], [])], options, diagnostics);
+        Assert.False(diagnostics.HasError, string.Join("\n", diagnostics.Items.Select(i => i.Location.Line + " " + string.Join(",", i.Notes.Select(n => n.Text)))));
+        return IrPrinter.Print(result.Module);
+    }
+
+    [Fact]
     public void ReportsInvalidDocTagsAsCd6017()
     {
         var diagnostics = new DiagnosticBag();

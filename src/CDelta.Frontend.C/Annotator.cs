@@ -103,7 +103,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         {
             if (IsTypedef(annotation, pending))
             {
-                bool callbackParameter = annotation.Member is { Length: > 0 } position && position.All(char.IsAsciiDigit);
+                bool callbackParameter = annotation.Member is { Length: > 0 } position && position.All(c => char.IsAsciiDigit(c) || c == CallbackSeparator && !annotation.Manifest);
                 if (annotation.Member is not null && !callbackParameter)
                 {
                     Report(annotation, "no annotation sits on a member of the typedef " + annotation.Key);
