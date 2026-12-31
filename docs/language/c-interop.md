@@ -272,9 +272,13 @@ static class Geometry
   [import](#importing-a-header) by value or by pointer, and `void` (`CD6004`). The generated
   header includes the imported header for those types instead of declaring them again.
 - An export whose C name is a function an import of the package declares implements that
-  declaration: its signature must be the declared one, compared as the IR types of the two, or it
-  is `CD6023`, with both signatures in the note. Spans, `Result`, optionals, delegates and interface values must be lowered to C
-  types by the exporter: a `Span<T>` becomes a pointer and a length.
+  declaration: its signature is the declared one, compared as the IR types of the two, or the
+  one the projection gives callers of the declaration, with spans, `Result`, optionals, owners and
+  interface values; then the compiler generates the C function with the declared signature, which
+  converts as the trampoline of an implemented slot does and calls the export
+  ([../compiler/projection.md](../compiler/projection.md#exports), D375). Any other signature is
+  `CD6023`, with both signatures in the note, and so is a projected one for a declaration a slot
+  could not answer.
 - Generic and variadic methods cannot be exported (`CD6006`). Two exports with one name are
   `CD6005`, unless one is `[Weak]`.
 - `[Section("name")]` places a static method or field in a linker section, and keeps it when

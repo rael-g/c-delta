@@ -183,7 +183,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD6020 | a struct with explicit layout implements an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |
 | CD6021 | an interface extends an interface projected from a C table of the form `self`, `object` or `context field` | [projection.md](projection.md#tables) |
 | CD6022 | `ann.default` on a parameter followed by a projected parameter without one | [projection.md](projection.md#parameters) |
-| CD6023 | an export implements a function an import declares with a different signature | [../language/c-interop.md](../language/c-interop.md#exporting) |
+| CD6023 | an export implements a function an import declares with a signature that is neither the declared one nor its projection | [../language/c-interop.md](../language/c-interop.md#exporting) |
 | CD6024 | `ann.typed(table)` instantiated with an interface that is not projected from a table of the `self` or `object` form | [projection.md](projection.md#parameters) |
 | CD6025 | the export header would have to include a C header of its own name; rename the header or the package | [../language/c-interop.md](../language/c-interop.md#compiling-c-sources) |
 | CD6026 | this method implements an optional slot that no implementation can answer, so C would find the slot null; remove it | [projection.md](projection.md#tables) |

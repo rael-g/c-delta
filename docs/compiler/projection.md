@@ -40,7 +40,8 @@ read.
 
 ## Output
 
-The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz`, written in the same
+The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz` (with
+`<Namespace>.exports.csz` beside it when the package exports with projected signatures, D375), written in the same
 build step as the stubs and cached with them. It declares, in the namespace `Project` names:
 
 - one `public static class Api`, holding the constants and the functions that have no receiver;
@@ -109,6 +110,26 @@ that size, so a caller built against an older, smaller struct gets the fields it
 
 Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
 the projected struct, passing its address as the raw struct's, since the two share their layout.
+
+### Exports
+
+An export of the package whose C name is a function its import declares may take the signature the
+projection gives callers of that declaration (D375). The compiler generates the C function of that
+name with the declared signature: it converts each parameter as the trampoline of an implemented
+slot converts what C passes, calls the export, and converts its return and outputs back, writing
+the zero value to the outputs when the export fails; the export keeps no symbol of its own. A
+declaration whose slot a CΔ struct could not answer ([Tables](#tables)) keeps the raw signature.
+The projected signature is the one the declaration's parameters and return have as a slot's do: a
+callback is its delegate, the function pointer and the context C passes, which the export keeps as
+long as the scope lets C use it, with no allocator, nullable with `scope: replaced`, null when C
+removes it (D371); a callback with `scope: copied`, a return or output of `<Struct>Refs` and `ann.typed(table)` keep the
+raw signature. A release function takes the owner by value, as a release slot does; `ann.typed` is
+over `byte`; an owner received stays in its C position, and with `ann.optional` a null one returns
+the failure value without calling the export. The generated functions are in
+`obj/cdelta/imports/<Namespace>.exports.csz`, an `internal static class <Namespace>Exports` beside
+the projection, written only when the package has such exports. An export the generated class
+cannot reach, as one in a `private` class, is `CD6023`. This is CΔ only: C# and Zig project
+declarations for callers.
 
 ### Structs with function pointers
 
