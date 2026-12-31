@@ -216,12 +216,17 @@ public unsafe struct PageAllocator : IAllocator
     }
 #else
     private const int ReadWrite = 3;
+    private const int MapPrivate = 0x2;
+#if OS_MACOS || OS_FREEBSD
+    private const int MapAnonymous = 0x1000;
+#else
+    private const int MapAnonymous = 0x20;
+#endif
+    private const int PrivateAnonymous = MapPrivate | MapAnonymous;
 #if OS_MACOS
-    private const int PrivateAnonymous = 0x1002;
     private const int PageSizeName = 29;
     private const int Unneeded = 5;
 #else
-    private const int PrivateAnonymous = 0x22;
     private const int PageSizeName = 30;
     private const int Unneeded = 4;
 
