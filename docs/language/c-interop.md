@@ -178,7 +178,7 @@ skip sqlite3_mprintf
 | `prefix p...` | prefixes removed from C names, the longest that matches first | the prefixes of the import's `Only` |
 | `case kind style` | `kind` is `types`, `functions`, `members`, `fields` or `parameters`; `style` is `pascal`, `camel` or `keep` | `pascal`, and `camel` for parameters |
 | `name key Name` | the projected name of one declaration, parameter or field | the name the rules give |
-| `free key` | the function stays a member of the namespace's static class | a function whose first parameter is an owner or a table becomes its method |
+| `free key` | the function stays a member of `Api`, the projection's static class | a function with a parameter that points to an owner or a handle becomes a method of the first such one ([receivers](../compiler/projection.md#analyses)) |
 | `skip key` | the declaration is not projected; its raw import stays | every declaration is projected |
 | `type key Type` | the struct or union `key` projects as the CΔ type `Type` wherever a declaration uses it, which must be interchangeable with it byte for byte: the same size and alignment, and the same fields in order with the same types and offsets; otherwise it is `CD6018` at the line | the imported struct itself |
 | `library name` | the native library the C# raw layer imports the functions from, as `LibraryImport` names it | none: `cdc project --lang csharp` of the import is `CD6018` |
