@@ -174,7 +174,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
 
         foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
         {
-            if (field.IsStatic || field.IsConst || field.IsImplicitlyDeclared)
+            if (!IsStored(field))
             {
                 continue;
             }
@@ -357,7 +357,14 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     public static bool HasDefaultBody(IMethodSymbol method) => !method.IsStatic && !method.IsAbstract;
 
     public static bool IsContractMember(IMethodSymbol member) =>
-        member.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.UserDefinedOperator;
+        member.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.PropertySet or MethodKind.UserDefinedOperator;
+
+    private static bool IsStored(IFieldSymbol field) =>
+        !field.IsStatic && !field.IsConst && (!field.IsImplicitlyDeclared || field.AssociatedSymbol is IPropertySymbol);
+
+    public static IFieldSymbol? BackingFieldOf(IPropertySymbol property) =>
+        property.ContainingType.GetMembers().OfType<IFieldSymbol>()
+            .FirstOrDefault(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property));
 
     public static int ContractMethodIndex(INamedTypeSymbol receiver, IMethodSymbol method)
     {
@@ -591,7 +598,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         int declared = CTables.PrefixOf(type) is null ? 0 : 1;
-        declared += type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>().Count(field => !field.IsStatic && !field.IsConst && !field.IsImplicitlyDeclared);
+        declared += type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>().Count(IsStored);
         return declared + position;
     }
 
@@ -614,7 +621,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         int index = CTables.PrefixOf(type) is null ? 0 : 1;
         foreach (IFieldSymbol candidate in type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>())
         {
-            if (candidate.IsStatic || candidate.IsConst || candidate.IsImplicitlyDeclared)
+            if (!IsStored(candidate))
             {
                 continue;
             }
@@ -839,7 +846,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new UnsupportedConstructException("a field of an explicit layout needs [FieldOffset]", location);
         }
 
-        return new FieldDecl(builder.Module.Intern(field.Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, Span: field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
+        return new FieldDecl(builder.Module.Intern((field.AssociatedSymbol ?? field).Name), type, builder.AddAttributes(AttributesOf(field)), width, offset, FieldDecl.NoBitOffset, Span: field.Locations.Any(item => item.IsInSource) ? spanOf(location) : null);
     }
 
     public static string? DocOf(ISymbol symbol)

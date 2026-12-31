@@ -1,0 +1,46 @@
+struct Registry
+{
+    public static int Count { get; set; }
+
+    public static int Base { get; } = 40;
+
+    public static int Scaled { get; set; } = Triple(5);
+
+    public static int Twice => Count * 2;
+
+    private static int _last;
+
+    public static int Last
+    {
+        get => _last;
+        set => _last = value + 1;
+    }
+
+    private static int Triple(int value) => value * 3;
+}
+
+struct Slot<T>
+{
+    public static int Uses { get; private set; }
+
+    public static void Use() => Uses++;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Registry.Count += 3;
+        Registry.Count++;
+        Registry.Last = 4;
+        Slot<int>.Use();
+        Slot<int>.Use();
+        Slot<byte>.Use();
+        if (Registry.Twice != 8 || Registry.Base != 40 || Registry.Scaled != 15 || Registry.Last != 5)
+        {
+            return 1;
+        }
+
+        return Slot<int>.Uses == 2 && Slot<byte>.Uses == 1 ? 0 : 2;
+    }
+}

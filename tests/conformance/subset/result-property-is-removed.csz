@@ -1,0 +1,20 @@
+using CDelta;
+
+enum Failure
+{
+    Missing,
+}
+
+struct Reader
+{
+    public Result<int, Failure> Next => Failure.Missing;
+
+    public Result Flush { get; set; }
+
+    public int Position { get; set; }
+}
+
+static class Program
+{
+    static int Main() => 0;
+}

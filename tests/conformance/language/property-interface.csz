@@ -1,0 +1,112 @@
+using CDelta;
+
+interface IShape
+{
+    int Side { get; set; }
+
+    int Area { get; }
+
+    int Twice => Area * 2;
+}
+
+interface IOrigin<T> where T : IOrigin<T>
+{
+    static abstract int Seed { get; set; }
+}
+
+struct Square : IShape
+{
+    public int Side { get; set; }
+
+    public readonly int Area => Side * Side;
+}
+
+struct Line : IShape
+{
+    private int _side;
+
+    int IShape.Side
+    {
+        readonly get => _side;
+        set => _side = value;
+    }
+
+    public readonly int Area => _side;
+}
+
+struct Root : IOrigin<Root>
+{
+    public static int Seed { get; set; }
+}
+
+[Union]
+interface IValue
+{
+    int Raw { get; set; }
+}
+
+struct First : IValue
+{
+    public int Raw { get; set; }
+}
+
+struct Second : IValue
+{
+    public int Raw { get; set; }
+}
+
+static class Program
+{
+    static int Grow<T>(ref T shape) where T : IShape
+    {
+        shape.Side += 1;
+        shape.Side++;
+        return shape.Area + shape.Twice;
+    }
+
+    static int Stretch(IShape shape)
+    {
+        shape.Side += 2;
+        shape.Side = shape.Side + 1;
+        return shape.Area + shape.Twice;
+    }
+
+    static int Plant<T>() where T : IOrigin<T>
+    {
+        T.Seed = 3;
+        T.Seed += 4;
+        return T.Seed;
+    }
+
+    static int Touch(IValue value)
+    {
+        value.Raw += 5;
+        value.Raw++;
+        return value.Raw;
+    }
+
+    static int Main()
+    {
+        Square square = default;
+        Line line = default;
+        if (Grow(ref square) != 12 || Grow(ref line) != 6)
+        {
+            return 1;
+        }
+
+        IShape dyn = Interface<IShape>.Of(ref square);
+        if (Stretch(dyn) != 75 || square.Side != 5)
+        {
+            return 2;
+        }
+
+        if (Plant<Root>() != 7 || Root.Seed != 7)
+        {
+            return 3;
+        }
+
+        First first = new() { Raw = 1 };
+        Second second = new() { Raw = 2 };
+        return Touch(first) == 7 && Touch(second) == 8 ? 0 : 4;
+    }
+}

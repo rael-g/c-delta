@@ -1,18 +1,39 @@
+using CDelta;
+
+enum Failure
+{
+    Missing,
+}
+
 interface IZero<T>
 {
-    static abstract T Zero { get; }
-    static abstract T Bad { get; set; }
+    static abstract T Zero { get; set; }
+    Result<int, Failure> Read { get; }
 }
 
 struct Meters : IZero<Meters>
 {
     public int Value;
 
-    public static Meters Zero => default;
+    public static Meters Zero { get; set; }
 
-    public static Meters Bad { get; set; }
+    public Result<int, Failure> Read => Failure.Missing;
 
-    public static int Other => 1;
+    public Result Flushed { get; set; }
 
-    public int Instance => Value;
+    public required int Required { get; init; }
+
+    public int Clamped { get; set => field = value; }
+
+    public Result<int> Parsed { get; }
+}
+
+static class Extensions
+{
+    extension(Meters meters)
+    {
+        public Result<int> Checked => meters.Value;
+
+        public int Doubled => meters.Value * 2;
+    }
 }

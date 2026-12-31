@@ -79,7 +79,10 @@ internal sealed class PrimaryConstructors(Func<SyntaxTree, SemanticModel> modelO
         return [.. constructor.Parameters.Where(used.Contains)];
     }
 
-    private static bool InInstanceInitializer(SyntaxNode name, MemberDeclarationSyntax member) =>
-        name.AncestorsAndSelf().TakeWhile(node => node != member).OfType<EqualsValueClauseSyntax>().Any()
-        && member is FieldDeclarationSyntax or PropertyDeclarationSyntax;
+    private static bool InInstanceInitializer(SyntaxNode name, MemberDeclarationSyntax member) => member switch
+    {
+        FieldDeclarationSyntax => name.AncestorsAndSelf().TakeWhile(node => node != member).OfType<EqualsValueClauseSyntax>().Any(),
+        PropertyDeclarationSyntax { Initializer: { } initializer } => initializer.Span.Contains(name.Span),
+        _ => false,
+    };
 }

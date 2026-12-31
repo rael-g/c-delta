@@ -48,6 +48,8 @@ internal sealed class CapturingEscapeRule : SubsetRule
                 return parameter.Parameter.RefKind is RefKind.Ref or RefKind.Out;
             case IArrayElementReferenceOperation element:
                 return LeavesFrame(element.ArrayReference);
+            case IPropertyReferenceOperation { Instance: { } owner, Property: { } property } when IsAutomatic(property):
+                return LeavesFrame(owner);
             case IInvocationOperation or IPropertyReferenceOperation:
                 return true;
             case IConversionOperation conversion:
@@ -56,6 +58,10 @@ internal sealed class CapturingEscapeRule : SubsetRule
                 return target.Syntax is PrefixUnaryExpressionSyntax { OperatorToken.Text: "*" };
         }
     }
+
+    private static bool IsAutomatic(IPropertySymbol property) =>
+        property.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property))
+        && property.SetMethod?.DeclaringSyntaxReferences.All(reference => reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }) != false;
 
     private static bool IsCapturing(Compilation compilation, IOperation operation, int depth)
     {

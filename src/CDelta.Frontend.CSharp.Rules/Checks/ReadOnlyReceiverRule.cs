@@ -91,13 +91,13 @@ internal sealed class ReadOnlyReceiverRule : SubsetRule
     private static bool AssignableIn(IFieldSymbol field, ISymbol containing)
     {
         var constructor = EnclosingMember(containing) as IMethodSymbol;
-        return constructor is { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor }
+        return constructor is { MethodKind: MethodKind.Constructor or MethodKind.StaticConstructor } or { IsInitOnly: true }
             && constructor.IsStatic == field.IsStatic
             && SymbolEqualityComparer.Default.Equals(constructor.ContainingType, field.ContainingType);
     }
 
     private static bool IsReadOnlyThis(ISymbol containing) =>
-        EnclosingMember(containing) is IMethodSymbol { MethodKind: not MethodKind.Constructor } member
+        EnclosingMember(containing) is IMethodSymbol { MethodKind: not MethodKind.Constructor, IsInitOnly: false } member
         && (member.IsReadOnly || member.ContainingType.IsReadOnly);
 
     private static ISymbol? EnclosingMember(ISymbol? symbol)

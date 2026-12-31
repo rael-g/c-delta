@@ -1,0 +1,43 @@
+struct Size
+{
+    private int _width;
+
+    public int Width
+    {
+        readonly get => _width;
+        set => _width = value;
+    }
+
+    public int Height { get; set; }
+
+    public readonly bool Square => Width == Height;
+}
+
+struct Frame
+{
+    public Size Size { get; set; }
+
+    public int Depth { get; set; }
+}
+
+static class Program
+{
+    static int Classify(in Frame frame) => frame switch
+    {
+        { Size: { Width: > 10, Height: var height } } => height,
+        { Size.Square: true, Depth: 0 } => -1,
+        { Depth: > 0 and var depth } => depth,
+        _ => -2,
+    };
+
+    static int Main()
+    {
+        Frame wide = new() { Size = new Size { Width = 20, Height = 5 } };
+        Frame square = new() { Size = new Size { Width = 3, Height = 3 } };
+        Frame deep = new() { Size = new Size { Width = 1, Height = 2 }, Depth = 9 };
+        Frame none = new() { Size = new Size { Width = 1, Height = 2 } };
+        System.Span<int> data = [1, 2, 3];
+        bool sized = data is { Length: 3 };
+        return sized && Classify(wide) == 5 && Classify(square) == -1 && Classify(deep) == 9 && Classify(none) == -2 ? 0 : 1;
+    }
+}

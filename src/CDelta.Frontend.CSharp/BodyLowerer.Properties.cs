@@ -1,0 +1,252 @@
+using CDelta.Ir;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.FlowAnalysis;
+using Microsoft.CodeAnalysis.Operations;
+using TypeKind = Microsoft.CodeAnalysis.TypeKind;
+
+namespace CDelta.Frontend.CSharp;
+
+internal sealed partial class BodyLowerer
+{
+    private readonly record struct Target(PlaceId Place, IPropertyReferenceOperation? Accessor, PlaceId? Receiver, OperandId? Current);
+
+    private readonly Dictionary<IOperation, PlaceId> _held = [];
+    private readonly Dictionary<(ControlFlowGraph Cfg, CaptureId Id), Target> _targetCaptures = [];
+    private readonly Dictionary<ControlFlowGraph, Dictionary<CaptureId, bool>> _writtenCaptures = [];
+
+    private bool IsAccessorTarget(IOperation operation) => operation switch
+    {
+        IParenthesizedOperation parenthesized => IsAccessorTarget(parenthesized.Operand),
+        IFlowCaptureReferenceOperation reference => _targetCaptures.ContainsKey((_cfg, reference.Id)),
+        IPropertyReferenceOperation { Property.RefKind: RefKind.None } property =>
+            IsUserAccessor(property.Property) && (property.Property.SetMethod is not null || TypeMapper.BackingFieldOf(property.Property) is { IsStatic: false }),
+        _ => false,
+    };
+
+    private Target TargetOf(IOperation operation)
+    {
+        switch (operation)
+        {
+            case IParenthesizedOperation parenthesized:
+                return TargetOf(parenthesized.Operand);
+            case IFlowCaptureReferenceOperation reference when _targetCaptures.TryGetValue((_cfg, reference.Id), out Target captured):
+                return captured;
+            case IPropertyReferenceOperation { Property.SetMethod: { } setter } property when IsAccessorTarget(property):
+                return new Target(default, property, Pin(property.Instance, setter), null);
+            case IPropertyReferenceOperation property when IsAccessorTarget(property):
+                IFieldSymbol storage = TypeMapper.BackingFieldOf(property.Property)!;
+                int index = frontend.Types.FieldIndex(property.Property.ContainingType, storage);
+                return new Target(_f.Project(PlaceOf(property.Instance!), ProjectionKind.Field, index), null, null, null);
+            default:
+                return new Target(PlaceOf(operation), null, null, null);
+        }
+    }
+
+    private PlaceId? Pin(IOperation? instance, IMethodSymbol setter)
+    {
+        if (instance is null)
+        {
+            return null;
+        }
+
+        SourceSpan span = SpanOf(instance);
+        RefKind? extension = setter.ContainingType.IsExtension ? setter.ContainingType.ExtensionParameter!.RefKind : null;
+        if (extension == RefKind.None || instance.Type is { TypeKind: TypeKind.Interface } contract && !TypeMapper.IsUnion(contract))
+        {
+            return _f.LocalPlace(Spill(Snapshot(LowerValue(instance), span), span));
+        }
+
+        PlaceId place = PlaceOf(instance);
+        bool mutable = extension is null or RefKind.Ref;
+        TypeId pointer = _builder.Pointer(IrTyper.OfPlace(_module, _body, place), mutable ? TypeFlags.None : TypeFlags.Const);
+        return _f.DerefPlace(Spill(Emit(pointer, _f.Addr(place, mutable), span), span));
+    }
+
+    private OperandId? CallAccessor(IPropertyReferenceOperation property, IMethodSymbol accessor, OperandId? assigned, PlaceId? receiver)
+    {
+        IOperation? instance = property.Instance;
+        SourceSpan span = SpanOf(property);
+        if (instance is not null && receiver is { } pinned)
+        {
+            _held[instance] = pinned;
+        }
+
+        try
+        {
+            if (ConstrainedParameter(instance, accessor, property.Syntax) is { } parameter)
+            {
+                return LowerConstrainedCall(parameter, accessor, instance, property.Arguments, assigned, span);
+            }
+
+            if (accessor.ContainingType.TypeKind == TypeKind.Interface && TypeMapper.IsUnion(instance?.Type))
+            {
+                return LowerUnionCall(instance!, accessor, property.Arguments, assigned, span);
+            }
+
+            if (accessor.ContainingType.TypeKind == TypeKind.Interface && instance?.Type is { TypeKind: TypeKind.Interface })
+            {
+                return LowerDynCall(instance, accessor, property.Arguments, assigned, property.Syntax, span);
+            }
+
+            frontend.Referenced(accessor, property.Syntax.GetLocation());
+            return LowerDirectCall(accessor, instance, property.Arguments, assigned, span);
+        }
+        finally
+        {
+            if (instance is not null)
+            {
+                _held.Remove(instance);
+            }
+        }
+    }
+
+    private static void AddAssigned(List<OperandId> arguments, OperandId? assigned)
+    {
+        if (assigned is { } value)
+        {
+            arguments.Add(value);
+        }
+    }
+
+    private OperandId Read(Target target, SourceSpan span) =>
+        target.Accessor is { } property
+            ? CallAccessor(property, property.Property.GetMethod!, null, target.Receiver)!.Value
+            : _f.Copy(target.Place);
+
+    private void Write(Target target, OperandId value, SourceSpan span)
+    {
+        if (target.Accessor is { } property)
+        {
+            CallAccessor(property, property.Property.SetMethod!, value, target.Receiver);
+            return;
+        }
+
+        _f.Assign(target.Place, _f.Use(value), span);
+    }
+
+    private TypeId StoredType(Target target) =>
+        target.Accessor is { } property
+            ? frontend.Types.Map(property.Property.Type, property.Syntax.GetLocation())
+            : IrTyper.OfPlace(_module, _body, target.Place);
+
+    private TypeId ViewOf(IOperation operation, Target target) =>
+        target.Accessor is not null ? StoredType(target) : ViewOf(operation, target.Place);
+
+    private OperandId LowerAccessorAssignment(ISimpleAssignmentOperation assignment)
+    {
+        SourceSpan span = SpanOf(assignment);
+        Target target = TargetOf(assignment.Target);
+        OperandId value = Snapshot(Reconciled(LowerValue(assignment.Value), StoredType(target), span), span);
+        Write(target, value, span);
+        return value;
+    }
+
+    private bool TryLowerTargetCapture(IFlowCaptureOperation capture)
+    {
+        if (!WrittenCaptures().TryGetValue(capture.Id, out bool readsFirst) || !IsAccessorTarget(capture.Value))
+        {
+            return false;
+        }
+
+        SourceSpan span = SpanOf(capture);
+        Target target = TargetOf(capture.Value);
+        if (readsFirst && target.Accessor is not null)
+        {
+            target = target with { Current = Snapshot(Read(target, span), span) };
+        }
+
+        _targetCaptures[(_cfg, capture.Id)] = target;
+        return true;
+    }
+
+    private Dictionary<CaptureId, bool> WrittenCaptures()
+    {
+        if (_writtenCaptures.TryGetValue(_cfg, out Dictionary<CaptureId, bool>? known))
+        {
+            return known;
+        }
+
+        var written = new Dictionary<CaptureId, bool>();
+        foreach (BasicBlock block in _cfg.Blocks)
+        {
+            foreach (IOperation root in block.Operations.Concat(block.BranchValue is null ? [] : [block.BranchValue]))
+            {
+                foreach (IFlowCaptureReferenceOperation reference in root.DescendantsAndSelf().OfType<IFlowCaptureReferenceOperation>())
+                {
+                    bool compound = reference.Parent is ICompoundAssignmentOperation assigned && assigned.Target == reference
+                        || reference.Parent is IIncrementOrDecrementOperation;
+                    if (compound || reference.Parent is IAssignmentOperation assignment && assignment.Target == reference || IsDeconstructed(reference))
+                    {
+                        written[reference.Id] = compound || written.GetValueOrDefault(reference.Id);
+                    }
+                }
+            }
+        }
+
+        _writtenCaptures[_cfg] = written;
+        return written;
+    }
+
+    private PlaceId MatchedProperty(IPropertyReferenceOperation member, PlaceId subject, SourceSpan span)
+    {
+        IPropertySymbol property = member.Property;
+        if (IsUserAccessor(property) && property.GetMethod is { } getter)
+        {
+            PlaceId receiver = frontend.IsReadOnlyMember(getter) ? subject : _f.LocalPlace(Spill(_f.Copy(subject), span));
+            OperandId value = CallAccessor(member, getter, null, receiver)!.Value;
+            PlaceId result = _f.LocalPlace(Spill(value, span));
+            return property.RefKind == RefKind.None ? result : _f.DerefPlace(Spill(value, span));
+        }
+
+        if (property.Name == "Length" && member.Instance?.Type is { } owner && (TypeMapper.IsSpanLike(owner) || owner is IArrayTypeSymbol || TypeMapper.IsString(owner)))
+        {
+            return _f.LocalPlace(Spill(Emit(_builder.Primitive(CDelta.Ir.TypeKind.I32), _f.Len(subject), span), span));
+        }
+
+        throw new UnsupportedConstructException("a property pattern on " + property.Name + " is not supported yet", member.Syntax.GetLocation());
+    }
+
+    private IFieldSymbol? AutomaticStorageOf(IMethodSymbol accessor) =>
+        accessor is { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol property }
+        && accessor.DeclaringSyntaxReferences is [{ } reference, ..]
+        && reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }
+            ? TypeMapper.BackingFieldOf(property)
+            : null;
+
+    private Body LowerAutomaticAccessor(IFieldSymbol storage, Location location)
+    {
+        _f = new FunctionBuilder(_module, _body);
+        SourceSpan span = frontend.SpanOf(location);
+        if (CSharpFrontend.HasThis(method))
+        {
+            TypeFlags constness = frontend.IsReadOnlyMember(method) ? TypeFlags.Const : TypeFlags.None;
+            _thisLocal = _f.NewLocal("this", _builder.Pointer(frontend.Types.Map(method.ContainingType, location), constness), LocalKind.Param, span);
+        }
+
+        foreach (IParameterSymbol parameter in method.Parameters)
+        {
+            _locals[parameter] = _f.NewLocal(parameter.Name, frontend.Types.ParameterType(parameter, location), LocalKind.Param, span);
+        }
+
+        _f.SetBlock(_f.NewBlock());
+        PlaceId place = storage.IsStatic
+            ? _f.GlobalPlace(
+                frontend.DeclareGlobal(storage),
+                storage.ContainingType.IsGenericType
+                    ? [.. TypeMapper.AllTypeArguments(storage.ContainingType).Select(argument => frontend.Types.Map(argument, location))]
+                    : null)
+            : _f.Project(_f.DerefPlace(_thisLocal), ProjectionKind.Field, frontend.Types.FieldIndex(method.ContainingType, storage));
+        if (method.MethodKind == MethodKind.PropertyGet)
+        {
+            _f.Return(_f.Copy(place), span);
+        }
+        else
+        {
+            _f.Assign(place, _f.Use(_f.Copy(_f.LocalPlace(_locals[method.Parameters[0]]))), span);
+            _f.Return(OperandId.None, span);
+        }
+
+        return _body;
+    }
+}

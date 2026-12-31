@@ -1,0 +1,30 @@
+partial struct Meter
+{
+    public partial int Reading { readonly get; set; }
+
+    public partial int Offset { get; }
+}
+
+partial struct Meter
+{
+    private int _reading;
+
+    public partial int Reading
+    {
+        readonly get => _reading;
+        set => _reading = value;
+    }
+
+    public partial int Offset => _reading + 1;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        Meter meter = default;
+        meter.Reading = 4;
+        meter.Reading += 2;
+        return meter.Reading == 6 && meter.Offset == 7 ? 0 : 1;
+    }
+}
