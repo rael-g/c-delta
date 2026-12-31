@@ -1393,3 +1393,30 @@ int32_t pr_grown_visited(void)
 {
     return grown_visited;
 }
+
+static int pr_grown_is(const pr_grown* grown, unsigned long size, int32_t first, int32_t second)
+{
+    return grown->size == size && grown->first == first && grown->second == second;
+}
+
+int32_t pr_nest_drive(pr_grower* grower)
+{
+    const unsigned long older = offsetof(pr_grown, second);
+    const pr_grown declared = { older, -1, -7 };
+    pr_nest whole = { sizeof(pr_nest), declared, { declared, declared }, -9 };
+    grower->nest(grower, &whole);
+    if (whole.size != sizeof(pr_nest) || whole.tail != 3)
+        return 1;
+    if (!pr_grown_is(&whole.inner, older, 5, -7) || !pr_grown_is(&whole.pair[0], older, 5, -7)
+        || !pr_grown_is(&whole.pair[1], older, 5, -7))
+        return 2;
+    const unsigned long cut = offsetof(pr_nest, pair);
+    pr_nest early = { cut, declared, { declared, declared }, -9 };
+    grower->nest(grower, &early);
+    if (early.size != cut || early.tail != -9 || !pr_grown_is(&early.inner, older, 5, -7)
+        || !pr_grown_is(&early.pair[0], older, -1, -7) || !pr_grown_is(&early.pair[1], older, -1, -7))
+        return 3;
+    pr_hold held = { declared, -9 };
+    grower->hold(grower, &held);
+    return held.tail == 3 && pr_grown_is(&held.inner, older, 5, -7) ? 0 : 4;
+}

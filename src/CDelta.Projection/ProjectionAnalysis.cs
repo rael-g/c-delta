@@ -43,6 +43,10 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
         StructHeld(type) is { } declaration
             && (SizeFields.ContainsKey(Module.Text(declaration.Key)) || Fields(declaration).Any(field => HoldsSize(field.Type)));
 
+    public bool WritesWithinSize(TypeId type) =>
+        StructHeld(type) is { } declaration
+            && (SizeFields.TryGetValue(Module.Text(declaration.Key), out int field) && field >= 0 || Fields(declaration).Any(item => WritesWithinSize(item.Type)));
+
     public bool FillsSize(TypeId type) =>
         Module.Types[type.Index] is { Kind: TypeKind.Struct } node && SizeFields.ContainsKey(Module.Text(Module.Structs[node.A].Key)) && CanFill(type);
 

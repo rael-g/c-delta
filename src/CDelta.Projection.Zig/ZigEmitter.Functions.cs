@@ -958,7 +958,7 @@ internal sealed partial class ZigEmitter
 
                     TypeId written = PointeeOf(type);
                     string store = SizedWriter(written) is { } writer
-                        ? writer + "(" + argument + ", std.mem.zeroes(" + Raw(written) + "));"
+                        ? writer + "(" + argument + ", std.mem.zeroes(" + Raw(written) + "), @sizeOf(" + Raw(written) + "));"
                         : argument + ".* = std.mem.zeroes(@TypeOf(" + argument + ".*));";
                     emptied.Add(role.Optional ? "if (" + argument + " != null) " + store : store);
                     break;
@@ -1125,7 +1125,7 @@ internal sealed partial class ZigEmitter
             string sized = argument + "_sized";
             prelude.Add("var " + sized + " = std.mem.zeroes(" + Raw(pointee) + ");");
             invoked.Add("@ptrCast(&" + sized + ")");
-            string write = writer + "(" + argument + ", " + sized + ");";
+            string write = writer + "(" + argument + ", " + sized + ", @sizeOf(" + Raw(pointee) + "));";
             after.Add(role.Optional ? "if (" + argument + " != null) " + write : write);
             return;
         }

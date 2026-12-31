@@ -721,49 +721,111 @@ internal partial class ProjectionEmitter
 
     protected string Written(TypeId pointee, string pointer, string value) =>
         SizedWriter(pointee) is { } writer
-            ? ApiName + "." + writer + "(" + pointer + ", " + value + ");"
+            ? ApiName + "." + writer + "(" + pointer + ", " + value + ", sizeof(" + Raw(pointee) + "));"
             : "*" + pointer + " = " + value + ";";
 
     private string? SizedWriter(TypeId type)
     {
         TypeNode node = _module.Types[type.Index];
-        if (node.Kind != TypeKind.Struct)
+        if (node.Kind != TypeKind.Struct || !Analysis.WritesWithinSize(type))
         {
             return null;
         }
 
         StructDecl declaration = _module.Structs[node.A];
         string key = _module.Text(declaration.Key);
-        if (!Analysis.SizeFields.TryGetValue(key, out int size) || size < 0)
-        {
-            return null;
-        }
-
         string name = SizedWriterPrefix + Analysis.TypeName(key);
         if (!_helpers.Add(name))
         {
             return name;
         }
 
-        FieldDecl field = _module.Fields[declaration.Fields.Start + size];
         string raw = Raw(type);
-        string held = Identifier(_module.Text(field.Name));
-        string declared = "target->" + held + (Raw(field.Type) is "CLong" or "CULong" ? ".Value" : string.Empty);
-        string member = Indent + Indent;
-        string body = member + Indent;
+        var lines = new List<string> { "int length = limit < sizeof(" + raw + ") ? limit : sizeof(" + raw + ");" };
+        if (Analysis.SizeFields.TryGetValue(key, out int size) && size >= 0)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + size];
+            string held = Identifier(_module.Text(field.Name));
+            string declared = "target->" + held + (Raw(field.Type) is "CLong" or "CULong" ? ".Value" : string.Empty);
+            lines.Add("if (length < (int)((byte*)&target->" + held + " - (byte*)target) + sizeof(" + Raw(field.Type) + "))");
+            lines.Add("{");
+            lines.Add(Indent + "return;");
+            lines.Add("}");
+            lines.Add(string.Empty);
+            lines.Add("value." + held + " = target->" + held + ";");
+            lines.Add("ulong declared = " + declared + " <= 0 ? 0UL : (ulong)" + declared + ";");
+            lines.Add("if (declared < (ulong)length)");
+            lines.Add("{");
+            lines.Add(Indent + "length = (int)declared;");
+            lines.Add("}");
+            lines.Add(string.Empty);
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (Analysis.WritesWithinSize(field.Type))
+            {
+                string member = Identifier(_module.Text(field.Name));
+                lines.AddRange(HeldWrites(field.Type, "target->" + member, "value." + member, 0));
+            }
+        }
+
+        lines.Add("for (int cdByte = 0; cdByte < length; cdByte++)");
+        lines.Add("{");
+        lines.Add(Indent + "((byte*)target)[cdByte] = ((byte*)&value)[cdByte];");
+        lines.Add("}");
+        string indent = Indent + Indent;
         _apiMembers.Add((key, string.Join(
             "\n",
-            member + "internal static void " + name + "(" + raw + "* target, " + raw + " value)",
-            member + "{",
-            body + "value." + held + " = target->" + held + ";",
-            body + "ulong declared = " + declared + " <= 0 ? 0UL : (ulong)" + declared + ";",
-            body + "int length = declared < (ulong)sizeof(" + raw + ") ? (int)declared : sizeof(" + raw + ");",
-            body + "for (int cdByte = 0; cdByte < length; cdByte++)",
-            body + "{",
-            body + Indent + "((byte*)target)[cdByte] = ((byte*)&value)[cdByte];",
-            body + "}",
-            member + "}"), string.Empty));
+            [
+                indent + "internal static void " + name + "(" + raw + "* target, " + raw + " value, int limit)",
+                indent + "{",
+                .. lines.Select(line => line.Length == 0 ? line : indent + Indent + line),
+                indent + "}",
+            ]), string.Empty));
         return name;
+    }
+
+    private List<string> HeldWrites(TypeId type, string target, string value, int depth)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Array)
+        {
+            return HeldWrite(type, depth == 0 ? "&" + target : "(" + Raw(type) + "*)Unsafe.AsPointer(ref " + target + ")", value);
+        }
+
+        string index = "cdIndex" + depth.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "for (int " + index + " = 0; " + index + " < " + node.B.ToString(CultureInfo.InvariantCulture) + "; " + index + "++)",
+            "{",
+            .. HeldWrites(new TypeId(node.A), target + "[" + index + "]", value + "[" + index + "]", depth + 1).Select(line => line.Length == 0 ? line : Indent + line),
+            "}",
+            string.Empty,
+        ];
+    }
+
+    private List<string> HeldWrite(TypeId type, string pointer, string value)
+    {
+        string writer = SizedWriter(type)!;
+        string raw = Raw(type);
+        return
+        [
+            "{",
+            Indent + "int cdOffset = (int)((byte*)(" + pointer + ") - (byte*)target);",
+            Indent + "if (cdOffset < length)",
+            Indent + "{",
+            Indent + Indent + writer + "(" + pointer + ", " + value + ", length - cdOffset);",
+            Indent + Indent + "int cdEnd = cdOffset + sizeof(" + raw + ") < length ? cdOffset + sizeof(" + raw + ") : length;",
+            Indent + Indent + "for (int cdKept = cdOffset; cdKept < cdEnd; cdKept++)",
+            Indent + Indent + "{",
+            Indent + Indent + Indent + "((byte*)&value)[cdKept] = ((byte*)target)[cdKept];",
+            Indent + Indent + "}",
+            Indent + "}",
+            "}",
+            string.Empty,
+        ];
     }
 
     protected List<string> EmptiedOutputs(FunctionShape shape) =>

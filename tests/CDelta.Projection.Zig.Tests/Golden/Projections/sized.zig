@@ -63,7 +63,7 @@ pub const Table = struct {
                 const cd_self: *T = @ptrCast(@alignCast(cd_a0));
                 var cd_a1_sized = std.mem.zeroes(raw.sz_head);
                 cd_self.give(@ptrCast(&cd_a1_sized));
-                cdWriteHead(cd_a1, cd_a1_sized);
+                cdWriteHead(cd_a1, cd_a1_sized, @sizeOf(raw.sz_head));
             }
             const table: raw.sz_table = .{
                 .take = if (@hasDecl(T, "take")) &@This().cd_take else null,
@@ -141,9 +141,11 @@ pub fn take(frame: *const Frame) void {
     raw.sz_take(&cd_frame_sized);
 }
 
-fn cdWriteHead(cd_target: *raw.sz_head, cd_value: raw.sz_head) void {
+fn cdWriteHead(cd_target: *raw.sz_head, cd_value: raw.sz_head, cd_limit: usize) void {
     var cd_copy = cd_value;
+    var cd_length: usize = @min(cd_limit, @sizeOf(raw.sz_head));
+    if (cd_length < @offsetOf(raw.sz_head, "size") + @sizeOf(@TypeOf(cd_copy.size))) return;
     cd_copy.size = cd_target.size;
-    const cd_length: usize = if (cd_copy.size <= 0) 0 else @intCast(@min(cd_copy.size, @sizeOf(raw.sz_head)));
+    cd_length = if (cd_copy.size <= 0) 0 else @min(cd_length, std.math.cast(usize, cd_copy.size) orelse cd_length);
     @memcpy(std.mem.asBytes(cd_target)[0..cd_length], std.mem.asBytes(&cd_copy)[0..cd_length]);
 }

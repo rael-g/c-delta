@@ -43,11 +43,21 @@ namespace Sized
             CdCalls.Rethrow();
         }
 
-        internal static void CdWriteHead(Imports.C.sz_head* target, Imports.C.sz_head value)
+        internal static void CdWriteHead(Imports.C.sz_head* target, Imports.C.sz_head value, int limit)
         {
+            int length = limit < sizeof(Imports.C.sz_head) ? limit : sizeof(Imports.C.sz_head);
+            if (length < (int)((byte*)&target->size - (byte*)target) + sizeof(uint))
+            {
+                return;
+            }
+
             value.size = target->size;
             ulong declared = target->size <= 0 ? 0UL : (ulong)target->size;
-            int length = declared < (ulong)sizeof(Imports.C.sz_head) ? (int)declared : sizeof(Imports.C.sz_head);
+            if (declared < (ulong)length)
+            {
+                length = (int)declared;
+            }
+
             for (int cdByte = 0; cdByte < length; cdByte++)
             {
                 ((byte*)target)[cdByte] = ((byte*)&value)[cdByte];
@@ -309,12 +319,12 @@ namespace Sized
                 TableBase cdThis = (TableBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.sz_table))).Target!;
                 Head cdResult1 = default!;
                 cdThis.Give(out cdResult1);
-                Api.CdWriteHead(@out, Unsafe.BitCast<Head, Imports.C.sz_head>(cdResult1));
+                Api.CdWriteHead(@out, Unsafe.BitCast<Head, Imports.C.sz_head>(cdResult1), sizeof(Imports.C.sz_head));
             }
             catch (Exception exception)
             {
                 CdCalls.Caught(exception);
-                Api.CdWriteHead(@out, default);
+                Api.CdWriteHead(@out, default, sizeof(Imports.C.sz_head));
             }
         }
     }

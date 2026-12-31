@@ -56,6 +56,7 @@ class Api
   Missing(bool present) -> string?
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
+  NestDrive(IGrower grower) -> int
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
@@ -152,6 +153,9 @@ struct Grown
   Second -> int
 delegate GrownVisitFill
   Invoke(out Grown @out) -> void
+struct Hold
+  Inner -> Grown
+  Tail -> int
 struct Holder
   Shape -> IShape
   Tag -> int
@@ -186,6 +190,8 @@ interface IGaps
 interface IGrower
   Fill(out Grown @out) -> void
   Query(int fail) -> Result<Grown, StatusError>
+  Nest(out Nest @out) -> void
+  Hold(out Hold @out) -> void
 interface IHook
   Invoke(int value) -> void
 interface ILender
@@ -256,6 +262,10 @@ delegate Log
 struct Name
   Dispose() -> void
   NameText() -> string
+struct Nest
+  Inner -> Grown
+  Pair -> Grown[2]
+  Tail -> int
 struct Node
   WithUser(INode value) -> Node
   Name -> CString

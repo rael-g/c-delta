@@ -169,3 +169,6 @@ pr_row_writable ann.sequence(count: count)
 pr_row_writable.count ann.out
 pr_grown_visit.user ann.context(callback: fill, index: 0, scope: call)
 pr_grown_visit.fill.out ann.out
+pr_nest ann.size(field: size)
+pr_grower.nest.out ann.out
+pr_grower.hold.out ann.out

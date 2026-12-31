@@ -126,6 +126,24 @@ sealed class Grower : GrowerBase
         @out.Second = 6;
     }
 
+    public override void Nest(out Nest @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Pair[0] = @out.Inner;
+        @out.Pair[1] = @out.Inner;
+        @out.Tail = 3;
+    }
+
+    public override void Hold(out Hold @out)
+    {
+        @out = default;
+        @out.Inner.First = 5;
+        @out.Inner.Second = 6;
+        @out.Tail = 3;
+    }
+
     public override Grown Query(int fail)
     {
         if (fail != 0)
@@ -508,6 +526,11 @@ static unsafe class Program
         if (Api.GrowerDrive(grower) != 0)
         {
             return 75;
+        }
+
+        if (Api.NestDrive(grower) != 0)
+        {
+            return 79;
         }
 
         if (Api.GrownVisit((out Grown grown) =>

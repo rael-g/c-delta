@@ -438,11 +438,25 @@ typedef struct pr_grown {
     int32_t second;
 } pr_grown;
 
+typedef struct pr_nest {
+    unsigned long size;
+    pr_grown inner;
+    pr_grown pair[2];
+    int32_t tail;
+} pr_nest;
+
+typedef struct pr_hold {
+    pr_grown inner;
+    int32_t tail;
+} pr_hold;
+
 typedef struct pr_grower pr_grower;
 
 struct pr_grower {
     void (*fill)(pr_grower* self, pr_grown* out);
     enum pr_status (*query)(pr_grower* self, int32_t fail, pr_grown* out);
+    void (*nest)(pr_grower* self, pr_nest* out);
+    void (*hold)(pr_grower* self, pr_hold* out);
 };
 
 int32_t pr_grower_drive(pr_grower* grower);
@@ -450,5 +464,6 @@ int32_t pr_grower_drive(pr_grower* grower);
 typedef void (*pr_grown_fill)(void* user, pr_grown* out);
 int32_t pr_grown_visit(pr_grown_fill fill, void* user);
 int32_t pr_grown_visited(void);
+int32_t pr_nest_drive(pr_grower* grower);
 
 #endif
