@@ -36,10 +36,10 @@
 
   <Target Name="CDeltaSources" BeforeTargets="Restore;CDeltaImports"
           Condition="'@(SourceReference)' != '' Or '@(ProjectReference)' != ''">
-    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; fetch &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true">
+    <Exec Command="dotnet &quot;$(CDeltaCdc)&quot; deps &quot;$(MSBuildProjectFullPath)&quot;" IgnoreExitCode="true" StandardOutputImportance="low">
       <Output TaskParameter="ExitCode" PropertyName="CDeltaExitCode" />
     </Exec>
-    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc fetch exited with code $(CDeltaExitCode)" />
+    <Error Condition="'$(CDeltaExitCode)' != '0'" Text="cdc deps exited with code $(CDeltaExitCode)" />
   </Target>
 
   <Target Name="CDeltaImports" BeforeTargets="BeforeCompile;CoreCompile;CompileDesignTime"

@@ -151,7 +151,6 @@ public static class IrBinaryReader
                 cursor.Int(),
                 cursor.Int(),
                 cursor.Int(),
-                cursor.Int(),
                 cursor.Bool() ? cursor.Span() : null));
         }
 
@@ -299,7 +298,6 @@ public static class IrBinaryReader
                 cursor.Int(),
                 cursor.Int(),
                 cursor.Range(),
-                cursor.Int(),
                 cursor.StringId(),
                 cursor.OptionalStringId(),
                 cursor.Bool(),

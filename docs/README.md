@@ -41,8 +41,8 @@ more specific one wins and the other is a bug to fix.
     [compiler/projection.md](compiler/projection.md): the analyses and the CΔ projection.
 21. [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md): `cdc`, the C toolchain,
     the MSBuild SDK and the IDE.
-    [compiler/dotnet-parity.md](compiler/dotnet-parity.md): each `dotnet` command and its `cdc`
-    counterpart.
+    [compiler/dotnet-parity.md](compiler/dotnet-parity.md): the `dotnet` commands and their `cdc`
+    counterparts.
 22. [compiler/diagnostics.md](compiler/diagnostics.md): the registry of every diagnostic code.
 23. [compiler/testing.md](compiler/testing.md): how everything is tested.
 24. [compiler/engineering.md](compiler/engineering.md): environment, packages, project settings,

@@ -95,13 +95,12 @@ public sealed class BuildCommandTests
     }
 
     [Fact]
-    public void FetchAndHostSucceedOnAProjectWithNothingToBring()
+    public void HostSucceedsOnAProjectWithNothingToBring()
     {
         using var workspace = new Workspace();
         workspace.Project("app.csproj", "<OutputType>Exe</OutputType>");
         workspace.Write("Program.csz", Program);
 
-        Assert.Equal(Success, Cli.RunIn(workspace.Root, "fetch").Status);
         Assert.Equal(Success, Cli.RunIn(workspace.Root, "host").Status);
     }
 

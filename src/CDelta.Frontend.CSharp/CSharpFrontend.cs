@@ -482,11 +482,6 @@ public sealed partial class CSharpFrontend : IBodyProvider
             module.Globals[id.Index] = module.Globals[id.Index] with { Section = module.Intern(fieldSection) };
         }
 
-        if (TypeMapper.AlignOf(field) is > 0 and int alignment)
-        {
-            module.Globals[id.Index] = module.Globals[id.Index] with { Alignment = alignment };
-        }
-
         IReadOnlyList<string> typeParameters = GlobalTypeParameters(field);
         if (typeParameters.Count > 0)
         {

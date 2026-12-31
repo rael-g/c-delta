@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Superseded by [377. cdc fetch is removed](0377-cdc-fetch-is-removed.md)
+
 ## Context
 
 Fetching needs a command of its own so that a build can run offline afterwards and CI can fetch

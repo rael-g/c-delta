@@ -367,7 +367,6 @@ public sealed class ModuleBuilder(Module module)
             StructDecl.NotComputed,
             StructDecl.NotComputed,
             default,
-            0,
             StringId.None);
         var id = new StructId(Module.Structs.Count);
         Module.Structs.Add(decl);

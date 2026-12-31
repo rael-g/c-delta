@@ -35,8 +35,7 @@ internal static class Program
 
         if (args is [InfoOption])
         {
-            int shown = VersionCommand.Run(runner);
-            return shown != Success ? shown : dotnet.Run(args);
+            return VersionCommand.Run(runner);
         }
 
         if (args is ["new", ..])
@@ -159,11 +158,6 @@ internal static class Program
 
                 return CompileErrors;
             }
-        }
-
-        if (command.Command == "fetch")
-        {
-            return Success;
         }
 
         if (plan is not null && command.Command is "host" or "build" or "run" or "test" or "publish")

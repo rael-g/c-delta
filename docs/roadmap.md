@@ -151,7 +151,7 @@ arena work in a sample.
 
 - The rest of the C frontend: comments into doc comments (`cdelta.Doc`), the import cache.
 - `[CMacro]` in every form of D030, `CSource` items, macros of constant addresses.
-- `[Align]`, `[Interrupt]`, `[NoAlias]`, `AsmSource` and `CppSource` items, `EntrySymbol`,
+- `[Interrupt]`, `[NoAlias]`, `AsmSource` and `CppSource` items, `EntrySymbol`,
   `LinkerScript`, `LinkerArgs`, the embedded targets ([language/c-parity.md](language/c-parity.md)).
 - `[Export]`, the export header, static and shared libraries, `--emit-c`; the CMake and
   `pkg-config` files of libraries and the `CMakeLists.txt` of the C source output (D165).
@@ -331,8 +331,7 @@ and pass their runtime checks, and `cdc project --check` passes against their su
 - Bounded caches (D319): the caches of `obj/cdelta/` keep one build's worth, `zig`'s local cache is
   emptied after each build and its global cache lives in `<cache>/zig`, entries of the user's cache
   unread for 30 days are deleted, and `cdc cache [clean]`.
-- Parity with the .NET CLI (D325): every row of compiler/dotnet-parity.md not marked missing, and the
-  test that reads it.
+- Parity with the .NET CLI (D378): compiler/dotnet-parity.md, and the test that reads it.
 - The check before a push costs what the change needs (D323): a push of documentation runs the checks
   of the documentation, foreign targets run at the hosted level, the object cache comes before the
   rest of the Performance arc, and each level prints the time of each phase.
@@ -371,7 +370,7 @@ whose stage answers its provider from the exchange the C# pipeline recorded (D34
   runner of each host OS, since NativeAOT compiles only for the OS it runs on.
 - The project file read by `cdc` itself
   ([language/modules-build.md](language/modules-build.md#the-project-file)), with `--evaluation`
-  from the SDK, and `cdc fetch` resolving `PackageReference` from the feeds without restore.
+  from the SDK, and `cdc` resolving `PackageReference` from the feeds without restore.
 - The archives of `cdc` per host OS of
   [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#distribution).
 - The bootstrap of [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#bootstrap):

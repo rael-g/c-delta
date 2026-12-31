@@ -9,7 +9,7 @@ is a design gap, not a limit of the language.
 | functions, globals, `static` linkage | static methods and fields of a `static class`; visibility | [modules-build.md](modules-build.md#visibility) |
 | `struct`, `union`, `enum`, `typedef` | structs, explicit layout, enums, type names | [types.md](types.md) |
 | bit-fields | `[Bits(n)]` | [types.md](types.md#layout) |
-| `packed`, `aligned` | `[StructLayout(Pack = n)]`, `[Align(n)]` | [types.md](types.md#layout), [intrinsics-attributes.md](intrinsics-attributes.md) |
+| `packed`, `aligned` | `[StructLayout(Pack = n)]`; alignment beyond the natural one is asked of the allocator | [types.md](types.md#layout), [intrinsics-attributes.md](intrinsics-attributes.md) |
 | pointers, pointer arithmetic, `void*`, function pointers | `T*`, `void*`, `delegate*<...>` | [types.md](types.md#references-pointers-and-slices) |
 | `volatile` | `volatile` fields, `Volatile.Read` and `Volatile.Write` | [intrinsics-attributes.md](intrinsics-attributes.md) |
 | `restrict` | kept on imported pointers; `[NoAlias]` on parameters | [intrinsics-attributes.md](intrinsics-attributes.md) |
@@ -46,11 +46,8 @@ designed first, in the [C parity arc](../roadmap.md#c-parity). On MSVC, which ha
 
 ## Alignment, aliasing and interrupts
 
-- `[Align(n)]` gives a struct, a field or a static field a minimum alignment. On a field it moves
-  the field's offset to the next multiple of `n` and raises the struct's alignment to at least
-  `n`. `n` is a power of two, and under explicit layout the given offset is a multiple of it
-  (`CD6014`). An `n` at or below the natural alignment changes nothing, and C gets no `_Alignas`,
-  which C rejects when weaker than natural.
+- A struct or a field has its natural alignment, as in C#. Alignment beyond it is asked of the
+  allocator, and a C struct read from a header keeps the alignment C gives it.
 - `[NoAlias]` marks a pointer parameter as the only way the function reaches that memory; the C
   parameter is `restrict`. A `restrict` parameter of an imported function is kept the same way.
 - `[Interrupt(kind)]` marks a `static void` method without parameters as an interrupt handler:

@@ -352,14 +352,9 @@ public sealed class ZigRawLayer
             string name = _module.Text(field.Name);
             text.Append('\n').Append(Indent).Append(ZigNames.Of(name.Length == 0 ? AnonymousField + i.ToString(CultureInfo.InvariantCulture) : name))
                 .Append(": ").Append(type);
-            int align = i == 0 && declaration.MinAlign > 0 ? declaration.MinAlign : field.Align;
             if (declaration.Layout == StructLayoutKind.Packed)
             {
                 text.Append(" align(@min(").Append(declaration.Pack.ToString(CultureInfo.InvariantCulture)).Append(", @alignOf(").Append(type).Append(")))");
-            }
-            else if (align > 0)
-            {
-                text.Append(" align(").Append(align.ToString(CultureInfo.InvariantCulture)).Append(')');
             }
 
             text.Append(',');

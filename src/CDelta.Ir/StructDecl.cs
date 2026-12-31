@@ -13,7 +13,6 @@ public readonly record struct StructDecl(
     int Size,
     int Alignment,
     IdRange TypeParams = default,
-    int MinAlign = 0,
     StringId ExportName = default,
     StringId? Namespace = null,
     bool Partial = false,

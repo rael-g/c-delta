@@ -13,7 +13,17 @@ public sealed class CommandTests
         CliResult result = Cli.Run();
 
         Assert.Equal(InvalidInvocation, result.Status);
-        Assert.All(["build", "ir", "cache", "targets", "run", "test", "symbolize", "generate", "project", "lsp", "cimport", "refasm", "fetch", "init", "toolchain", "version", "add", "remove", "recipe", "publish"], command => Assert.Contains("cdc " + command, result.Error, StringComparison.Ordinal));
+        Assert.All(["build", "ir", "cache", "targets", "run", "test", "symbolize", "generate", "project", "lsp", "cimport", "refasm", "init", "toolchain", "version", "add", "remove", "recipe", "publish"], command => Assert.Contains("cdc " + command, result.Error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FetchIsAnUnknownCommand()
+    {
+        CliResult result = Cli.Run("fetch");
+
+        Assert.Equal(Route.Unknown, CommandRoutes.Of(["fetch"]));
+        Assert.Equal(InvalidInvocation, result.Status);
+        Assert.DoesNotContain("cdc fetch", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -51,22 +61,21 @@ public sealed class CommandTests
     }
 
     [Fact]
-    public void InfoPrintsTheVersionAndThenAsksDotnet()
+    public void InfoPrintsTheVersionWithoutAskingDotnet()
     {
         var host = new RecordingHost();
 
         CliResult result = Cli.Run(host, "--info");
 
-        Assert.Equal(RecordingHost.ExitCode, result.Status);
+        Assert.Equal(Success, result.Status);
         Assert.StartsWith("cdc ", result.Output, StringComparison.Ordinal);
-        Assert.Equal(["--info"], Assert.Single(host.Invocations));
+        Assert.Empty(host.Invocations);
     }
 
     [Theory]
     [InlineData("deps", "--outdated", "list package --outdated")]
     [InlineData("sln", "list", "sln list")]
     [InlineData("new", "gitignore", "new gitignore")]
-    [InlineData("sdk", "check", "sdk check")]
     public void AWrappedCommandGoesToDotnet(string first, string second, string expected)
     {
         var host = new RecordingHost();
@@ -75,6 +84,21 @@ public sealed class CommandTests
 
         Assert.Equal(RecordingHost.ExitCode, result.Status);
         Assert.Equal(expected, string.Join(' ', Assert.Single(host.Invocations)));
+    }
+
+    [Theory]
+    [InlineData("tool", "list")]
+    [InlineData("msbuild", "-version")]
+    [InlineData("sdk", "check")]
+    public void ACommandThatOnlyRanDotnetIsUnknown(string first, string second)
+    {
+        var host = new RecordingHost();
+
+        CliResult result = Cli.Run(host, first, second);
+
+        Assert.Equal(Route.Unknown, CommandRoutes.Of([first, second]));
+        Assert.Equal(InvalidInvocation, result.Status);
+        Assert.Empty(host.Invocations);
     }
 
     [Theory]

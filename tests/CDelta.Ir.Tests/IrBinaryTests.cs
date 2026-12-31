@@ -25,7 +25,7 @@ public sealed class IrBinaryTests
         byte[] written = IrBinaryWriter.Write(new Module("Sample"));
 
         Assert.Equal("CDIR"u8.ToArray(), written[..4]);
-        Assert.Equal([1, 0, 0, 0], written[4..8]);
+        Assert.Equal([2, 0, 0, 0], written[4..8]);
     }
 
     [Fact]

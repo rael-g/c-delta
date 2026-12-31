@@ -314,31 +314,6 @@ internal static class CStructWriter
     private static bool IsAggregateType(TypeNode node) =>
         node.Kind is TypeKind.Array or TypeKind.Optional or TypeKind.Result or TypeKind.Union;
 
-    private static int NaturalAlignment(ref Module module, StructDecl declaration)
-    {
-        int alignment = 1;
-        for (int i = 0; i < declaration.Fields.Count; i++)
-        {
-            FieldDecl field = module.Fields[declaration.Fields.Start + i];
-            if (IsVoid(ref module, field.Type))
-            {
-                continue;
-            }
-
-            int natural = CLayout.AlignmentOf(ref module, field.Type);
-            if (declaration.Layout == StructLayoutKind.Packed)
-            {
-                natural = Math.Min(natural, declaration.Pack);
-            }
-
-            alignment = Math.Max(
-                alignment,
-                Math.Max(natural, field.BitWidth == FieldDecl.NoBits ? field.Align : 0));
-        }
-
-        return alignment;
-    }
-
     private static bool IsVoid(ref Module module, TypeId type) =>
         module.Types[type.Index].Kind == TypeKind.Void;
 
@@ -372,12 +347,6 @@ internal static class CStructWriter
     {
         IAllocator allocator = module.Allocator;
         var text = new StringBuilder(allocator);
-        if (field.BitWidth == FieldDecl.NoBits && field.Align > 0
-            && field.Align > CLayout.AlignmentOf(ref module, field.Type))
-        {
-            text.Append($"_Alignas({field.Align}) ");
-        }
-
         if (spelledInFull)
         {
             text.Append(CHeaderWriter.Declare(ref module, ref names, field.Type, name));
@@ -414,9 +383,7 @@ internal static class CStructWriter
         order.AsSpan().Sort(default(FieldPositionOrder));
 
         var body = new StringBuilder(allocator);
-        bool alignMarker = declaration.MinAlign > 0
-            && declaration.MinAlign > NaturalAlignment(ref module, declaration);
-        string inner = declaration.MinSize > 0 || alignMarker ? "        " : Indent;
+        string inner = declaration.MinSize > 0 ? "        " : Indent;
         if (order.Count() == 0)
         {
             body.Append($"{inner}{EmptyField};\n");
@@ -467,7 +434,7 @@ internal static class CStructWriter
         }
 
         text.Append($"struct {name}\n{{\n");
-        if (declaration.MinSize > 0 || alignMarker)
+        if (declaration.MinSize > 0)
         {
             text.Append($"{Indent}union\n{Indent}{{\n{Indent}{Indent}struct\n");
             text.Append($"{Indent}{Indent}{{\n{Indent}");
@@ -477,12 +444,6 @@ internal static class CStructWriter
             {
                 text.Append(
                     $"{Indent}{Indent}uint8_t {MinimumSizeField}[{declaration.MinSize}];\n");
-            }
-
-            if (alignMarker)
-            {
-                text.Append($"{Indent}{Indent}_Alignas({declaration.MinAlign}) ");
-                text.Append($"uint8_t {AlignmentField};\n");
             }
 
             text.Append($"{Indent}}};\n");

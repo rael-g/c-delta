@@ -254,7 +254,6 @@ public static class IrBinaryWriter
             Int(output, field.BitWidth);
             Int(output, field.Offset);
             Int(output, field.BitOffset);
-            Int(output, field.Align);
             Bool(output, field.Span is not null);
             if (field.Span is { } span)
             {
@@ -441,7 +440,6 @@ public static class IrBinaryWriter
             Int(output, declaration.Size);
             Int(output, declaration.Alignment);
             Range(output, declaration.TypeParams);
-            Int(output, declaration.MinAlign);
             Int(output, declaration.ExportName.Index);
             Optional(output, declaration.Namespace);
             Bool(output, declaration.Partial);
