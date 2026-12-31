@@ -315,3 +315,4 @@
 * [378. cdc is as capable as dotnet](0378-cdc-is-as-capable-as-dotnet.md)
 * [379. Properties as in C#](0379-properties-as-in-c.md)
 * [380. Handles that reach their slot](0380-handles-that-reach-their-slot.md)
+* [381. Fields a projection reaches through properties](0381-fields-a-projection-reaches-through-properties.md)

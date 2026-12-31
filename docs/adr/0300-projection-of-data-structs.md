@@ -6,6 +6,8 @@ Date: 2026-12-11
 
 Accepted
 
+Amended by [381. Fields a projection reaches through properties](0381-fields-a-projection-reaches-through-properties.md)
+
 ## Context
 
 A plain struct used raw keeps its C name and its raw members: an enum field stays the raw enum, a
