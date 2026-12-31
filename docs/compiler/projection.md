@@ -13,12 +13,14 @@ column says "as CΔ" is the CΔ form with the names and types of that language.
 
 ## Analyses
 
+Owners, factories and tables come from annotations, never from names or field types.
+
 `CDelta.Projection` answers, for one import set and its options, what each declaration is:
 
 | Analysis | Result |
 |---|---|
 | owners | every struct or opaque type a pointer to which is `ann.owned` somewhere (a return, an `ann.out` parameter, a field), with its `release` function, one owner per release (D354); and every struct with `ann.owner` |
-| handles | every opaque type that is not `ann.owned` anywhere, a pointer to which is `ann.borrowed` somewhere (a return, an `ann.out` parameter, a field, a parameter of a callback) (D354); and every type with an owner, a pointer to which is `ann.borrowed` somewhere, its handle named `<Name>Ref` when the owner takes `<Name>` (D358) |
+| handles | every opaque type that is not `ann.owned` anywhere, a pointer to which is `ann.borrowed` somewhere (a return, an `ann.out` parameter, a field, a parameter of a callback) (D354); and every type with an owner, a pointer to which is `ann.borrowed` somewhere, its handle named `<Name>Handle` when the owner takes `<Name>` (D358, D390) |
 | receivers | for each function, the owner or handle that its first parameter pointing to one points to, wherever that parameter stands, unless the options make it `free` |
 | shape | for each function: `status` when it has `ann.status`, directly or through its return's enum; the `ann.out` parameters it answers through; its sequences, texts, callbacks and enumerations |
 | status types | for each `ann.status`, the members that are successes and those that are errors |
@@ -40,7 +42,11 @@ read.
 
 ## Output
 
-The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz`, written in the same
+Writers spell semantics in their language and hold no other logic. The output is formatted as it is
+written.
+
+The projection of an import is one file, `obj/cdelta/imports/<Namespace>.csz` (with
+`<Namespace>.exports.csz` beside it when the package exports with projected signatures, D375), written in the same
 build step as the stubs and cached with them. It declares, in the namespace `Project` names:
 
 - one `public static class Api`, holding the constants and the functions that have no receiver;
@@ -82,24 +88,24 @@ A struct that is not an owner or a table is projected as a struct of its layout,
 
 | Field | CΔ | C# | Zig |
 |---|---|---|---|
-| one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type | as CΔ; an `ann.text` field is private, read with a method named after the field that returns `string`, or `string?` when `ann.optional`, and is written only through the raw struct | as CΔ; an `ann.text` field is `[*:0]const u8`, or `?[*:0]const u8` when `ann.optional`, and a table's value is its [Zig value](#tables) |
-| `ann.sequence(count)` and its count | private, read with a method named after the pointer field that returns `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, and written with `With<Field>(span)`, which returns a copy with both set, the length through a checked conversion | as CΔ | the fields of their raw types, read with a method named after the pointer field that returns `[]T`, or `[]const T` for a `const` pointee, and written with `with<Field>(slice)`, which returns a copy with both set, the length through a checked conversion |
-| `ann.bool` | private, read with a method named after the field that returns `bool`, and written with `With<Field>(bool)`, which returns a copy | as CΔ | the field of its raw type, read with a method named after the field that returns `bool`, and written with `with<Field>(bool)`, which returns a copy |
+| one whose projected type has the C field's layout: an enum, `ann.enum`, `ann.flags`, `ann.text` (a `CString`), an owner, a table's interface value, a projected struct, a fixed array of these | a public field of that type | as CΔ; an `ann.text` field is private, read with a property named after the field that returns `string`, or `string?` when `ann.optional`, and is written only through the raw struct | as CΔ; an `ann.text` field is `[*:0]const u8`, or `?[*:0]const u8` when `ann.optional`, and a table's value is its [Zig value](#tables) |
+| `ann.sequence(count)` and its count | private, read and written with a property named after the pointer field of type `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, whose setter sets both, the length through a checked conversion | as CΔ | the fields of their raw types, read with a method named after the pointer field that returns `[]T`, or `[]const T` for a `const` pointee, and written with `with<Field>(slice)`, which returns a copy with both set, the length through a checked conversion |
+| `ann.bool` | private, read and written with a property named after the field of type `bool` | as CΔ | the field of its raw type, read with a method named after the field that returns `bool`, and written with `with<Field>(bool)`, which returns a copy |
 | `ann.hidden` | private | as CΔ | the field of its raw type, which Zig cannot hide |
 | a function pointer | a public field of its function pointer type, named `<Name>Slot` when the struct also has a method of that name, or as [Structs with function pointers](#structs-with-function-pointers) says | as CΔ, of its `delegate* unmanaged[Cdecl]` type | as CΔ, of its `*const fn (...) callconv(.c) R` type, optional unless `ann.required` |
-| a pointer to a struct that is not an owner, a table or a text | private, read with a method named after the field that returns `ref T`, or `ref readonly T` for a `const` pointee, over what C holds, the null reference when null with `ann.optional`, and written with `With<Field>(ref T)`, which returns a copy holding the address of what the caller keeps alive while C reads it (D358) | as CΔ | the field of its pointer type, `*T` or `*const T`, optional with `ann.optional` |
-| a `void` pointer with `ann.typed` | private, read with a method named after the field, generic over `T : struct`, that returns `ref T`, and written with `With<Field><T>(ref T)` (D358) | as CΔ, over `T : unmanaged` | the field of its raw type, read with a method named after the field taking `comptime T: type` that returns `*T`, or `?*T` with `ann.optional`, and written with `with<Field>(value: anytype)` (D358) |
+| a pointer to a struct that is not an owner, a table or a text | private, read with a property named after the field that returns `ref T`, or `ref readonly T` for a `const` pointee, over what C holds, the null reference when null with `ann.optional`, and written with `Set<Field>(ref T)`, which sets the address of what the caller keeps alive while C reads it (D358) | as CΔ | the field of its pointer type, `*T` or `*const T`, optional with `ann.optional` |
+| a `void` pointer with `ann.typed` | private, read with a method named after the field, generic over `T : struct`, that returns `ref T`, and written with `Set<Field><T>(ref T)` (D358) | as CΔ, over `T : unmanaged` | the field of its raw type, read with a method named after the field taking `comptime T: type` that returns `*T`, or `?*T` with `ann.optional`, and written with `with<Field>(value: anytype)` (D358) |
 | a `void` pointer with `ann.borrowed` and no `ann.typed` | a public `nint`, an address another owns that no type of the header names (D358) | as CΔ | `?*anyopaque` |
 | `ann.sequence(count)` of `void` pointers with `ann.borrowed` | as a sequence, of `nint` (D358) | as CΔ | as a sequence, of `?*anyopaque` |
-| `ann.sequence(count)` on a fixed array | private, read with a method named after the field that returns `Span<T>` of the first `count` elements, and written with `With<Field>(span)`, which copies the span into the array and sets `count`; a span longer than the array panics (D360) | as CΔ | the fields of their raw types, read with a method that returns `[]T` of the first `count` elements, and written with `with<Field>(slice)`, which copies and sets `count`; a slice longer than the array is illegal behavior (D360) |
-| `ann.text(depth: 1)` and a sequence | as a sequence, of `CString` (D358) | private, read with a method named after the field that returns `string?[]` decoded for the call, and written only through the raw struct | as a sequence, of `[*:0]const u8` |
+| `ann.sequence(count)` on a fixed array | private, read and written with a property named after the field of type `Span<T>`, the first `count` elements, whose setter copies the span into the array and sets `count`; a span longer than the array panics (D360) | as CΔ | the fields of their raw types, read with a method that returns `[]T` of the first `count` elements, and written with `with<Field>(slice)`, which copies and sets `count`; a slice longer than the array is illegal behavior (D360) |
+| `ann.text(depth: 1)` and a sequence | as a sequence, of `CString` (D358) | private, read with a property named after the field that returns `string?[]` decoded for the call, and written only through the raw struct | as a sequence, of `[*:0]const u8` |
 | a pointer with no other form | none: the struct is refused as `raw pointer`, and its raw declaration is used where it appears | as CΔ | as CΔ |
 
 A struct with a bit-field, a flexible array member or a layout other than the target's default is
 refused as `layout`, and so is one with a field of a struct refused for any reason; its raw
 declaration is used where it appears. A sequence of pointers to a struct is projected only where C gives it, as a return or an `ann.out`
 parameter; a parameter or a field of that shape is refused as `ann.sequence`, since passing it
-would need an array of addresses the projection would allocate. A struct with `ann.tag` is projected as any other. A struct with `ann.size(field)` is too, with
+would need an array of addresses the projection would allocate (D387). A struct with `ann.tag` is projected as any other. A struct with `ann.size(field)` is too, with
 `field` private as with `ann.hidden`, in C# as well; Zig, which cannot hide a field, keeps it, and
 the copy the projection passes holds the size whatever it held. Passed to C another way, in
 a sequence or by a pointer C may write through, it is refused as `ann.size`, and a struct C gives
@@ -108,10 +114,30 @@ by value, as an argument or a return of a slot, an export or a callback, its `fi
 size; wherever CΔ writes one into memory C gave, as an output of a slot, an export or a callback,
 it writes only the first bytes the size there declares and leaves that size, so a caller built
 against an older, smaller struct gets the fields it knows. Either holds for every struct with
-`ann.size` held in a field of the one written, each by its own size.
+`ann.size` held in a field of the one written, each by its own size (D388).
 
 Wherever the C declarations use the struct, by value, by pointer or in a field, the projection uses
 the projected struct, passing its address as the raw struct's, since the two share their layout.
+
+### Exports
+
+An export of the package whose C name is a function its import declares may take the signature the
+projection gives callers of that declaration (D375). The compiler generates the C function of that
+name with the declared signature: it converts each parameter as the trampoline of an implemented
+slot converts what C passes, calls the export, and converts its return and outputs back, writing
+the zero value to the outputs when the export fails; the export keeps no symbol of its own. A
+declaration whose slot a CΔ struct could not answer ([Tables](#tables)) keeps the raw signature.
+The projected signature is the one the declaration's parameters and return have as a slot's do: a
+callback is its delegate, the function pointer and the context C passes, which the export keeps as
+long as the scope lets C use it, with no allocator, nullable with `scope: replaced`, null when C
+removes it (D371); a callback with `scope: copied`, a return or output of `<Struct>Refs` and `ann.typed(table)` keep the
+raw signature. A release function takes the owner by value, as a release slot does; `ann.typed` is
+over `byte`; an owner received stays in its C position, and with `ann.optional` a null one returns
+the failure value without calling the export. The generated functions are in
+`obj/cdelta/imports/<Namespace>.exports.csz`, an `internal static class <Namespace>Exports` beside
+the projection, written only when the package has such exports. An export the generated class
+cannot reach, as one in a `private` class, is `CD6023`. This is CΔ only: C# and Zig project
+declarations for callers.
 
 ### Structs with function pointers
 
@@ -124,33 +150,43 @@ parameter and projects its other parameters and its return by [Parameters](#para
 [Status](#status); one it would refuse is listed as refused, and the field stays.
 
 The function pointer fields that a `void` pointer field with `ann.context` names as its callbacks
-are `public interface I<Name>`, `<Name>` the struct's, a method per field without the parameter
-that receives the context, projected as a slot of a table of the `context` form, an `ann.optional`
-field a method with a default body. The fields and the context field are private, and the struct
-has `With<Context>(Interface<I<Name>> value)`, named after the context field, which returns a copy
-with every slot set from the value's table, a slot the value's type does not implement null, and
-the context field set to the value's context. The value must outlive the scope of the
-`ann.context`, as any value C keeps.
+are properties of the `[CCallback]` delegates of their callbacks ([Parameters](#parameters)), named
+after the fields, nullable for an `ann.optional` field, and the context field is private (D384). The
+context field points to the struct's cell, which holds the delegate of each such field: the struct
+has a constructor that takes `IAllocator allocator` and allocates the cell, and `Dispose`, which
+frees it. A setter writes the delegate into the cell and the field's trampoline, which reads the
+delegate from the cell C hands it, into the field; a setter on a struct without a cell, as
+`default`, panics with `no callback cell`. A getter gives the delegate of the cell, or, on a struct
+C filled, the function pointer and the context C holds. The cell must outlive the scope of the
+`ann.context`, as any memory C keeps, and where that scope is past the call a lambda assigned to a
+property captures nothing or one `Handle<T>`.
 
 ```csharp
-public interface INodeTypeDesc
+using var desc = new NodeTypeDesc(allocator)
 {
-    Result<Void, ResultError> Update(ref NodeCtx ctx, float dt) => default;
-}
-
-var desc = new NodeTypeDesc { Name = "paddle" }
-    .WithUserData(Interface<INodeTypeDesc>.Of(ref paddle));
+    Name = "paddle",
+    Update = (ref NodeCtx ctx, float dt) => paddle.Update(ref ctx, dt),
+};
 ```
 
 ```csharp
 public static Result<long, StreamError> Seek(this ref Stream stream, long offset, Whence whence);
 ```
 
-In C#, the extension methods are the same, and `With<Context>` takes a `<Name>Base`, the class of
-[Tables](#tables) for the interface, whose `GCHandle` is the context. In Zig, they are methods of
-the struct taking `self: *<Name>`, and `with<Context>(comptime T: type, value: *T)` returns a copy
-with every slot set to a trampoline of the method of `T` of the slot's name, a slot `T` has no
-method for null, and the context field set to `value`.
+When `callback` of the `ann.context` names a function pointer field of the element of a sequence
+field, as `handlers.on`, the element's function receives the struct's context (D372). The element's
+field is a property of its delegate too. The cell holds the struct's delegates and not one per item,
+so a delegate assigned to it captures nothing, and its function is written into the field as it is,
+called by C with the struct's context, which it does not read (D384).
+
+In C#, the extension methods are the same, the fields are properties of the delegate type, and the
+context field holds a `GCHandle` of the struct's delegates, made by the first setter and freed by
+`Dispose`; an element's function field is `delegate* unmanaged[Cdecl]` taking the context as
+`nint`. In Zig, the extension methods are methods of the struct taking `self: *<Name>`, and
+`with<Context>(comptime T: type, value: *T)` returns a copy with every slot set to a trampoline of
+the method of `T` of the slot's name, a slot `T` has no method for null, and the context field set
+to `value`; the element is `<Element>Of(T)`, taken by
+`with<Context>(comptime T: type, value: *T, items: []const <Element>Of(T))`.
 
 ### Status
 
@@ -182,7 +218,7 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.typed(table)` | `Interface<T>`, the function generic over `T`, an interface projected from a table of the `self` or `object` form, which `[CTable]` names, so the projection converts the pointer through that table's bridge; a `T` of another form is `CD6024`; with `ann.optional`, `Interface<T>?` | as CΔ | the table's projected type, the function taking `comptime T: type` first |
 | a pointer to a struct that is not an owner, a table or a text | `ref T`, or `ref readonly T` for a `const` pointee, over the struct C holds, which the caller may use for as long as the C API says, as for a text; with `ann.optional`, null is `Unsafe.NullRef<T>()` (D352) | as CΔ | `*T`, or `*const T`; `?*T` with `ann.optional` |
 | `ann.sequence(count)` | `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, over what C holds, of the length `count` gives, bytes for `void`; null is the empty span; `count` leaves the signature when it is an `ann.out` parameter (D352) | as CΔ | `[]T`, or `[]const T`; null is the empty slice |
-| `ann.sequence(count)` of pointers to a struct that is not an owner, a table or a text | `ReadOnly<Struct>Refs` for a `const` pointee, with `Length()` and an indexer that gives `ref readonly T`, or `<Struct>Refs` for one that is not `const`, whose indexer gives `ref T`, as `ReadOnlySpan<T>` and `Span<T>` are: a read-only view over the pointers C holds, generated beside the struct, valid as a returned span is; null is the empty view; `count` leaves the signature | as CΔ | `[]const *const T`, or `[]const *T` |
+| `ann.sequence(count)` of pointers to a struct that is not an owner, a table or a text | `ReadOnly<Struct>Refs` for a `const` pointee, with the property `Length` and an indexer that gives `ref readonly T`, or `<Struct>Refs` for one that is not `const`, whose indexer gives `ref T`, as `ReadOnlySpan<T>` and `Span<T>` are: a read-only view over the pointers C holds, generated beside the struct, valid as a returned span is; null is the empty view; `count` leaves the signature (D387) | as CΔ | `[]const *const T`, or `[]const *T` |
 | other | the raw type, or a refusal when it is a pointer | as CΔ | as CΔ |
 
 ### Parameters
@@ -201,19 +237,22 @@ call returned stays reachable through the raw layer, and the error set has no me
 | `ann.optional` owner or text | `T?`, null passed when absent | as CΔ | `?T`, null passed when absent |
 | `ann.bool`, `ann.enum(type)`, `ann.flags(type)` | `bool`, that enum, that enum | as CΔ | `bool`, that enum, that packed struct |
 | `ann.default(value)` | the same type with the default argument `value`; followed by a projected parameter without one, `CD6022` on the annotation | as CΔ | the same type; Zig has no default argument, so the parameter stays |
-| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter; the projection passes a static trampoline as the callback and the delegate's address, on the caller's frame, as the context; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature `context: anytype` and then `comptime <callback>: fn (@TypeOf(context), ...) R`, in the place of whichever of the context parameter and the function pointer comes first, since the callback's type names the context's; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
+| a function pointer with `ann.context(scope: call)` on another parameter | a delegate parameter, the delegate of the callback (below); the projection passes the callback's trampoline as the callback and the address of its cell, on the caller's frame, as the context; a lambda passed to it may capture, its frame living as long as the call; the context parameter leaves the signature | a delegate parameter; the projection passes an `[UnmanagedCallersOnly]` trampoline as the callback and a `GCHandle` of the delegate, freed when the call returns, as the context; the context parameter leaves the signature `context: anytype` and then `comptime <callback>: fn (@TypeOf(context), ...) R`, in the place of whichever of the context parameter and the function pointer comes first, since the callback's type names the context's; the projection passes a `callconv(.c)` trampoline made at compile time for that function and `context` as the context |
 | a struct whose type has `ann.tag(value)`, by `const` pointer | `in T`; the projection passes a copy whose `tag` field, the one named by the struct's own `ann.chain`, holds `value`; without `ann.chain` the declaration is refused as `ann.tag` | as CΔ | `*const T`, the rest as CΔ |
 | a struct whose type has `ann.size(field)`, by value or by `const` pointer | `T` or `in T`; the projection passes a copy whose `field`, and that of every struct with `ann.size` the copy holds in a field, holds the struct's size | as CΔ | `T` or `*const T`, the rest as CΔ |
 | a struct that is not an owner, a table, a text or a sequence, by `const` pointer, with no `ann.optional` and no `ann.kept` | `in T`, its address passed, never null | as CΔ | `*const T` |
 | `ann.typed` | `ref T`, or `in T` for a `const` pointer, the function generic over `T : struct`, the address passed | as CΔ, over `T : unmanaged` | `*T`, or `*const T` for a `const` pointer, the function taking `comptime T: type` first |
-| `ann.typed` on an `ann.out` `void` pointer to pointer | `out T*`, the function generic over `T : unmanaged`, the pointer to memory of `T` that C gives (D352) | as CΔ | `*T`, in the return or the error union, the function taking `comptime T: type` first |
-| `ann.out` with `ann.borrowed` on a pointer to a pointer to a struct that is not an owner, a table or a text | `out T*`, or `out` of a pointer to `const T` for a `const` pointee, the address of the struct C holds; with a status it stays in the signature and the call answers `Result<Void, <Name>Error>`; null is a panic without `ann.optional`; without `ann.borrowed` or `ann.owned` it is refused (D362) | as CΔ | `*T` or `*const T`, `?*T` with `ann.optional`, where any `ann.out` value goes: in the error union, or through a parameter that points to it |
+| `ann.typed` on an `ann.out` `void` pointer to pointer | `out Span<T>` of one element, the function generic over `T : struct`, over the memory of `T` that C gives (D352, D386) | as CΔ | `*T`, in the return or the error union, the function taking `comptime T: type` first |
+| `ann.out` with `ann.borrowed` on a pointer to a pointer to a struct that is not an owner, a table or a text | `out Span<T>`, or `out ReadOnlySpan<T>` for a `const` pointee, of one element over the struct C holds, empty when C wrote null with `ann.optional`; with a status it stays in the signature and the call answers `Result<Void, <Name>Error>`; null is a panic without `ann.optional`; without `ann.borrowed` or `ann.owned` it is refused (D362, D386) | as CΔ | `*T` or `*const T`, `?*T` with `ann.optional`, where any `ann.out` value goes: in the error union, or through a parameter that points to it |
 | `ann.out` with `ann.text` | the out parameter, or the value of the `Result`, projected as an `ann.text` return is (D352) | as CΔ | as CΔ |
 | a struct by `const` pointer with `ann.optional` | `T?`; the projection passes the address of a copy, or null when absent (D352) | as CΔ | `?*const T` |
 | `ann.sequence(count)` of a table of the `self` or `object` form | `ReadOnlySpan<Interface<I<Name>>>`, or `Span` for a pointee that is not `const`, passed as it is, since the interface value of these forms has the layout of the pointer C holds; `count` leaves the signature (D352) | `ReadOnlySpan<I<Name>>`, the pointer of each value copied into a buffer on the stack when the count is small, else in one of `ArrayPool<nint>.Shared` returned after the call | `[]const <Name>` and then `scratch: []*anyopaque`, into which the projection copies the `ptr` of each value; a `scratch` shorter than the sequence is illegal behavior; a table with a slot that receives such a sequence has no `implement`, which the surface lists as `no implementation`, since making the values from C's pointers would allocate |
 | `ann.typed(table)`, also on an `ann.out` parameter | `Interface<T>`, as for a return, its pointer passed or written; an `ann.out` one is the value of the out parameter or of the `Result` | as CΔ | as for a return |
-| function pointers with `ann.context(scope: once)` on another parameter | `Interface<I<Callback>>` for each callback, as for `kept`, over one object passed as the context, which the caller keeps alive until the callback `last` returned or the call failed (D351) | a delegate parameter for each callback, the projection keeping them in one `GCHandle` that the trampoline of `last` frees after its delegate returns, and that the call frees itself when it fails | `context: anytype` and a `comptime <callback>` for each callback, as for `call`; the caller keeps the context alive as long as CΔ does |
-| a function pointer with `ann.context(scope: owner)` or `ann.context(scope: kept)` on another parameter | `Interface<I<Callback>>`, `I<Callback>` an interface of one method `Invoke` with the callback's parameters and return, named after the callback's typedef or `<Function><Parameter>`; the projection passes a static trampoline and the value's object as the context, which the caller keeps alive while the owner, or what `ann.kept` names, lives, as the context of a struct field is ([Structs with function pointers](#structs-with-function-pointers)) | a delegate parameter; the projection keeps a `GCHandle` of it in a table of the owner's handle and frees it in the owner's `Dispose`, or, for `kept`, when what `ann.kept` names is released; on a slot, whose table value has no disposal, the method gives a last `out KeptCallback` that holds the handle, which the caller disposes once C calls the callback no more, and which the projection frees itself when the call fails (D359) | `context: anytype`, a pointer the caller keeps alive as long, and `comptime <callback>` as for `call` |
+| function pointers with `ann.context(scope: once)` on another parameter | `IAllocator allocator` as the first parameter and a delegate parameter for each callback, all in one cell from the allocator, which the trampoline of `last` frees after its delegate returns and the call frees when it fails (D351, D371) | a delegate parameter for each callback, the projection keeping them in one `GCHandle` that the trampoline of `last` frees after its delegate returns, and that the call frees itself when it fails | `context: anytype` and a `comptime <callback>` for each callback, as for `call`; the caller keeps the context alive as long as CΔ does |
+| a function pointer with `ann.context(scope: owner)` or `ann.context(scope: kept)` on another parameter | `IAllocator allocator` as the first parameter and a delegate parameter; its cell comes from the allocator and is held by the receiver, or for `kept` by the owner `key` names, whose `Dispose` frees it; the call frees it when it fails; a `kept` whose `key` is not an owner is refused as `ann.context` (D371) | a delegate parameter; the projection keeps a `GCHandle` of it in a table of the owner's handle and frees it in the owner's `Dispose`, or, for `kept`, when what `ann.kept` names is released; the call frees it when it fails | `context: anytype`, a pointer the caller keeps alive as long, and `comptime <callback>` as for `call` |
+| `ann.lent(until)` | the form the parameter has without it; the caller keeps the memory alive and unmoved until the callback `until` returns (D374) | `Memory<T>`, or `ReadOnlyMemory<T>` for a `const` pointee, with `ann.sequence`, pinned with `Pin()`, its `MemoryHandle` kept beside the `GCHandle` of the `until` delegate and disposed after that callback returns or when the call fails; without `ann.lent`, a parameter with `ann.kept` is refused as `ann.kept` rather than pinned for the call only | as CΔ |
+| a function pointer with `ann.context(scope: copied, size)` on another parameter | a delegate parameter; the projection passes the callback's trampoline, the address of its cell on the caller's frame and the cell's size for `size`, which leaves the signature, and the trampoline reads the delegate from the copy C hands it; a lambda passed to it captures as where C keeps the callback, since the copy outlives the call (D373) | a delegate parameter; the context is the `nint` of a `GCHandle` of it, copied as bytes, freed after the callback returns | `value: anytype`, copied by C, and `comptime <callback>` as for `call` |
+| a function pointer with `ann.context(scope: replaced)` on another parameter | `IAllocator allocator` as the first parameter and a nullable delegate parameter, null passing a null callback and context; the projection keeps the cell in the owner the replacing call receives, or in a static of the function when it receives none, and frees the one it replaces after the call (D373) | a delegate parameter, or null; the projection keeps its `GCHandle` in a static of the function and frees the one it replaces after the call | `?*T` and `comptime <callback>` as for `call` |
 | `ann.default(value)` on a parameter that has no projection | none: the parameter leaves the signature and the call passes `value` | as CΔ | as CΔ |
 
 The delegate of a callback is `public delegate R <Name>(...)`, named after the callback's typedef,
@@ -226,8 +265,9 @@ declarator of the function pointer names them, or `arg<position>` where it names
 `ann.stop(when)` it returns `bool`, `true` to continue, and the trampoline returns what `when` asks
 for to stop. A parameter of a callback that is a pointer to a struct that is not an owner, a table, a text or a
 sequence, with no `ann.optional`, is `ref T`, or `in T` for a `const` pointee, valid during the
-call. A parameter of a callback with `ann.text` and no sequence is a `string` over the bytes up to
-the NUL, valid during the call, or `string?` when `ann.optional`. A parameter of a callback with
+call. A parameter of a callback with `ann.text` and no sequence is a `CString`, valid during the
+call, or `CString?` when `ann.optional`; it converts implicitly to `string`
+([../std.md](../std.md#stdc)). A parameter of a callback with
 `ann.sequence(count)` is a `Span<T>`, or `ReadOnlySpan<T>` for a `const` pointee, over what C
 holds, valid during the call, bytes for `void`, and `count` leaves the signature; one with
 `ann.out` is `out T`, which the trampoline writes through C's pointer after the delegate returns;
@@ -246,6 +286,22 @@ error of its status or an exception, its trampoline writes the zero value to eac
 C passed before it returns the failure (D361). A function pointer with no
 `ann.context`, or a callback with a parameter or return that would
 project to a raw pointer, is refused as `raw pointer`.
+
+The delegate of a callback has the C ABI and carries `[CCallback]`
+([../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates-of-c-callbacks)).
+A lambda or a method converted to it compiles to a C function of the callback's raw signature,
+which converts the parameters as this section says and runs the body. A delegate C gives, as an
+implemented slot or an export receives, is C's function pointer and context, and invoking it calls
+the one with the other, converting the arguments as a call into C does ([Parameters](#parameters)).
+C keeps one context for the callbacks of a call, so the projection puts their delegates in one cell,
+a struct of the delegates generated beside the function, passes the cell's address as the context,
+and passes as each callback a trampoline that reads its delegate from the cell and invokes it.
+Callbacks that share a context share the cell. With `scope: call` the cell is on the caller's
+frame. A cell C keeps past the call comes from the allocator the function takes first, and one the
+allocator cannot give panics with `out of memory`; it is freed when the scope ends, as the table
+above says for each scope, and when the call fails. Where C keeps the callback past the call, a
+lambda or a method passed to it captures nothing or one `Handle<T>`, and any other capture is
+`CD2002`, since its frame dies with the call.
 
 In C#, the delegate is the same, a text parameter of a callback is a `string` decoded for the call,
 and `ann.text(depth: 1)` with a sequence is a `string?[]` decoded for the call. An exception thrown
@@ -290,7 +346,7 @@ more than one release ends has one owner per release: the owner of a release slo
 function keeps `<Name>`; a struct with one release keeps `<Name>` (D354).
 
 A slot parameter, output or return with `ann.typed` is over `byte` in every language, since a C
-table cannot dispatch a generic method: `ref byte` or `out byte*` in CΔ and C#, `*u8` in Zig, which
+table cannot dispatch a generic method: `ref byte` or `out Span<byte>` of one byte in CΔ and C#, `*u8` in Zig, which
 the caller reinterprets as the type it chose (D352, D353). `ann.typed(table)` there is refused as `ann.typed`, as a caller-chosen
 table is a type parameter the slot would need.
 
@@ -304,15 +360,26 @@ broken contract the trampoline does not check, as C does not (D353).
 
 A slot a function would refuse, as one that returns a raw pointer, is left out of the interface
 and listed as refused, and the table is then projected for calling the slots C fills, with no
-`Of`. So is a table with a slot a CΔ struct cannot answer: one with a callback, a sequence the
-caller fills, a text sequence or a text return. The surface lists them as `no implementation`.
+`Of`. So is a table with a slot a CΔ struct cannot answer: one with a sequence the caller fills, a text sequence or a text return. The surface lists them as `no implementation`.
 A slot of these kinds with `ann.optional` does not take the `Of` away: no implementation declares
 it, and the table an implementation makes holds null in it, in C# and Zig alike (D365); a CΔ struct
 that declares it is `CD6026`.
 
+A slot that takes a callback is implemented (D371): the implementation takes the delegate of
+[Parameters](#parameters), which is the function pointer and the context C passed, keeps it as long
+as the scope of its `ann.context` lets C use it, and calls it. Calling the slot through a value C
+filled passes the cell on the caller's frame with `scope: call`. With a scope past the call the
+interface method, which an implementation declares and C calls, takes the delegate only, and a
+caller calls the slot through an extension method of the table's interface value of the same name
+that takes `IAllocator allocator` first, for the cell, as any projected function whose callback C
+keeps. In C# the method of `<Name>Base` takes the delegate, which the trampoline makes over the
+pair, and the method of `<Name>Table` takes the delegate and keeps its `GCHandle` as the scope
+says. In Zig the slot takes `<Callback>`, a `struct { context, function }` with
+`invoke`, for both sides.
+
 A table of the form `self`, `object` or `context field` lives in the one place ahead of the
 struct's fields, so a CΔ struct implements at most one interface projected from such a table; a
-second is `CD6027`, at the struct, and goes on a struct of its own.
+second is `CD6027`, at the struct, and goes on a struct of its own (D389).
 
 The form of the table decides what `Interface<I<Name>>` holds and what a CΔ struct implementing the
 interface carries:
@@ -344,9 +411,8 @@ Wherever the C declarations hold a value of the table, in parameters, a return, 
 parameter or fields, the projection holds `Interface<I<Name>>` in its place, so a table crosses
 between C and CΔ unchanged, and an owner whose value is the table holds the interface value.
 Calling a method on an interface value calls the slot with what its form passes. A field of a
-struct that holds a pointer to a table is read with an extension method named after the field,
-returning the interface value, and written with `With<Field>(value)`, which returns the modified
-copy of the struct.
+struct that holds a pointer to a table is read and written in place with an extension property
+named after the field, of the interface value's type (D381).
 
 `Interface<I<Name>>.Of(ref x)` fills the copy of the table the struct carries, or points the object
 at the static table the projection built once, writing the table's `size` field with the table's
@@ -356,8 +422,9 @@ method only for the types that implement it. Each function finds the struct at t
 move between two calls of `Of`, and a `default` struct implements the interface as any other does.
 A struct with explicit layout cannot implement an interface of the forms `self`, `object` or
 `context field`, whose value is a pointer to a table the struct carries or points to,
-(`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types take the
-accessibility of the class that carries `[Import]`. When C keeps the value, the struct must outlive that use and stay where it is, as for
+(`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types,
+`<Name>Bridge`, `<Name>Entry`, `<Name>Slots`, `<Name>Tables` and `TableBits`, are `internal`, in C#
+as well (D391). When C keeps the value, the struct must outlive that use and stay where it is, as for
 any pointer C keeps.
 
 A slot with `ann.optional` is a method with a default body, which returns `default` and assigns

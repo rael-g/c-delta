@@ -208,6 +208,7 @@ struct Player { public string Name; public int Score; }
 | `s.EnumerateRunes()` | the same runes as an enumerator, the only way into `Std.Linq`: `s.EnumerateRunes().Count()` gives the number C# gives; `string` itself is not a `Std.Linq` source, so `s.Count()` does not compile instead of counting other units |
 | conversion to `ReadOnlySpan<byte>` | implicit, the same bytes |
 | conversion to `byte*` and to `CString` | implicit from a constant only, NUL-terminated for C; a run-time `string` has no NUL (`CD1032`), use `s.ToCString(allocator)` of `Std.C` |
+| conversion from `CString` | implicit, a view of its bytes up to the NUL, with no copy |
 | `default`, `""` | the empty string; `string` is never null, and `string?` is an optional |
 
 - The corelib declares `int Length`, `byte this[int]`, `int IndexOf(string)`,

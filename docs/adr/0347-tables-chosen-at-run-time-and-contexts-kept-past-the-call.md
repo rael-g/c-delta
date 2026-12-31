@@ -10,6 +10,8 @@ Amends [303. Pointers to values of the caller's type](0303-pointers-to-values-of
 
 Amends [301. Slots that share a context field](0301-slots-that-share-a-context-field.md)
 
+Amended by [371. A C callback is a delegate with the C ABI](0371-a-c-callback-is-a-delegate-with-the-c-abi.md)
+
 ## Context
 
 Two forms of C left functions refused as `raw pointer`. A `void` pointer can be a table whose type

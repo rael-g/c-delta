@@ -8,6 +8,8 @@ Accepted
 
 Amends [267. Annotation vocabulary](0267-annotation-vocabulary.md)
 
+Amended by [371. A C callback is a delegate with the C ABI](0371-a-c-callback-is-a-delegate-with-the-c-abi.md)
+
 ## Context
 
 A projection that frees a callback's context by itself, as C# frees a `GCHandle`, must learn

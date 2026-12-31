@@ -15,9 +15,8 @@ call through a constraint is resolved statically.
   ([errors.md](errors.md#error-unions)). `class`, `class?`, `notnull` and other base class
   constraints cannot be satisfied and are rejected by `CD1000`.
 - Static abstract and static virtual interface members are kept. They are the way to call a
-  function of `T` without a value: `T.Zero`, `T.Parse(text)`. A static abstract property has a
-  getter only, and a struct implements it with a `static` getter-only property, which is the one
-  property user code may declare (D153):
+  function of `T` without a value: `T.Zero`, `T.Parse(text)`. A struct implements a static
+  abstract property with a `static` property (D153):
 
   ```csharp
   struct Vector2 : IAdditionOperators<Vector2, Vector2, Vector2>, IAdditiveIdentity<Vector2, Vector2>
@@ -42,9 +41,8 @@ call through a constraint is resolved statically.
 ## Interfaces
 
 An interface is a contract: method signatures, static abstract members, and optionally default
-method bodies. Interfaces may extend other interfaces. They declare no properties except getter-only
-static abstract ones and the getter-only `Current` of an enumerator (D209), no indexer setters and
-no events (`CD1004` to `CD1006`); they may declare indexer getters and static abstract operators of
+method bodies. Interfaces may extend other interfaces. They declare properties as in C# (D379), no indexer
+setters and no events (`CD1005`, `CD1006`); they may declare indexer getters and static abstract operators of
 the kept set.
 
 A struct implements an interface by listing it, as in C#. There are three ways to use one.
@@ -146,6 +144,16 @@ static void Sort(Span<int> items, Compare compare) { ... }
 - Because Roslyn considers delegates reference types, a struct with a delegate field is managed in
   C#: it cannot be pointed to with `T*`. Use `ref`.
 
+### Delegates of C callbacks
+
+A delegate type with `[CCallback]`, which the projection generates for a callback of C
+([../compiler/projection.md](../compiler/projection.md#parameters)), has the C ABI. A lambda or a
+method converted to it compiles to a C function of the callback's signature, which converts the
+parameters and runs the body. A value of it that C gives is C's function pointer and context, and
+invoking it calls the one with the other, converting the arguments as a call into C does. A text
+parameter of such a delegate is a `CString`, which converts implicitly to `string`
+([../std.md](../std.md#stdc)).
+
 ### Function pointers
 
 `delegate*<int, int, int>` is a bare C function pointer with the target's default calling
@@ -183,6 +191,14 @@ var count = Count(items, x => x > threshold);
   static, writing it through a pointer, a `ref` or an `out` parameter. Storing it in a field of a
   local, as a lazy query does, and passing it as an argument are allowed; the callee storing it is
   the programmer's responsibility.
+- A lambda that captures one variable, a `Handle<T>` not written after the capture, holds a copy of
+  the handle in its context instead of pointing to the frame, so it may outlive the function and be
+  stored anywhere ([memory.md](memory.md#handles)). Writing a captured handle after the capture,
+  or capturing anything with it, is `CD2002`; state the lambda needs beside the handle goes in the
+  struct the handle reaches.
+- A lambda or a method passed to a C callback that C keeps past the call, by its `ann.context`
+  scope, must outlive the call: it captures nothing or one `Handle<T>`, as above, and any other
+  capture is `CD2002` ([Delegates of C callbacks](#delegates-of-c-callbacks)).
 - In C#, each iteration of a loop has its own copy of a variable declared in the loop body,
   including the `foreach` variable, so lambdas made in different iterations see different
   variables. CΔ keeps one frame per call, so it rejects what would differ (`CD2009`): a lambda

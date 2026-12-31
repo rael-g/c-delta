@@ -1004,6 +1004,7 @@ public struct CString
     public ReadOnlySpan<byte> AsSpan();
     public void Free(IAllocator allocator);
     public static implicit operator CString(string constant);
+    public static implicit operator string(CString value);
 }
 
 public static class CInterop
@@ -1020,6 +1021,7 @@ public static class CInterop
 ```
 
 A constant `string` converts to `CString` as it does to `byte*`, and a run-time one is `CD1032`.
+A `CString` converts implicitly to `string`, a view of its bytes up to the NUL, with no copy.
 `ToCString` copies the bytes and a terminator into memory from the allocator, and `Free` gives a
 `CString` made so back to it. `Errno()` is the C `errno` of the calling thread as a reference, read
 and written as in C. `Flexible` gives the `length` elements of the flexible array member of

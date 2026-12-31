@@ -57,9 +57,9 @@ Only what the types do not say is annotated: `const` already says a pointer is r
 | a value a caller rarely chooses | `default(value: v)` | a default argument | as CΔ | the parameter stays |
 | a callback and its `void *` context, used during the call | `context(callback: f, index: i, scope: call)` | a delegate | a delegate | `context: anytype` and a `comptime` function |
 | a callback whose return stops a walk | `stop(when: nonzero)` | the delegate returns `bool`, `true` to continue | as CΔ | as CΔ |
-| a callback kept while an owner lives | `context(..., scope: owner)` | `Interface<I<Callback>>` | a delegate held by the owner | as `call`, kept alive by the caller |
-| a callback kept until a release | `kept(release: f, key: k)`, `context(..., scope: kept)` | `Interface<I<Callback>>` | a delegate freed at the release | as `call`, kept alive by the caller |
-| work that calls back exactly once, also when cancelled | `context(..., scope: once, last: done)` | `Interface<I<Callback>>` per callback | delegates freed after `done` returns | as `call`, kept alive by the caller |
+| a callback kept while an owner lives | `context(..., scope: owner)` | a delegate capturing nothing or a `Handle<T>`, in a cell from the allocator the call takes, freed by the owner | a delegate held by the owner | as `call`, kept alive by the caller |
+| a callback kept until a release | `kept(release: f, key: k)`, `context(..., scope: kept)` | a delegate as for `owner`, its cell freed by the owner `k` names | a delegate freed at the release | as `call`, kept alive by the caller |
+| work that calls back exactly once, also when cancelled | `context(..., scope: once, last: done)` | a delegate per callback as for `owner`, their cell freed after `done` returns | delegates freed after `done` returns | as `call`, kept alive by the caller |
 | a struct of function pointers | `table(self: self)`, or `context`, `object` | `interface I<Name>`, implemented by a struct | `I<Name>`, implemented by a class | a struct with `implement(T)` |
 | a `void *` of a type the caller chose | `typed` | `ref T`, generic over `T` | as CΔ | `*T`, `comptime T: type` |
 | a value borrowed from another | `borrowed(scope: s, param: p)` | a view valid for `s` | a copy | a view |

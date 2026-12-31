@@ -109,7 +109,7 @@ including the std, cannot declare them.
 | Events | Removed. `CD1006` |
 | Operators: unary `+ - ! ~`; binary `+ - * / % & \| ^ << >> >>>`; `== != < > <= >=`; their `checked` forms | Kept: a call to the operator method (D143) |
 | Explicit conversion operators, and their `checked` forms | Kept: a cast is written at every use |
-| Implicit conversion operators; operators `true`, `false`, `++`, `--`; compound assignment operators | Removed. `CD1007`; the one implicit operator kept is `CString`'s from a constant `string` in the std, checked by `CD1032` |
+| Implicit conversion operators; operators `true`, `false`, `++`, `--`; compound assignment operators | Removed. `CD1007`; the implicit operators kept are those of `CString` in the std: from a constant `string`, checked by `CD1032`, and to `string`, a view up to the NUL |
 | `Deconstruct` methods | Removed: tuples deconstruct natively. `CD1024` |
 | `abstract`, `virtual`, `override`, `sealed`, `protected`, `base`, `new` as a modifier | Removed. `CD1003` |
 | `public`, `internal`, `private` on types and methods, `file` | Kept: visibility, see [modules-build.md](modules-build.md) |

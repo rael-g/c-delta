@@ -6,6 +6,8 @@ Date: 2026-12-11
 
 Accepted
 
+Amended by [371. A C callback is a delegate with the C ABI](0371-a-c-callback-is-a-delegate-with-the-c-abi.md)
+
 ## Context
 
 Refusing the callback, and the function that takes it, left a logger or a visitor of keys raw for a
