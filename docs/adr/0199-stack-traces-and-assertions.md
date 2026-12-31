@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amends [189. Tests and assertions](0189-tests-and-assertions.md)
+
 ## Context
 
 A stack trace needs two things that platforms give unevenly: walking the frames and reading debug

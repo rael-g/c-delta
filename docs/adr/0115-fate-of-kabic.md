@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [166. Evolution from kabic](0166-evolution-from-kabic.md)
+
 ## Context
 
 Not recorded.

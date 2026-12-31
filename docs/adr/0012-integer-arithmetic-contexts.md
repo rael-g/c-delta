@@ -6,6 +6,8 @@ Date: 2026-11-24
 
 Accepted
 
+Amended by [156. No silent divergence from C#](0156-no-silent-divergence-from-c.md)
+
 ## Context
 
 Not recorded.

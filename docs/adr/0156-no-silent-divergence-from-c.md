@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Amends [12. Integer arithmetic contexts](0012-integer-arithmetic-contexts.md)
+
 ## Context
 
 A familiar name with a different behavior is worse than a missing one.

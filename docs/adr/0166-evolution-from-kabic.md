@@ -6,6 +6,8 @@ Date: 2026-11-26
 
 Accepted
 
+Amends [115. Fate of kabic](0115-fate-of-kabic.md)
+
 ## Context
 
 kabic was designed for another context, so each of its pieces is evaluated against CΔ's design and

@@ -12,6 +12,8 @@ Amended by [279. Reflection for substitutes](0279-reflection-for-substitutes.md)
 
 Amended by [283. Testing.TempDir in the first version](0283-testing-tempdir-in-the-first-version.md)
 
+Amended by [199. Stack traces and assertions](0199-stack-traces-and-assertions.md)
+
 ## Context
 
 Not recorded.
