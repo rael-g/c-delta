@@ -66,6 +66,10 @@ These follow from the north and decide most design questions directly.
   MSBuild and NuGet build and distribute. Libraries of C, C++, Rust and any language with a C
   ABI are wrapped instead of rewritten, and there is no shame in it. What is left to CΔ is
   making them idiomatic: annotations and projections are where its own effort goes (D173).
+  The same vocabulary runs the other way: a library written in CΔ exports the C ABI with a header
+  whose annotations the compiler writes from its types, so any language with a C FFI reads it as
+  idiomatic as it was written. Annotations are not a second language to write: the goal is to
+  write in CΔ and read in any language with an FFI.
 - **Separation.** Frontends know their source language and nothing about targets. The core knows
   only Delta IR. Backends know their target and nothing about source languages.
 
