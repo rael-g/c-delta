@@ -41,6 +41,24 @@ record struct Box<T>(T Value);
 
 record struct Line(Point From, Point To);
 
+struct Plain
+{
+    public int Value;
+}
+
+struct Pair<TFirst, TSecond>
+{
+    public TFirst First;
+    public TSecond Second;
+}
+
+struct Outer
+{
+    public struct Inner
+    {
+    }
+}
+
 static class Program
 {
     static bool Same<T>(T left, T right) where T : IEquatable<T> => left.Equals(right);
@@ -84,6 +102,10 @@ static class Program
         Console.WriteLine($"{new Box<Point>(point)}");
         Console.WriteLine($"{new Line(point, point with { X = 7 })}");
         Console.WriteLine($"[{point,22}] ({point}, 1)");
+        Console.WriteLine($"{new Plain()}");
+        Console.WriteLine($"{new Pair<int, string>()}");
+        Console.WriteLine($"{new Pair<Pair<byte, long>, bool>()}");
+        Console.WriteLine($"{new Outer.Inner()}");
     }
 
     static unsafe void Deconstruction()

@@ -154,7 +154,7 @@ internal static unsafe class Values
             }
             else
             {
-                WriteStruct(type, ref sink, value);
+                WriteTypeName(type, ref sink);
             }
         }
         else
@@ -432,24 +432,113 @@ internal static unsafe class Values
     }
 
     [CompileErrorAtCaller]
-    private static void WriteStruct([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
+    private static void WriteTypeName([Comptime] TypeInfo type, ref _FmtSink sink)
     {
-        sink.Append(type.Name);
-        sink.Append(" {"u8);
-        bool first = true;
-        foreach (var field in type.Fields)
+        if (type == TypeInfo.Of<bool>())
         {
-            if (field.Name[0] != (byte)'_')
+            sink.Append("System.Boolean"u8);
+        }
+        else if (type == TypeInfo.Of<string>())
+        {
+            sink.Append("System.String"u8);
+        }
+        else if (type == TypeInfo.Of<nint>())
+        {
+            sink.Append("System.IntPtr"u8);
+        }
+        else if (type == TypeInfo.Of<nuint>())
+        {
+            sink.Append("System.UIntPtr"u8);
+        }
+        else if (type.Kind == TypeKind.Int)
+        {
+            sink.Append(Comptime(() => IntegerName(type.Size, type.Signed)));
+        }
+        else if (type.Kind == TypeKind.Float)
+        {
+            sink.Append(Comptime(() => type.Size == sizeof(float) ? "System.Single"u8 : type.Size == sizeof(double) ? "System.Double"u8 : "System.Half"u8));
+        }
+        else if (type.Kind == TypeKind.Optional)
+        {
+            sink.Append("System.Nullable`1["u8);
+            WriteTypeName(type.Element(), ref sink);
+            sink.Append("]"u8);
+        }
+        else if (type.Kind == TypeKind.Struct && Comptime(() => Mem.Eql<byte>(type.Name, "tuple"u8)))
+        {
+            sink.Append("System.ValueTuple`"u8);
+            WriteDigits(ref sink, (ulong)Comptime(() => type.Fields.Length), DecimalBase, false, 0);
+            sink.Append("["u8);
+            bool first = true;
+            foreach (var field in type.Fields)
             {
-                sink.Append(first ? " "u8 : ", "u8);
-                sink.Append(field.Name);
-                sink.Append(" = "u8);
-                Write(field.Type, ref sink, value + field.Offset, ""u8);
+                if (!first)
+                {
+                    sink.Append(","u8);
+                }
+
+                WriteTypeName(field.Type, ref sink);
                 first = false;
             }
+
+            sink.Append("]"u8);
+        }
+        else
+        {
+            WriteDeclaredName(type, ref sink);
+            if (Comptime(() => type.TypeArguments.Length) > 0)
+            {
+                sink.Append("["u8);
+                bool first = true;
+                foreach (var argument in type.TypeArguments)
+                {
+                    if (!first)
+                    {
+                        sink.Append(","u8);
+                    }
+
+                    WriteTypeName(argument, ref sink);
+                    first = false;
+                }
+
+                sink.Append("]"u8);
+            }
+        }
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteDeclaredName([Comptime] TypeInfo type, ref _FmtSink sink)
+    {
+        if (Comptime(() => type.DeclaringType.HasValue))
+        {
+            WriteDeclaredName(Comptime(() => type.DeclaringType.Value), ref sink);
+            sink.Append("+"u8);
+        }
+        else if (Comptime(() => type.Namespace.Length) > 0)
+        {
+            sink.Append(type.Namespace);
+            sink.Append("."u8);
         }
 
-        sink.Append(" }"u8);
+        sink.Append(type.Name);
+        int arity = Comptime(() => OwnArity(type));
+        if (arity > 0)
+        {
+            sink.Append("`"u8);
+            WriteDigits(ref sink, (ulong)arity, DecimalBase, false, 0);
+        }
+    }
+
+    private static int OwnArity(TypeInfo type) =>
+        type.TypeArguments.Length - (type.DeclaringType is { } outer ? outer.TypeArguments.Length : 0);
+
+    private static ReadOnlySpan<byte> IntegerName(int size, bool signed)
+    {
+        if (size == sizeof(byte)) return signed ? "System.SByte"u8 : "System.Byte"u8;
+        if (size == sizeof(ushort)) return signed ? "System.Int16"u8 : "System.UInt16"u8;
+        if (size == sizeof(uint)) return signed ? "System.Int32"u8 : "System.UInt32"u8;
+        if (size == sizeof(ulong)) return signed ? "System.Int64"u8 : "System.UInt64"u8;
+        return signed ? "System.Int128"u8 : "System.UInt128"u8;
     }
 }
 
@@ -480,6 +569,15 @@ internal struct Empty
 {
 }
 
+internal struct Plain
+{
+    public int X;
+}
+
+internal struct Pair<TFirst, TSecond>
+{
+}
+
 internal struct Shouting : IFormattable
 {
     public int Value;
@@ -505,11 +603,6 @@ internal struct Heavy : IMark
     public int Size;
 
     public int Weight() => 2;
-}
-
-internal unsafe struct Handle
-{
-    public int* Target;
 }
 
 static unsafe class ValuesTests
@@ -598,8 +691,10 @@ static unsafe class ValuesTests
         byte* storage = stackalloc byte[Room];
         var buffer = new Span<byte>(storage, Room);
         var point = new Point { X = 1, Y = -2, _hidden = 9 };
-        Assert.Equal("Point { X = 1, Y = -2 }", Assert.Ok(string.Format(buffer, $"{point}")).Try()).Try();
-        Assert.Equal("Empty { }", Assert.Ok(string.Format(buffer, $"{new Empty()}")).Try()).Try();
+        Assert.Equal("Std.Point", Assert.Ok(string.Format(buffer, $"{point}")).Try()).Try();
+        Assert.Equal("Std.Empty", Assert.Ok(string.Format(buffer, $"{new Empty()}")).Try()).Try();
+        Assert.Equal("Std.Plain", Assert.Ok(string.Format(buffer, $"{new Plain()}")).Try()).Try();
+        Assert.Equal("Std.Pair`2[System.Int32,System.String]", Assert.Ok(string.Format(buffer, $"{new Pair<int, string>()}")).Try()).Try();
         Assert.Equal("(1, True)", Assert.Ok(string.Format(buffer, $"{(1, true)}")).Try()).Try();
         int? present = 5;
         int? absent = null;
@@ -610,20 +705,7 @@ static unsafe class ValuesTests
         Assert.Equal("[1, 2, 3]", Assert.Ok(string.Format(buffer, $"{span}")).Try()).Try();
         Assert.Equal("[]", Assert.Ok(string.Format(buffer, $"{default(Span<int>)}")).Try()).Try();
         IMark mark = new Heavy { Size = 3 };
-        return Assert.Equal("Heavy { Size = 3 }", Assert.Ok(string.Format(buffer, $"{mark}")).Try());
-    }
-
-    [Test]
-    static Result PointersWriteTheirAddressInHexadecimal()
-    {
-        byte* storage = stackalloc byte[Room];
-        var buffer = new Span<byte>(storage, Room);
-        var handle = new Handle { Target = null };
-        string text = Assert.Ok(string.Format(buffer, $"{handle}")).Try();
-        Assert.True(text.StartsWith("Handle { Target = 0x")).Try();
-        Assert.True(text.EndsWith("0 }")).Try();
-        ReadOnlySpan<byte> bytes = text;
-        return Assert.Equal(20 + sizeof(nuint) * 2 + 2, bytes.Length);
+        return Assert.Equal("Std.Heavy", Assert.Ok(string.Format(buffer, $"{mark}")).Try());
     }
 
     [Test]
