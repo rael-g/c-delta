@@ -329,7 +329,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result CreateWriteSeekAndReadBack()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "data.bin").Try();
@@ -351,7 +351,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result SeekBeforeTheStartIsInvalidSeek()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -365,7 +365,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result OpenModesBehaveAsInDotNet()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -388,7 +388,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result AppendWritesAtTheEndWhateverTheSeek()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -408,7 +408,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result OpenReadAndCreate()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -441,7 +441,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result DeleteOfAMissingFileSucceeds()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -457,7 +457,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result ReadAllBytesAndWriteAllBytesRoundTrip()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -487,7 +487,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result ReadAllBytesReportsOutOfMemory()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -503,7 +503,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result ReadAllTextLeavesOutAByteOrderMarkAndRejectsInvalidUtf8()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -532,7 +532,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result WriteAllTextWritesNoMarkAndReplacesTheContent()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -566,7 +566,7 @@ static unsafe class FileSystemTests
     [Test]
     static Result HandleIsADescriptorAndLengthOfAnOpenFileIsItsSize()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -614,7 +614,7 @@ static unsafe class FileSystemTests
     static Result ReadIntoAnEmptyBufferReadsNothing()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         string path = TestPath.Child(b, temp.Path, "f").Try();
         File.WriteAllText(path, "abc").Try();
         File file = Assert.Ok(File.OpenRead(path)).Try();

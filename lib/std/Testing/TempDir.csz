@@ -213,10 +213,10 @@ static unsafe class TempDirTests
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string path = temp.Path;
-        byte* storage = stackalloc byte[TestPath.Capacity];
+        Span<byte> storage = new byte[TestPath.Capacity];
         string nested = TestPath.Child(storage, path, "a").Try();
         Directory.CreateDirectory(nested).Try();
-        byte* file = stackalloc byte[TestPath.Capacity];
+        Span<byte> file = new byte[TestPath.Capacity];
         string inside = TestPath.Child(file, nested, "f").Try();
         File.WriteAllText(inside, "x").Try();
         temp.Dispose();
@@ -245,8 +245,8 @@ static unsafe class TempDirTests
     static Result TmpdirChoosesTheRootAndATrailingSlashIsDropped()
     {
         TempDir outer = Assert.Ok(TempDir.Create()).Try();
-        byte* storage = stackalloc byte[TestPath.Capacity];
-        string value = string.Format(new Span<byte>(storage, TestPath.Capacity), $"{outer.Path}//\0").Try();
+        Span<byte> storage = new byte[TestPath.Capacity];
+        string value = string.Format(storage, $"{outer.Path}//\0").Try();
         fixed (byte* name = "TMPDIR\0"u8)
         {
             Assert.Equal(0, setenv(name, Raw.Start(value), 1)).Try();

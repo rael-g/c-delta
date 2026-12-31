@@ -150,11 +150,11 @@ public unsafe struct _FmtSink : IWriter
     /// <summary>Implementation detail of the formatting handlers; not part of the contract.</summary>
     public void Repeat(byte value, int count)
     {
-        byte* one = stackalloc byte[1];
-        *one = value;
+        Span<byte> one = new byte[1];
+        one[0] = value;
         for (int i = 0; i < count; i++)
         {
-            Append(new ReadOnlySpan<byte>(one, 1));
+            Append(one);
         }
     }
 

@@ -157,12 +157,12 @@ static unsafe class DirectoryEnumeratorTests
     [Test]
     static Result NextGivesEveryEntryOnceThenNull()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "file.txt").Try();
         File.WriteAllText(file, "x").Try();
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         Directory.CreateDirectory(TestPath.Child(c, dir, "sub").Try()).Try();
         Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(dir)).Try();
         int files = 0;
@@ -208,7 +208,7 @@ static unsafe class DirectoryEnumeratorTests
     [Test]
     static Result ALinkIsSeenAsASymbolicLinkWithoutBeingFollowed()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string link = TestPath.Child(b, dir, "dangling").Try();
@@ -231,7 +231,7 @@ static unsafe class DirectoryEnumeratorTests
     [Test]
     static Result EnumeratingAMissingDirectoryOrAFileFails()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();

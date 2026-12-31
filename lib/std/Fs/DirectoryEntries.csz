@@ -131,7 +131,7 @@ static unsafe class DirectoryEntriesTests
     [Test]
     static Result DeleteOfAnEmptyDirectory()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string child = TestPath.Child(b, dir, "child").Try();
@@ -147,7 +147,7 @@ static unsafe class DirectoryEntriesTests
     [Test]
     static Result NonRecursiveDeleteOfAFullDirectoryFails()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
@@ -161,11 +161,11 @@ static unsafe class DirectoryEntriesTests
     [Test]
     static Result RecursiveDeleteRemovesTheWholeTree()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         byte* c = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
-        string deep = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/x/y/z").Try();
+        string deep = string.Format(b, $"{dir}/x/y/z").Try();
         Directory.CreateDirectory(deep).Try();
         string file = string.Format(new Span<byte>(c, TestPath.Capacity), $"{deep}/f").Try();
         File.WriteAllText(file, "x").Try();
@@ -178,7 +178,7 @@ static unsafe class DirectoryEntriesTests
     [Test]
     static Result DeleteOfASymbolicLinkRemovesTheLinkNotTheTarget()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         byte* c = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
@@ -188,7 +188,7 @@ static unsafe class DirectoryEntriesTests
         File.WriteAllText(keep, "x").Try();
         byte* targetPath = stackalloc byte[NativePath.Capacity];
         byte* linkPath = stackalloc byte[NativePath.Capacity];
-        byte* d = stackalloc byte[TestPath.Capacity];
+        Span<byte> d = new byte[TestPath.Capacity];
         string link = TestPath.Child(d, dir, "link").Try();
         NativePath.Terminate(target, targetPath).Try();
         NativePath.Terminate(link, linkPath).Try();

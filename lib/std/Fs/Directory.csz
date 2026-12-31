@@ -119,10 +119,10 @@ static unsafe class DirectoryTests
     [Test]
     static Result CreateDirectoryCreatesMissingParentsAndAcceptsExistingOnes()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
-        string nested = string.Format(new Span<byte>(b, TestPath.Capacity), $"{dir}/one/two/three").Try();
+        string nested = string.Format(b, $"{dir}/one/two/three").Try();
         Assert.Ok(Directory.CreateDirectory(nested)).Try();
         Assert.True(Directory.Exists(nested)).Try();
         Assert.Ok(Directory.CreateDirectory(nested)).Try();
@@ -135,7 +135,7 @@ static unsafe class DirectoryTests
     [Test]
     static Result CreateDirectoryOverAFileFails()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
@@ -152,7 +152,7 @@ static unsafe class DirectoryTests
     [Test]
     static Result ExistsIsTrueOnlyForDirectories()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();

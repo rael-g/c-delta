@@ -203,7 +203,7 @@ static unsafe class FileEntriesTests
     [Test]
     static Result ExistsIsTrueOnlyForFilesAndFalseOnErrors()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -219,7 +219,7 @@ static unsafe class FileEntriesTests
     [Test]
     static Result GetStatusDescribesKindLengthAndTime()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -244,8 +244,8 @@ static unsafe class FileEntriesTests
     [Test]
     static Result MoveRenamesAndRefusesToOverwrite()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string from = TestPath.Child(b, dir, "from").Try();
@@ -265,8 +265,8 @@ static unsafe class FileEntriesTests
     [Test]
     static Result MoveOfAMissingFileOrADirectoryIsNotFound()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string from = TestPath.Child(b, dir, "from").Try();
@@ -281,7 +281,7 @@ static unsafe class FileEntriesTests
     [Test]
     static Result MoveOntoItselfSucceedsAndKeepsTheFile()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string path = TestPath.Child(b, dir, "f").Try();
@@ -295,8 +295,8 @@ static unsafe class FileEntriesTests
     [Test]
     static Result CopyDuplicatesContentAndRefusesToOverwrite()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string from = TestPath.Child(b, dir, "from").Try();
@@ -316,8 +316,8 @@ static unsafe class FileEntriesTests
     [Test]
     static Result CopyOfALargeFileTransfersEverything()
     {
-        byte* b = stackalloc byte[TestPath.Capacity];
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> b = new byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string from = TestPath.Child(b, dir, "from").Try();
@@ -344,7 +344,7 @@ static unsafe class FileEntriesTests
     [Test]
     static Result CopyErrors()
     {
-        byte* c = stackalloc byte[TestPath.Capacity];
+        Span<byte> c = new byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
         string dir = temp.Path;
         string to = TestPath.Child(c, dir, "to").Try();

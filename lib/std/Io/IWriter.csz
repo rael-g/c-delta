@@ -15,8 +15,8 @@ static unsafe class WriterTests
     [Test]
     static Result AWriterReceivesWholeBuffersAndFlushes()
     {
-        byte* storage = stackalloc byte[16];
-        var sink = new TestWriter(storage, 16);
+        Span<byte> storage = new byte[16];
+        var sink = new TestWriter(storage);
         IWriter writer = Interface<IWriter>.Of(ref sink);
         Assert.Ok(writer.Write("ab"u8)).Try();
         Assert.Ok(writer.Flush()).Try();
