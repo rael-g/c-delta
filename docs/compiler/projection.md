@@ -421,8 +421,9 @@ method only for the types that implement it. Each function finds the struct at t
 move between two calls of `Of`, and a `default` struct implements the interface as any other does.
 A struct with explicit layout cannot implement an interface of the forms `self`, `object` or
 `context field`, whose value is a pointer to a table the struct carries or points to,
-(`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types take the
-accessibility of the class that carries `[Import]`. When C keeps the value, the struct must outlive that use and stay where it is, as for
+(`CD6020`), and no interface extends one of them (`CD6021`), so an interface value of these forms never converts to another interface; a struct with automatic layout keeps the table at its start. The helper types,
+`<Name>Bridge`, `<Name>Entry`, `<Name>Slots`, `<Name>Tables` and `TableBits`, are `internal`, in C#
+as well (D391). When C keeps the value, the struct must outlive that use and stay where it is, as for
 any pointer C keeps.
 
 A slot with `ann.optional` is a method with a default body, which returns `default` and assigns
