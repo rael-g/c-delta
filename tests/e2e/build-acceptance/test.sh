@@ -11,8 +11,8 @@ if grep -rlE 'CMAKE_TOOLCHAIN_FILE|CMAKE_SYSTEM_NAME|CMAKE_C_COMPILER|VCPKG_TARG
     --exclude=test.sh --exclude-dir=obj --exclude-dir=bin "$case_directory"; then exit 1; fi
 test -z "$(find "$case_directory" -ipath '*triplet*' -o -ipath '*toolchain*')"
 
-cp -r "$case_directory"/{engine.slnx,engine,plugin,math,codec,physics,shadergen} "${work:?}/"
-rm -rf "${work:?}"/{engine,plugin,shadergen}/{bin,obj}
+cp -r "$case_directory"/{host.slnx,host,plugin,math,codec,physics,shadergen} "${work:?}/"
+rm -rf "${work:?}"/{host,plugin,shadergen}/{bin,obj}
 
 mkdir "$work/archive"
 cp -r "$work/codec/source/codec-1.0" "$work/archive/"
@@ -83,7 +83,7 @@ build() {
     local name="$1"
     shift
     rm -rf "${work:?}/out"
-    (cd "$work" && $CDC build engine.slnx "$@") > "$work/$name.log" 2>&1 || { echo "build $name failed"; cat "$work/$name.log"; exit 1; }
+    (cd "$work" && $CDC build host.slnx "$@") > "$work/$name.log" 2>&1 || { echo "build $name failed"; cat "$work/$name.log"; exit 1; }
 }
 
 runs() {
@@ -96,10 +96,10 @@ runs() {
 elf_machine() { od -An -tx1 -j18 -N2 "$1" | xargs; }
 
 linux_layout() {
-    for file in bin/engine lib/libplugin.so include/plugin.h share/engine/assets/level.txt; do
+    for file in bin/host lib/libplugin.so include/plugin.h share/host/assets/level.txt; do
         test -f "$work/out/$file" || { find "$work/out"; exit 1; }
     done
-    test "$(elf_machine "$work/out/bin/engine")" = "$1"
+    test "$(elf_machine "$work/out/bin/host")" = "$1"
     test "$(elf_machine "$work/out/lib/libplugin.so")" = "$1"
 }
 
@@ -115,7 +115,7 @@ if [[ "$host" == aarch64-* ]]; then host_machine="b7 00"; fi
 
 build host
 linux_layout "$host_machine"
-runs "$work/out/bin/engine"
+runs "$work/out/bin/host"
 test "$status" = "$expected"
 
 if [[ -z "${CDELTA_FULL:-}" ]]; then
@@ -132,14 +132,14 @@ build other --target "$other"
 linux_layout "$other_machine"
 
 build windows --target x86_64-windows-gnu
-for file in bin/engine.exe bin/plugin.dll lib/libplugin.dll.a include/plugin.h share/engine/assets/level.txt; do
+for file in bin/host.exe bin/plugin.dll lib/libplugin.dll.a include/plugin.h share/host/assets/level.txt; do
     test -f "$work/out/$file" || { find "$work/out"; exit 1; }
 done
-test "$(pe_machine "$work/out/bin/engine.exe")" = "64 86"
+test "$(pe_machine "$work/out/bin/host.exe")" = "64 86"
 test "$(pe_machine "$work/out/bin/plugin.dll")" = "64 86"
 
 export WINEPREFIX="$work/wine" WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml="
 unset DISPLAY WAYLAND_DISPLAY
-runs timeout "$wine_seconds" wine "$work/out/bin/engine.exe"
+runs timeout "$wine_seconds" wine "$work/out/bin/host.exe"
 timeout "$wine_seconds" wineserver -w
 test "$status" = "$expected"

@@ -3,7 +3,7 @@ set -euo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf "$work" obj bin' EXIT
 
-$CDC build projection-engine-shapes.csproj -o "$work/program"
+$CDC build projection-api-shapes.csproj -o "$work/program"
 "$work/program"
 grep -q 'Step(this ref Stream self' obj/cdelta/imports/Sh.csz
 grep -q 'Area(in Box box)' obj/cdelta/imports/Sh.csz

@@ -13,7 +13,7 @@
 #define PLUGIN "../lib/libplugin.so"
 #define SEPARATOR '/'
 #endif
-#define ASSET "../share/engine/assets/level.txt"
+#define ASSET "../share/host/assets/level.txt"
 
 enum { PATH_CAPACITY = 4096 };
 

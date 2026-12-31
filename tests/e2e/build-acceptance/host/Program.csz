@@ -1,4 +1,4 @@
-namespace Engine;
+namespace Host;
 
 [Import("math3d.h")]
 static partial class Math3D

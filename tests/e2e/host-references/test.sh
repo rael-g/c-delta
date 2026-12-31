@@ -107,18 +107,18 @@ recorded='
   <Target Name="Record" BeforeTargets="CDeltaSources" Condition="'"'"'$(MSBuildRestoreSessionId)'"'"' == '"'"''"'"'">
     <WriteLinesToFile File="'"$work"'/prepared.log" Lines="$(MSBuildProjectName) $(CDeltaTarget) $(OptimizeMode)" />
   </Target>'
-mkdir "$work/engine" "$work/core"
+mkdir "$work/consumer" "$work/core"
 project core Library "" "$recorded"
-project engine Exe '<ProjectReference Include="../core/core.csproj" />' "$recorded"
+project consumer Exe '<ProjectReference Include="../core/core.csproj" />' "$recorded"
 echo 'namespace Core; public static class Value { public static int Get() => 0; }' > "$work/core/Value.csz"
-echo 'static class Program { static int Main() => Core.Value.Get(); }' > "$work/engine/Program.csz"
+echo 'static class Program { static int Main() => Core.Value.Get(); }' > "$work/consumer/Program.csz"
 cd "$work"
-$CDC build engine/engine.csproj core/core.csproj --target $other --mode ReleaseSafe > "$work/set.log" 2>&1 || { cat "$work/set.log"; exit 1; }
-printf 'core %s ReleaseSafe\nengine %s ReleaseSafe\n' "$other" "$other" | diff - "$work/prepared.log"
+$CDC build consumer/consumer.csproj core/core.csproj --target $other --mode ReleaseSafe > "$work/set.log" 2>&1 || { cat "$work/set.log"; exit 1; }
+printf 'core %s ReleaseSafe\nconsumer %s ReleaseSafe\n' "$other" "$other" | diff - "$work/prepared.log"
 
 rm "$work/prepared.log"
-dotnet build engine/engine.csproj > "$work/engine.log" 2>&1 || { cat "$work/engine.log"; exit 1; }
-test "$(grep -c '^engine ' "$work/prepared.log")" = 1
+dotnet build consumer/consumer.csproj > "$work/consumer.log" 2>&1 || { cat "$work/consumer.log"; exit 1; }
+test "$(grep -c '^consumer ' "$work/prepared.log")" = 1
 
 mkdir -p "$work/late/sources"
 project late Exe '<ProjectReference Include="../tool/tool.csproj" Host="true" />
