@@ -66,7 +66,7 @@ plus a thin hand-written layer where the semantics need it. Its public surface s
 
 | Module | Contents | Built on |
 |---|---|---|
-| `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
+| `Std.Mem` | `Copy`, `Set`, `Eql`; extension members on `Span<T>` and `ReadOnlySpan<T>` with the meaning of C#'s span extensions: `IndexOf` and `LastIndexOf` of an element or a span (the element index, `-1` when absent), `StartsWith`, `EndsWith`; `Swap`, `AllocError`, `AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>` | CΔ loops, so that they run at comptime and on freestanding targets |
 | `Std.Heap` | `PageAllocator`, `CAllocator` (`malloc`, `realloc`, `free`), `FixedBufferAllocator`, `ArenaAllocator`, `VirtualArenaAllocator` ([below](#virtual-arena)), `DebugAllocator` | the OS page API, libc |
 | `Std.Collections` | `List<T>` (growable array), `Dictionary<TKey, TValue>` and `HashSet<T>` (keys compared and hashed by the std's [equality](#equality) and [hashing](#hashing)), `Dictionary<TKey, TValue, TComparer>` and `HashSet<T, TComparer>` with an `IEqualityComparer<T>` given at construction, `Queue<T>`, `Stack<T>`, `Pool<T>` (slots addressed by a `Handle<T>` of the slot's address and a generation, through which a `[Handled]` struct is used as its own value; a stale handle panics at its access, [language/memory.md](language/memory.md#handles)); every growing operation takes the allocator given at construction and panics when memory runs out, `EnsureCapacity` returns a `Result`, and `Add` within the reserved capacity never allocates (D026) | itself |
 | `Std.Text` | `StringBuilder` (a struct over an allocator, with an interpolated string handler for `Append($"...")`, `ToString()` giving a `string` over its buffer); extension members on `string`: `StartsWith`, `EndsWith`, `Contains`, `Split`, `SplitOnce`, `EnumerateLines`, `Trim`, `EqualsIgnoreCase`; `FromUtf8` validation; `string.Concat(allocator, ...)`, `ToUpper(allocator)`, `ToLower(allocator)`; static extensions `int.Parse(string)` and the other numeric types returning `Result`; `Ascii`; formatting of integers and floats | itself, since formatting runs at comptime |
@@ -211,10 +211,6 @@ public static class Mem
     public static void Set<T>(Span<T> destination, T value);
     public static bool Eql<T>(ReadOnlySpan<T> a, ReadOnlySpan<T> b);
     public static void Swap<T>(ref T a, ref T b);
-    public static T* Create<T>(IAllocator allocator) where T : unmanaged;
-    public static Result<Void, AllocError> TryCreate<T>(IAllocator allocator, out T* value)
-        where T : unmanaged;
-    public static void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged;
     public static Span<T> AllocSpan<T>(IAllocator allocator, int length);
     public static Result<Span<T>, AllocError> TryAllocSpan<T>(IAllocator allocator, int length);
     public static void FreeSpan<T>(IAllocator allocator, ReadOnlySpan<T> span);
@@ -241,11 +237,9 @@ public static class Sorting
 ```
 
 `Copy` and `Set` keep the order of .NET's `CopyTo` and `Fill`, source before destination; a
-destination shorter than the source is illegal behavior. `Create<T>` gives its pointer through `out`
-because a pointer type is not a type argument in C#, so it cannot be the value of a `Result`.
-`Create<T>` returns its pointer, which a `Result` cannot hold, and `TryCreate<T>`
-gives it through `out` for that reason. `Destroy` and `FreeSpan` give memory back to the allocator that made it, which is the caller's to
-pass.
+destination shorter than the source is illegal behavior. `FreeSpan` gives memory back to the
+allocator that made it, which is the caller's to pass. An object that lasts is a `Handle<T>` of a
+`Pool<T>` ([Std.Collections](#stdcollections)), and a block is a span from `AllocSpan<T>` (D386).
 
 `Sort` and `BinarySearch` are .NET's members of `MemoryExtensions` on spans. `Sort` sorts in
 place, allocates nothing and is not stable, as .NET's is; a comparer that is a struct is called
@@ -703,6 +697,7 @@ public static class Directory
 
     public struct Enumerator : IDisposable
     {
+        public static Result<Enumerator, IoError> Open(string path);
         public Result<DirectoryEntry?, IoError> Next();
         public void Dispose();
     }
@@ -997,7 +992,6 @@ any other mode the call and its arguments are removed. `Assert` carries
 ```csharp
 public struct CString
 {
-    public byte* Pointer;
     public ReadOnlySpan<byte> AsSpan();
     public void Free(IAllocator allocator);
     public static implicit operator CString(string constant);
@@ -1007,7 +1001,7 @@ public struct CString
 public static class CInterop
 {
     public static ref int Errno();
-    public static Span<TElement> Flexible<TStruct, TElement>(TStruct* value, int length)
+    public static Span<TElement> Flexible<TStruct, TElement>(ref TStruct value, int length)
         where TStruct : unmanaged where TElement : unmanaged;
 
     extension(string value)
@@ -1022,7 +1016,7 @@ A `CString` converts implicitly to `string`, a view of its bytes up to the NUL, 
 `ToCString` copies the bytes and a terminator into memory from the allocator, and `Free` gives a
 `CString` made so back to it. `Errno()` is the C `errno` of the calling thread as a reference, read
 and written as in C. `Flexible` gives the `length` elements of the flexible array member of
-`*value`, which start at the first offset after the last field of `TStruct` aligned for `TElement`,
+`value`, which start at the first offset after the last field of `TStruct` aligned for `TElement`,
 as C places them. It is CΔ over `TypeInfo`, which describes that member as the last of the `Fields`
 ([language/comptime.md](language/comptime.md#comptime-only-values)); a `TStruct` without one, or
 with another element type, is `CompileError`.
@@ -1149,7 +1143,7 @@ and no formatting:
 
 | Member | Signature |
 |---|---|
-| `Std.C.CString` | `struct CString { public byte* Pointer; public ReadOnlySpan<byte> AsSpan(); }`, the bytes before the NUL |
+| `Std.C.CString` | `struct CString { public ReadOnlySpan<byte> AsSpan(); }`, the bytes before the NUL |
 | `Std.Process.Args` | `static ReadOnlySpan<CString> Args()`, `argv` as stored by the entry point; from M4 it returns `ReadOnlySpan<string>` |
 | `Std.Process.Exit` | `static void Exit(int code)`, never returns |
 | `Std.Debug.Print` | `static void Print(ReadOnlySpan<byte> text)`, to standard error |
@@ -1196,7 +1190,8 @@ its formatter receives the empty span.
 | `bool` | `True`, `False`, as .NET writes them | |
 | `string`, a span of `byte`, a `char`, a `Rune` | the text itself, without quotes | |
 | enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
-| a struct | `Name { Field = value, ... }` with the type's `Name`, the fields in declaration order and those whose name starts with `_` left out, as C# writes a record; `Name { }` without fields | |
+| a record struct | `Name { Member = value, ... }` with the type's `Name` and its public fields and properties in declaration order, as C# writes a record; `Name { }` without any | |
+| another struct | the full name of its type, as C# writes a struct that does not override `ToString` | |
 | a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
 | a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
 | an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |

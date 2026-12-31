@@ -74,7 +74,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD0016 | a `dotnet` command or template that CΔ does not have; the note says why | [dotnet-parity.md](dotnet-parity.md) |
 | CD1000 | the C# construct `<construct>` is not part of CΔ | [../language/subset.md](../language/subset.md) |
 | CD1001 | classes are not part of CΔ; use a struct, or a static class for a module | [../language/subset.md](../language/subset.md#types) |
-| CD1002 | records are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
+| CD1002 | record classes are not part of CΔ | [../language/subset.md](../language/subset.md#types) |
 | CD1003 | inheritance modifiers and `base` are not part of CΔ | [../language/subset.md](../language/subset.md#members) |
 | CD1004 | a property cannot be of type `Result`; what can fail is a method | [../language/subset.md](../language/subset.md#members) |
 | CD1005 | indexers have only a getter | [../language/subset.md](../language/subset.md#members) |

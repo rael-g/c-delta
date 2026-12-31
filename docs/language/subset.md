@@ -59,7 +59,7 @@ including the std, cannot declare them.
 
 | Feature | Status |
 |---|---|
-| `struct`, `readonly struct`, `ref struct`, `record struct` | `struct`, `readonly struct`, `ref struct` kept; `record struct` removed. `CD1002` |
+| `struct`, `readonly struct`, `ref struct`, `record struct`, `readonly record struct` | Kept; a record struct generates its constructor, properties, equality, hash, `with`, `Deconstruct` and text as in C# (D385) |
 | `static class` | Kept: a module of functions and globals, never instantiated |
 | Other `class` declarations | Removed. `CD1001` |
 | Classes deriving from `System.Attribute` | Kept: they exist only as compile-time metadata |
@@ -109,7 +109,7 @@ including the std, cannot declare them.
 | Operators: unary `+ - ! ~`; binary `+ - * / % & \| ^ << >> >>>`; `== != < > <= >=`; their `checked` forms | Kept: a call to the operator method (D143) |
 | Explicit conversion operators, and their `checked` forms | Kept: a cast is written at every use |
 | Implicit conversion operators; operators `true`, `false`, `++`, `--`; compound assignment operators | Removed. `CD1007`; the implicit operators kept are those of `CString` in the std: from a constant `string`, checked by `CD1032`, and to `string`, a view up to the NUL |
-| `Deconstruct` methods | Removed: tuples deconstruct natively. `CD1024` |
+| `Deconstruct` methods | Removed: tuples deconstruct natively, and a record struct through the `Deconstruct` it generates. `CD1024` |
 | `abstract`, `virtual`, `override`, `sealed`, `protected`, `base`, `new` as a modifier | Removed. `CD1003` |
 | `public`, `internal`, `private` on types and methods, `file` | Kept: visibility, see [modules-build.md](modules-build.md) |
 | `extern` methods | Kept: C functions, see [c-interop.md](c-interop.md) |

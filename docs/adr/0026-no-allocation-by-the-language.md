@@ -8,6 +8,8 @@ Accepted
 
 Amended by [308. Panics on running out of memory](0308-panics-on-running-out-of-memory.md)
 
+Amended by [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
+
 ## Context
 
 Memory rarely runs out where most code runs, so making every growth fallible is noise; code that
