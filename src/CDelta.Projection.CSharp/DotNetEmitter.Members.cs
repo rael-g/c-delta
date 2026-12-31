@@ -298,6 +298,12 @@ internal sealed partial class DotNetEmitter
         }
         else
         {
+            if (IsMappedValue(returned) && !IsProjectedStruct(returned) && _module.Types[returned.Index].Kind != TypeKind.Ptr && trampoline.After.Count == 0)
+            {
+                body.Add(trampoline.ReturnType + " " + ResultLocal + " = " + call + ";");
+                call = ResultLocal;
+            }
+
             body.Add("return " + CallbackResult(returned, call) + ";");
             fallback = item.Status is { } status ? StatusReturn(rawReturn, status.FirstError) : "return default;";
         }
