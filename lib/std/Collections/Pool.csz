@@ -1,0 +1,573 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+
+namespace Std;
+
+#if OS_WINDOWS || ((OS_LINUX || OS_MACOS || OS_FREEBSD) && LINK_LIBC)
+internal static class PoolBlocks
+{
+    public const bool Mapped = true;
+    public const nuint Granularity = 65536;
+}
+#else
+internal static class PoolBlocks
+{
+    public const bool Mapped = false;
+    public const nuint Granularity = 4096;
+}
+
+internal unsafe struct PoolBlock
+{
+    public PoolBlock* Next;
+    public nuint Length;
+}
+
+internal static unsafe class PoolCache<T>
+{
+    private static PoolBlock* _first;
+    private static int _lock;
+
+    public static void Put(byte* start, nuint length)
+    {
+        PoolBlock* cached = (PoolBlock*)start;
+        cached->Length = length;
+        SpinLock.Enter(ref _lock);
+        cached->Next = _first;
+        _first = cached;
+        SpinLock.Exit(ref _lock);
+    }
+
+    public static byte* Take(nuint needed, nuint* length)
+    {
+        SpinLock.Enter(ref _lock);
+        PoolBlock* before = null;
+        PoolBlock* found = _first;
+        while (found != null && found->Length < needed)
+        {
+            before = found;
+            found = found->Next;
+        }
+
+        if (found != null)
+        {
+            if (before == null)
+            {
+                _first = found->Next;
+            }
+            else
+            {
+                before->Next = found->Next;
+            }
+
+            *length = found->Length;
+        }
+
+        SpinLock.Exit(ref _lock);
+        return (byte*)found;
+    }
+}
+#endif
+
+internal struct PoolExtent
+{
+    public nuint Start;
+    public nuint Length;
+}
+
+internal unsafe struct RawHandle
+{
+    public byte* Slot;
+    public ulong Generation;
+}
+
+internal static unsafe class PoolSlot
+{
+    public const ulong Retired = 0;
+    public const nint RetiredMark = -1;
+    public const nuint HeaderSize = 16;
+    public const int GenerationOffset = 8;
+
+    public static ulong* Generation(byte* slot) => (ulong*)(slot - GenerationOffset);
+
+    public static nint* Borrows(byte* slot) => (nint*)(slot - (int)HeaderSize);
+
+    public static bool Live(byte* slot) => (*Generation(slot) & 1) != 0;
+}
+
+/// <summary>Slots of <c>T</c> reached by <c>Handle&lt;T&gt;</c>; a slot never moves, so the pool grows by blocks, and it must be disposed.</summary>
+public unsafe struct Pool<T> : IDisposable
+{
+    private List<PoolExtent> _blocks;
+    private byte* _free;
+    private int _count;
+    private int _capacity;
+    private int _version;
+    private IAllocator _allocator;
+
+    /// <summary>Makes an empty pool that keeps its block table with <c>allocator</c>.</summary>
+    public Pool(IAllocator allocator)
+    {
+        _blocks = new List<PoolExtent>(allocator);
+        _allocator = allocator;
+        _free = null;
+        _count = 0;
+        _capacity = 0;
+        _version = 0;
+    }
+
+    /// <summary>Returns the number of live slots.</summary>
+    public readonly int Count => _count;
+
+    private static nuint Pad => (nuint)TypeInfo.Of<T>().Alignment > PoolSlot.HeaderSize ? (nuint)TypeInfo.Of<T>().Alignment : PoolSlot.HeaderSize;
+
+    private static nuint Stride => Raw.AlignUp(Pad + ((nuint)Unsafe.SizeOf<T>() > (nuint)sizeof(nuint) ? (nuint)Unsafe.SizeOf<T>() : (nuint)sizeof(nuint)), Pad);
+
+    /// <summary>Puts <c>item</c> in a slot and returns the handle that reaches it; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public Handle<T> Add(T item)
+    {
+        if (_free == null && !EnsureCapacity(_capacity + 1).TryGet(out _, out _))
+        {
+            Storage.OutOfMemory();
+        }
+
+        byte* slot = _free;
+        _free = *(byte**)slot;
+        ulong generation = *PoolSlot.Generation(slot) + 1;
+        Unsafe.As<byte, T>(ref *slot) = item;
+        *PoolSlot.Generation(slot) = generation;
+        _count++;
+        _version++;
+
+        Handle<T> handle = default;
+        ref RawHandle raw = ref Unsafe.As<Handle<T>, RawHandle>(ref handle);
+        raw.Slot = slot;
+        raw.Generation = generation;
+        return handle;
+    }
+
+    /// <summary>Returns whether <c>handle</c> reaches a live slot of this pool.</summary>
+    public readonly bool Contains(Handle<T> handle) => Find(handle) != null;
+
+    /// <summary>Frees the slot <c>handle</c> reaches and returns <c>true</c>, or <c>false</c> when it reaches none; a slot borrowed by a call panics.</summary>
+    public bool Remove(Handle<T> handle)
+    {
+        byte* slot = Find(handle);
+        if (slot == null)
+        {
+            return false;
+        }
+
+        if (*PoolSlot.Borrows(slot) != 0)
+        {
+            throw Panic("handle in use"u8);
+        }
+
+        ulong generation = *PoolSlot.Generation(slot);
+        _count--;
+        _version++;
+        if (generation == ulong.MaxValue)
+        {
+            *PoolSlot.Generation(slot) = PoolSlot.Retired;
+            *PoolSlot.Borrows(slot) = PoolSlot.RetiredMark;
+            return true;
+        }
+
+        *PoolSlot.Generation(slot) = generation + 1;
+        *(byte**)slot = _free;
+        _free = slot;
+        return true;
+    }
+
+    /// <summary>Reserves room for <c>capacity</c> live slots and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
+    public Result<int, AllocError> EnsureCapacity(int capacity)
+    {
+        while (_capacity < capacity)
+        {
+            if (!Grow(capacity - _capacity > _capacity ? capacity - _capacity : _capacity).TryGet(out _, out AllocError error))
+            {
+                return error;
+            }
+        }
+
+        return _capacity;
+    }
+
+    private Result<Void, AllocError> Grow(int wanted)
+    {
+        nuint stride = Stride;
+        nuint pad = Pad;
+        if ((nuint)wanted > (nuint)int.MaxValue / stride)
+        {
+            return AllocError.OutOfMemory;
+        }
+
+        nuint length = Raw.AlignUp((nuint)wanted * stride + pad, PoolBlocks.Granularity);
+        if (!_blocks.TryEnsureCapacity(_blocks.Count + 1).TryGet(out _, out AllocError refused))
+        {
+            return refused;
+        }
+
+        byte* start = null;
+#if OS_WINDOWS || ((OS_LINUX || OS_MACOS || OS_FREEBSD) && LINK_LIBC)
+        start = PageAllocator.Map(length, pad);
+#else
+        nuint held = 0;
+        start = PoolCache<T>.Take(length, &held);
+        if (start != null)
+        {
+            length = held;
+        }
+        else if (_allocator.Alloc(length, pad).TryGet(out Span<byte> block, out _))
+        {
+            Mem.Set<byte>(block, 0);
+            start = Raw.Start(block);
+        }
+#endif
+        if (start == null)
+        {
+            return AllocError.OutOfMemory;
+        }
+
+        _ = _blocks.AddWithinCapacity(new PoolExtent { Start = (nuint)start, Length = length });
+        int slots = (int)((length - pad) / stride);
+        for (int i = slots - 1; i >= 0; i--)
+        {
+            byte* slot = start + pad + (nuint)i * stride + pad;
+            if (*PoolSlot.Borrows(slot) != PoolSlot.RetiredMark)
+            {
+                *(byte**)slot = _free;
+                _free = slot;
+            }
+        }
+
+        _capacity += slots;
+        return default;
+    }
+
+    private readonly byte* Find(Handle<T> handle)
+    {
+        RawHandle raw = Unsafe.As<Handle<T>, RawHandle>(ref handle);
+        if (raw.Slot == null || (raw.Generation & 1) == 0)
+        {
+            return null;
+        }
+
+        nuint stride = Stride;
+        nuint pad = Pad;
+        nuint at = (nuint)raw.Slot;
+        foreach (PoolExtent block in _blocks.AsSpan())
+        {
+            nuint first = block.Start + pad + pad;
+            if (at >= first && at < block.Start + block.Length && (at - first) % stride == 0)
+            {
+                return *PoolSlot.Generation(raw.Slot) == raw.Generation ? raw.Slot : null;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Returns an enumerator over the live slots.</summary>
+    public Enumerator GetEnumerator()
+    {
+        fixed (int* current = &_version)
+        {
+            return new Enumerator
+            {
+                _blocks = _blocks.AsSpan(),
+                _current = current,
+                _expected = _version,
+                _stride = Stride,
+                _pad = Pad,
+                _block = 0,
+                _index = -1,
+                _slot = null,
+            };
+        }
+    }
+
+    /// <summary>Gives up every slot: a handle that remains reaches no live slot. A slot borrowed by a call panics.</summary>
+    public void Dispose()
+    {
+        nuint stride = Stride;
+        nuint pad = Pad;
+        foreach (PoolExtent block in _blocks.AsSpan())
+        {
+            byte* start = (byte*)block.Start;
+            int slots = (int)((block.Length - pad) / stride);
+            for (int i = 0; i < slots; i++)
+            {
+                byte* slot = start + pad + (nuint)i * stride + pad;
+                if (!PoolSlot.Live(slot))
+                {
+                    continue;
+                }
+
+                if (*PoolSlot.Borrows(slot) != 0)
+                {
+                    throw Panic("handle in use"u8);
+                }
+
+                ulong generation = *PoolSlot.Generation(slot);
+                *PoolSlot.Generation(slot) = generation == ulong.MaxValue ? PoolSlot.Retired : generation + 1;
+                *PoolSlot.Borrows(slot) = generation == ulong.MaxValue ? PoolSlot.RetiredMark : 0;
+            }
+
+#if OS_WINDOWS || ((OS_LINUX || OS_MACOS || OS_FREEBSD) && LINK_LIBC)
+            PageAllocator.Retire(start, block.Length);
+#else
+            PoolCache<T>.Put(start, block.Length);
+#endif
+        }
+
+        _blocks.Dispose();
+        _free = null;
+        _count = 0;
+        _capacity = 0;
+        _version++;
+    }
+
+    /// <summary>The enumerator of the live slots of a pool.</summary>
+    public struct Enumerator
+    {
+        internal Span<PoolExtent> _blocks;
+        internal int* _current;
+        internal int _expected;
+        internal nuint _stride;
+        internal nuint _pad;
+        internal int _block;
+        internal int _index;
+        internal byte* _slot;
+
+        /// <summary>A reference to the current slot.</summary>
+        public readonly ref T Current => ref Unsafe.As<byte, T>(ref *_slot);
+
+        /// <summary>Advances to the next live slot and returns whether there is one.</summary>
+        public bool MoveNext()
+        {
+            Storage.CheckVersion(_current, _expected);
+            while (_block < _blocks.Length)
+            {
+                PoolExtent block = _blocks[_block];
+                _index++;
+                if ((nuint)_index >= (block.Length - _pad) / _stride)
+                {
+                    _block++;
+                    _index = -1;
+                    continue;
+                }
+
+                _slot = (byte*)block.Start + _pad + (nuint)_index * _stride + _pad;
+                if (PoolSlot.Live(_slot))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}
+
+static unsafe class PoolTests
+{
+    private const int ManySlots = 20000;
+
+    private static RawHandle Parts(Handle<long> handle) => Unsafe.As<Handle<long>, RawHandle>(ref handle);
+
+    private static Handle<long> Forged(byte* slot, ulong generation)
+    {
+        Handle<long> handle = default;
+        ref RawHandle parts = ref Unsafe.As<Handle<long>, RawHandle>(ref handle);
+        parts.Slot = slot;
+        parts.Generation = generation;
+        return handle;
+    }
+
+    [Test]
+    static Result AHandleIsSixteenBytes() => Assert.Equal(16, Unsafe.SizeOf<Handle<long>>());
+
+    [Test]
+    static Result ANewPoolIsEmptyAndItsDefaultHandleIsStale()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 0);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
+        Assert.Equal(0, pool.Count).Try();
+        Assert.False(pool.Contains(default)).Try();
+        Assert.False(pool.Remove(default)).Try();
+        pool.Dispose();
+        return Assert.Equal(0, counting.Allocations);
+    }
+
+    [Test]
+    static Result RemovingMakesAHandleStaleForGood()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> first = pool.Add(1);
+        Assert.True(pool.Contains(first)).Try();
+        Assert.True(pool.Remove(first)).Try();
+        Assert.False(pool.Contains(first)).Try();
+        Assert.False(pool.Remove(first)).Try();
+        Handle<long> second = pool.Add(2);
+        Assert.True(Parts(second).Slot == Parts(first).Slot).Try();
+        Assert.False(pool.Contains(first)).Try();
+        Assert.True(pool.Contains(second)).Try();
+        Assert.Equal(1, pool.Count).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ALiveSlotNeverHasGenerationZeroAndSlotsNeverMove()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> first = pool.Add(7);
+        byte* slot = Parts(first).Slot;
+        for (int i = 0; i < ManySlots; i++)
+        {
+            Assert.True(Parts(pool.Add(i)).Generation != 0).Try();
+        }
+
+        Assert.True(Parts(first).Slot == slot).Try();
+        Assert.True(pool.Contains(first)).Try();
+        Assert.Equal(ManySlots + 1, pool.Count).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ForEachVisitsTheLiveSlotsByRef()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        _ = pool.Add(1);
+        Handle<long> gone = pool.Add(2);
+        Handle<long> kept = pool.Add(3);
+        _ = pool.Remove(gone);
+        foreach (ref long value in pool)
+        {
+            value *= 10;
+        }
+
+        long sum = 0;
+        foreach (ref long value in pool)
+        {
+            sum += value;
+        }
+
+        Assert.Equal(40L, sum).Try();
+        Assert.True(pool.Contains(kept)).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "collection modified during enumeration")]
+    static void RemovingWhileEnumeratingPanics()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> first = pool.Add(1);
+        foreach (ref long value in pool)
+        {
+            _ = pool.Remove(first);
+        }
+    }
+
+    [Test]
+    static Result EnsureCapacityReservesSoThatAddDoesNotAllocate()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 1);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
+        int reached = Assert.Ok(pool.EnsureCapacity(100)).Try();
+        Assert.True(reached >= 100).Try();
+        int allocations = counting.Allocations;
+        for (int i = 0; i < 100; i++)
+        {
+            _ = pool.Add(i);
+        }
+
+        Assert.Equal(allocations, counting.Allocations).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result EnsureCapacityReportsOutOfMemory()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 0);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref failing));
+        Assert.True(pool.EnsureCapacity(1).IsError).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "out of memory")]
+    static void AddPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 0);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref failing));
+        _ = pool.Add(1);
+    }
+
+    [Test]
+    static Result ASlotAtTheLastGenerationIsRetired()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> handle = pool.Add(1);
+        byte* slot = Parts(handle).Slot;
+        *PoolSlot.Generation(slot) = ulong.MaxValue;
+        Handle<long> last = Forged(slot, ulong.MaxValue);
+        Assert.True(pool.Remove(last)).Try();
+        Assert.False(pool.Contains(last)).Try();
+        Assert.Equal(0, (int)*PoolSlot.Generation(slot)).Try();
+        Assert.True(Parts(pool.Add(2)).Slot != slot).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AHandleOfAnotherPoolIsNotContained()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        var other = new Pool<long>(Testing.Allocator);
+        Handle<long> handle = other.Add(1);
+        _ = pool.Add(1);
+        Assert.False(pool.Contains(handle)).Try();
+        Assert.False(pool.Remove(handle)).Try();
+        pool.Dispose();
+        other.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AHandleThatOutlivedItsPoolReadsGenerationZero()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> handle = pool.Add(1);
+        pool.Dispose();
+        Assert.False(pool.Contains(handle)).Try();
+        ulong generation = *PoolSlot.Generation(Parts(handle).Slot);
+#if OS_WINDOWS || ((OS_LINUX || OS_MACOS || OS_FREEBSD) && LINK_LIBC)
+        return Assert.Equal(0, (int)generation);
+#else
+        return Assert.True(generation != Parts(handle).Generation);
+#endif
+    }
+
+    [Test(Panics = "handle in use")]
+    static void RemovingABorrowedSlotPanics()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> handle = pool.Add(1);
+        *PoolSlot.Borrows(Parts(handle).Slot) = 1;
+        _ = pool.Remove(handle);
+    }
+
+    [Test(Panics = "handle in use")]
+    static void DisposingWithABorrowedSlotPanics()
+    {
+        var pool = new Pool<long>(Testing.Allocator);
+        Handle<long> handle = pool.Add(1);
+        *PoolSlot.Borrows(Parts(handle).Slot) = 1;
+        pool.Dispose();
+    }
+}

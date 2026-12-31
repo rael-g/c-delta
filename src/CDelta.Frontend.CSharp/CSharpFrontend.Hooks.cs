@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp.Rules;
 using System.Collections.Immutable;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
@@ -31,7 +32,7 @@ public sealed partial class CSharpFrontend
 
         _types.HookView = view;
         foreach (INamedTypeSymbol type in TypesOfAssembly()
-            .Where(type => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _compilation.Assembly) && type.Locations.Any(location => location.IsInSource))
+            .Where(type => SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, _compilation.Assembly) && type.Locations.Any(location => location.IsInSource && location.SourceTree!.FilePath != HandledMembers.Path))
             .OrderBy(type => type.Locations[0].SourceTree!.FilePath, StringComparer.Ordinal)
             .ThenBy(type => type.Locations[0].SourceSpan.Start))
         {

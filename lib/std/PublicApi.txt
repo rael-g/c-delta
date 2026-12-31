@@ -66,6 +66,7 @@ Std._SinkKind.Stream = 2
 Std._SinkKind.Writer = 1
 bool Std.IFormattable.IsValidFormat(System.ReadOnlySpan<byte> format)
 public (string Before, string After)? Std.Text.extension(string).SplitOnce(string separator)
+public CDelta.Handle<T> Std.Pool<T>.Add(T item)
 public CDelta.Result Std.AllocatorHandler.Finish()
 public CDelta.Result Std.BufferHandler.Finish()
 public CDelta.Result Std.BufferedReader<T>.ReadExactly(System.Span<byte> buffer)
@@ -113,6 +114,7 @@ public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.TryEnsure
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.TryEnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.TryEnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.List<T>.TryEnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.Pool<T>.EnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.StringBuilder.TryEnsureCapacity(int capacity)
 public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
 public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
@@ -150,6 +152,8 @@ public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
 public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
+public Std.Pool<T>.Enumerator Std.Pool<T>.GetEnumerator()
+public Std.Pool<T>.Pool(CDelta.IAllocator allocator)
 public Std.Sorting.extension<T>(System.ReadOnlySpan<T>)
 public Std.Sorting.extension<T>(System.ReadOnlySpan<T>) where T : System.IComparable<T>
 public Std.Sorting.extension<T>(System.Span<T>)
@@ -219,6 +223,8 @@ public bool Std.HashSet<T>.Enumerator.MoveNext()
 public bool Std.HashSet<T>.Remove(T item)
 public bool Std.List<T>.Enumerator.MoveNext()
 public bool Std.List<T>.Remove(T item)
+public bool Std.Pool<T>.Enumerator.MoveNext()
+public bool Std.Pool<T>.Remove(CDelta.Handle<T> handle)
 public bool Std.ProcessStartInfo.RedirectStandardError
 public bool Std.ProcessStartInfo.RedirectStandardInput
 public bool Std.ProcessStartInfo.RedirectStandardOutput
@@ -291,6 +297,7 @@ public readonly T Std.HashSet<T, TComparer>.Enumerator.Current { get; }
 public readonly T Std.HashSet<T>.Enumerator.Current { get; }
 public readonly T Std.List<T>.Enumerator.Current { get; }
 public readonly bool Std.List<T>.Contains(T item)
+public readonly bool Std.Pool<T>.Contains(CDelta.Handle<T> handle)
 public readonly int Std.Dictionary<TKey, TValue, TComparer>.Count { get; }
 public readonly int Std.Dictionary<TKey, TValue>.Count { get; }
 public readonly int Std.HashSet<T, TComparer>.Count { get; }
@@ -298,8 +305,10 @@ public readonly int Std.HashSet<T>.Count { get; }
 public readonly int Std.List<T>.Capacity { get; }
 public readonly int Std.List<T>.Count { get; }
 public readonly int Std.List<T>.IndexOf(T item)
+public readonly int Std.Pool<T>.Count { get; }
 public readonly int Std.StringBuilder.Capacity { get; }
 public readonly int Std.StringBuilder.Length { get; }
+public readonly ref T Std.Pool<T>.Enumerator.Current { get; }
 public readonly string Std.StringBuilder.AsString()
 public readonly string Std.StringLineEnumerator.Current { get; }
 public readonly string Std.StringSplitEnumerator.Current { get; }
@@ -482,6 +491,8 @@ public struct Std.KeyValuePair<TKey, TValue>
 public struct Std.List<T> : interface System.IDisposable
 public struct Std.List<T>.Enumerator
 public struct Std.PageAllocator : interface CDelta.IAllocator
+public struct Std.Pool<T> : interface System.IDisposable
+public struct Std.Pool<T>.Enumerator
 public struct Std.Process : interface System.IDisposable
 public struct Std.ProcessStartInfo
 public struct Std.StringBuilder : interface Std.IWriter, interface System.IDisposable
@@ -522,6 +533,7 @@ public void Std.List<T>.RemoveAt(int index)
 public void Std.List<T>.RemoveRange(int index, int count)
 public void Std.List<T>.TrimExcess()
 public void Std.PageAllocator.Free(System.ReadOnlySpan<byte> memory)
+public void Std.Pool<T>.Dispose()
 public void Std.Process.Dispose()
 public void Std.Sorting.extension<T>(System.Span<T>).Sort()
 public void Std.Sorting.extension<T>(System.Span<T>).Sort(System.Comparison<T> comparison)

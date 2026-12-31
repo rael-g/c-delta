@@ -1,4 +1,5 @@
 using CDelta.Frontend.CSharp;
+using CDelta.Frontend.CSharp.Rules;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Text;
@@ -36,7 +37,7 @@ internal sealed class EditorWorkspace
             }
         }
 
-        _workspace.TryApplyChanges(solution);
+        _workspace.TryApplyChanges(Handled(solution));
     }
 
     /// <summary>The document of a file of the package being edited, or null.</summary>
@@ -82,7 +83,31 @@ internal sealed class EditorWorkspace
 
         _main = ProjectId.CreateNewId(inputs.Package);
         solution = Add(solution, _main, inputs.Package, inputs.Sources, inputs.Dependencies.Select(package => projects[package.Name]), corelib, parse, options);
-        _workspace.TryApplyChanges(solution);
+        _workspace.TryApplyChanges(Handled(solution));
+    }
+
+    private static Solution Handled(Solution solution)
+    {
+        foreach (ProjectId id in solution.GetProjectDependencyGraph().GetTopologicallySortedProjects())
+        {
+            Project project = solution.GetProject(id)!;
+            string? source = HandledMembers.Source((CSharpCompilation)project.GetCompilationAsync().GetAwaiter().GetResult()!);
+            Document? held = project.Documents.FirstOrDefault(document => document.FilePath == HandledMembers.Path);
+            if (held is null && source is not null)
+            {
+                solution = solution.AddDocument(DocumentId.CreateNewId(id), HandledMembers.Path, SourceText.From(source), filePath: HandledMembers.Path);
+            }
+            else if (held is not null && source is null)
+            {
+                solution = solution.RemoveDocument(held.Id);
+            }
+            else if (held is not null && held.GetTextAsync().GetAwaiter().GetResult().ToString() != source)
+            {
+                solution = solution.WithDocumentText(held.Id, SourceText.From(source!));
+            }
+        }
+
+        return solution;
     }
 
     private Solution Add(

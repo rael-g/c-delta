@@ -1,0 +1,124 @@
+using Std;
+
+public struct Point
+{
+    public int X;
+    public void Move(int by) => X += by;
+}
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+    public readonly int Born;
+    public Point Position;
+    public Handle<Enemy> Target;
+    private int _mana;
+
+    public Enemy(int born)
+    {
+        this = default;
+        Born = born;
+    }
+
+    public int Speed { get; set; }
+
+    public int Mana
+    {
+        readonly get => _mana;
+        set => _mana = value;
+    }
+
+    public readonly int Twice => Health * 2;
+
+    public void TakeDamage(int amount = 1) => Health -= amount;
+
+    public readonly int Sum(params ReadOnlySpan<int> extra)
+    {
+        int total = Health;
+        foreach (int each in extra) total += each;
+        return total;
+    }
+
+    public void Fill(out int health, ref int sink)
+    {
+        health = Health;
+        sink += Born;
+    }
+
+    public readonly T Echo<T>(T value) => value;
+}
+
+[Handled]
+public struct Node<T>
+{
+    public T Value;
+    public void Set(T value) => Value = value;
+    public readonly T Get() => Value;
+}
+
+public static class Program
+{
+    static void Require(bool condition, int code)
+    {
+        if (!condition)
+        {
+            Console.WriteLine($"{code}");
+            throw Panic("check failed"u8);
+        }
+    }
+
+    static int One() => 1;
+
+    public static int Main()
+    {
+        var pages = DebugAllocator.Pages();
+        IAllocator allocator = Interface<IAllocator>.Of(ref pages);
+        using var enemies = new Pool<Enemy>(allocator);
+        Handle<Enemy> boss = enemies.Add(new Enemy(7) { Health = 500 });
+        boss.Target = enemies.Add(new Enemy(1) { Health = 30 });
+
+        boss.Health -= 10;
+        boss.Health++;
+        ++boss.Health;
+        boss.Health += One() > 0 ? 1 : 2;
+        boss.Health = One() > 0 ? boss.Health + 1 : 0;
+        Require(boss.Health == 494, 1);
+        boss.TakeDamage(4);
+        boss.TakeDamage();
+        Require(boss.Health == 489, 2);
+        Require(boss.Born == 7, 3);
+        boss.Position.X = 3;
+        boss.Position.X += 2;
+        boss.Position.Move(5);
+        Require(boss.Position.X == 10, 4);
+        boss.Speed = 4;
+        boss.Speed += 2;
+        boss.Speed++;
+        Require(boss.Speed == 7, 5);
+        boss.Mana = 9;
+        boss.Mana -= 3;
+        Require(boss.Mana == 6, 6);
+        Require(boss.Twice == 978, 7);
+        Require(boss.Sum(1, 2) == 492, 8);
+        int health;
+        int sink = 1;
+        boss.Fill(out health, ref sink);
+        Require(health == 489 && sink == 8, 9);
+        Require(boss.Echo(5) == 5, 10);
+        boss.Target.Health -= 5;
+        boss.Target.TakeDamage(5);
+        Require(boss.Target.Health == 20, 11);
+        Require(boss is { Health: 489, Speed: 7 }, 12);
+        (boss.Health, boss.Speed) = (1, 2);
+        Require(boss.Health == 1 && boss.Speed == 2, 13);
+
+        using var nodes = new Pool<Node<long>>(allocator);
+        Handle<Node<long>> node = nodes.Add(default);
+        node.Set(4);
+        node.Value += node.Get();
+        Require(node.Value == 8, 14);
+        Require(Unsafe.SizeOf<Handle<Enemy>>() == 16, 15);
+        return 0;
+    }
+}

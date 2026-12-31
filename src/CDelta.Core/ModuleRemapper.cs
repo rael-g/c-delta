@@ -340,7 +340,7 @@ internal sealed class ModuleRemapper(Module source, Module destination)
 
         StructDecl declaration = source.Structs[id.Index];
         var created = new StructId(destination.Structs.Count);
-        destination.Structs.Add(declaration);
+        destination.Structs.Add(declaration with { Key = String(declaration.Key), Name = String(declaration.Name) });
         destination.StructsByKey.Add(source.Text(declaration.Key), created);
         _structs.Add(id.Index, created);
 

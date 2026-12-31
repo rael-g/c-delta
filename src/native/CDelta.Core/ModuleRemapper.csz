@@ -352,7 +352,7 @@ public struct ModuleRemapper
             return existing;
         }
 
-        StructId created = Reserve(ref to, declaration, name);
+        StructId created = Reserve(ref to, declaration, name, name);
         IdRange range = AddFields(ref to, fields.AsSpan());
         StructDecl result = declaration;
         result.Key = to.Intern(name);
@@ -386,7 +386,7 @@ public struct ModuleRemapper
 
         StructDecl declaration = from.Structs[id.Index];
         string name = InstanceName(ref to, from.Text(declaration.Key), arguments.AsSpan());
-        StructId created = Reserve(ref to, declaration, name);
+        StructId created = Reserve(ref to, declaration, name, name);
         _ = _structInstances.TryAdd(instanceKey, created);
         _ = Instances.TryAdd(created.Index, new StructOrigin { Source = id, Arguments = arguments });
 
@@ -441,10 +441,14 @@ public struct ModuleRemapper
         return name.AsString();
     }
 
-    private static StructId Reserve(ref Module to, StructDecl declaration, string name)
+    private static StructId Reserve(
+        ref Module to, StructDecl declaration, string name, string display)
     {
         var created = new StructId(to.Structs.Count);
-        to.Structs.Add(declaration);
+        StructDecl placeholder = declaration;
+        placeholder.Key = to.Intern(name);
+        placeholder.Name = to.Intern(display);
+        to.Structs.Add(placeholder);
         _ = to.StructsByKey.TryAdd(to.Text(to.Intern(name)), created);
         return created;
     }
@@ -545,7 +549,8 @@ public struct ModuleRemapper
         }
 
         StructDecl declaration = from.Structs[id.Index];
-        StructId created = Reserve(ref to, declaration, from.Text(declaration.Key));
+        StructId created = Reserve(
+            ref to, declaration, from.Text(declaration.Key), from.Text(declaration.Name));
         _ = _structs.TryAdd(id.Index, created);
 
         List<FieldDecl> fields = Fields(ref host, ref from, ref to, declaration);

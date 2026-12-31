@@ -144,6 +144,7 @@ public CDelta.Error CDelta.Result.Error { get; }
 public CDelta.Error CDelta.Result<T>.Error { get; }
 public CDelta.ExportAttribute.ExportAttribute()
 public CDelta.ExportAttribute.ExportAttribute(string name)
+public CDelta.HandledAttribute.HandledAttribute()
 public CDelta.ImportAttribute.ImportAttribute(params string[] headers)
 public CDelta.InterruptAttribute.InterruptAttribute(CDelta.InterruptKind kind)
 public CDelta.MethodInfo CDelta.TypeInfo.Invoke()
@@ -520,6 +521,7 @@ public readonly readonly struct CDelta.AttributeInfo
 public readonly readonly struct CDelta.Compilation
 public readonly readonly struct CDelta.EnumMemberInfo
 public readonly readonly struct CDelta.FieldInfo
+public readonly readonly struct CDelta.Handle<T>
 public readonly readonly struct CDelta.InputInfo
 public readonly readonly struct CDelta.MethodInfo
 public readonly readonly struct CDelta.ParameterInfo
@@ -551,6 +553,7 @@ public sealed class CDelta.CompileErrorAtCallerAttribute
 public sealed class CDelta.ComptimeAttribute
 public sealed class CDelta.ComptimeQuotaAttribute
 public sealed class CDelta.ExportAttribute
+public sealed class CDelta.HandledAttribute
 public sealed class CDelta.ImportAttribute
 public sealed class CDelta.InterruptAttribute
 public sealed class CDelta.NoAliasAttribute

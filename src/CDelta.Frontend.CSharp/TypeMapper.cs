@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp.Rules;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
 using TypeKind = CDelta.Ir.TypeKind;
@@ -14,6 +15,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     private const string DeclaringTypeField = "declaring";
     private const string MethodIndexField = "index";
     private const int SequentialLayout = 0;
+    private const int HandleSize = 16;
     private const int ExplicitLayout = 2;
     private const int AutoLayout = 3;
 
@@ -122,6 +124,11 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             return existing;
         }
 
+        if (HandledMembers.IsHandle(type))
+        {
+            return HandleStruct(type, location);
+        }
+
         if (type.TypeKind != Microsoft.CodeAnalysis.TypeKind.Struct || (!type.Locations.Any(l => l.IsInSource) && !IsReflectionStruct(type) && !BodyLowerer.IsEqualityComparer(type)))
         {
             throw new UnsupportedConstructException("the type " + type.ToDisplayString() + " is not supported yet", location);
@@ -216,6 +223,31 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         module.Structs[id.Index] = module.Structs[id.Index] with { Declaring = DeclaringOf(type, true) };
+        StructDefined(type, id);
+        return id;
+    }
+
+    private StructId HandleStruct(INamedTypeSymbol type, Location location)
+    {
+        Module module = builder.Module;
+        StructId id = builder.BeginStruct(
+            KeyFor(type),
+            type.ToDisplayString(_nameFormat),
+            SourceSpan.None,
+            Origin.FromSource(module.Intern(Language)),
+            StructLayoutKind.C,
+            0,
+            HandleSize,
+            []);
+        _structs.Add(type, id);
+        module.Structs[id.Index] = module.Structs[id.Index] with { Namespace = NamespaceOf(type) };
+        builder.SetStructTypeParams(id, [.. type.TypeParameters.Select(parameter => parameter.Name)]);
+        TypeId slot = builder.Pointer(Map(type.TypeParameters[0], location), TypeFlags.Nullable | TypeFlags.Many);
+        builder.DefineFields(id,
+        [
+            new FieldDecl(module.Intern("slot"), slot, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset),
+            new FieldDecl(module.Intern("generation"), builder.Primitive(TypeKind.U64), IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset),
+        ]);
         StructDefined(type, id);
         return id;
     }

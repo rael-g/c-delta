@@ -56,6 +56,7 @@ public unsafe struct PageAllocator : IAllocator
     private const uint Reset = 0x80000;
     private const uint NoAccess = 1;
     private const uint ReadWrite = 4;
+    private const uint ReadOnly = 2;
 
     private struct SystemInfo
     {
@@ -157,6 +158,14 @@ public unsafe struct PageAllocator : IAllocator
         return (byte*)committed;
     }
 
+    internal static void Retire(byte* start, nuint size)
+    {
+        if (VirtualFree(start, size, Decommit) != 0)
+        {
+            _ = VirtualAlloc(start, size, Commit, ReadOnly);
+        }
+    }
+
     internal static void Unmap(byte* start, nuint size)
     {
         RegionInfo region;
@@ -180,6 +189,8 @@ public unsafe struct PageAllocator : IAllocator
     private static extern void* mremap(void* address, nuint from, nuint to, int flags);
 #endif
     private const int NoFile = -1;
+    private const int ReadOnly = 1;
+    private const int Fixed = 0x10;
     private const nint Failed = -1;
 
     [DllImport("c")]
@@ -245,6 +256,9 @@ public unsafe struct PageAllocator : IAllocator
     }
 
     internal static void Unmap(byte* start, nuint size) => _ = munmap(start, size);
+
+    internal static void Retire(byte* start, nuint size) =>
+        _ = mmap(start, size, ReadOnly, PrivateAnonymous | Fixed, NoFile, 0);
 #endif
 
     /// <summary>Allocates <c>size</c> bytes aligned to <c>alignment</c>, or returns <c>OutOfMemory</c>.</summary>

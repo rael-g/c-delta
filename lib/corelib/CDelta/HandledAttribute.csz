@@ -1,0 +1,9 @@
+using System;
+
+namespace CDelta;
+
+/// <summary>Declares a struct that is used through a <c>Handle&lt;T&gt;</c> as through its own value.</summary>
+[AttributeUsage(AttributeTargets.Struct)]
+public sealed class HandledAttribute : Attribute
+{
+}

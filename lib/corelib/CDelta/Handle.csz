@@ -1,0 +1,10 @@
+namespace CDelta;
+
+#pragma warning disable CS8500
+
+/// <summary>A reference to a slot of a pool that outlives the function that took it; every access through it checks that the slot still holds what it held. <c>default</c> reaches no slot.</summary>
+public readonly unsafe struct Handle<T>
+{
+    private readonly T* _slot;
+    private readonly ulong _generation;
+}

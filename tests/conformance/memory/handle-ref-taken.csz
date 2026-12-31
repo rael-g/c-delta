@@ -1,0 +1,39 @@
+using Std;
+
+public struct Point
+{
+    public int X;
+}
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+    public Point Position;
+    public int Speed { get; set; }
+}
+
+public static class Program
+{
+    static void Change(ref int value) => value = 1;
+
+    static void Make(out int value) => value = 1;
+
+    static int Read(in int value) => value;
+
+    static ref int Escape(Handle<Enemy> boss) => ref boss.Health;
+
+    static void Use(Handle<Enemy> boss, Handle<Enemy> other)
+    {
+        ref int health = ref boss.Health;
+        ref readonly int speed = ref boss.Speed;
+        ref int x = ref boss.Position.X;
+        health = ref other.Health;
+        Change(ref boss.Health);
+        Make(out boss.Position.X);
+        _ = Read(boss.Health);
+        _ = Read(in boss.Health);
+    }
+
+    public static int Main() => 0;
+}

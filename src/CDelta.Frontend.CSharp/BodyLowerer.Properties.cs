@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp.Rules;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,7 +10,7 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed partial class BodyLowerer
 {
-    private readonly record struct Target(PlaceId Place, IPropertyReferenceOperation? Accessor, PlaceId? Receiver, OperandId? Current);
+    private readonly record struct Target(PlaceId Place, IPropertyReferenceOperation? Accessor, PlaceId? Receiver, OperandId? Current, PlaceId[] Checks);
 
     private readonly Dictionary<IOperation, PlaceId> _held = [];
     private readonly Dictionary<(ControlFlowGraph Cfg, CaptureId Id), Target> _targetCaptures = [];
@@ -19,6 +20,7 @@ internal sealed partial class BodyLowerer
     {
         IParenthesizedOperation parenthesized => IsAccessorTarget(parenthesized.Operand),
         IFlowCaptureReferenceOperation reference => _targetCaptures.ContainsKey((_cfg, reference.Id)),
+        IPropertyReferenceOperation handled when IsHandleAccessor(handled) => true,
         IPropertyReferenceOperation { Property.RefKind: RefKind.None } property =>
             IsUserAccessor(property.Property) && (property.Property.SetMethod is not null || TypeMapper.BackingFieldOf(property.Property) is { IsStatic: false }),
         _ => false,
@@ -32,15 +34,25 @@ internal sealed partial class BodyLowerer
                 return TargetOf(parenthesized.Operand);
             case IFlowCaptureReferenceOperation reference when _targetCaptures.TryGetValue((_cfg, reference.Id), out Target captured):
                 return captured;
+            case IPropertyReferenceOperation handled when IsHandleAccessor(handled):
+                return new Target(default, handled, HandleValue(handled.Instance!), null, []);
             case IPropertyReferenceOperation { Property.SetMethod: { } setter } property when IsAccessorTarget(property):
-                return new Target(default, property, Pin(property.Instance, setter), null);
+                return new Target(default, property, Pin(property.Instance, setter), null, []);
             case IPropertyReferenceOperation property when IsAccessorTarget(property):
                 IFieldSymbol storage = TypeMapper.BackingFieldOf(property.Property)!;
                 int index = frontend.Types.FieldIndex(property.Property.ContainingType, storage);
-                return new Target(_f.Project(PlaceOf(property.Instance!), ProjectionKind.Field, index), null, null, null);
+                return Placed(() => _f.Project(PlaceOf(property.Instance!), ProjectionKind.Field, index));
             default:
-                return new Target(PlaceOf(operation), null, null, null);
+                RequireWritable(operation);
+                return Placed(() => PlaceOf(operation));
         }
+    }
+
+    private Target Placed(Func<PlaceId> place)
+    {
+        int mark = _checked.Count;
+        PlaceId found = place();
+        return new Target(found, null, null, null, [.. _checked.Skip(mark)]);
     }
 
     private PlaceId? Pin(IOperation? instance, IMethodSymbol setter)
@@ -111,17 +123,29 @@ internal sealed partial class BodyLowerer
 
     private OperandId Read(Target target, SourceSpan span) =>
         target.Accessor is { } property
-            ? CallAccessor(property, property.Property.GetMethod!, null, target.Receiver)!.Value
+            ? CallTarget(property, property.Property.GetMethod, false, null, target.Receiver)!.Value
             : _f.Copy(target.Place);
+
+    private OperandId? CallTarget(IPropertyReferenceOperation property, IMethodSymbol? accessor, bool writing, OperandId? assigned, PlaceId? receiver)
+    {
+        if (!HandledMembers.IsStub(property.Property))
+        {
+            return CallAccessor(property, writing ? property.Property.SetMethod! : accessor!, assigned, receiver);
+        }
+
+        var member = (IPropertySymbol)HandledMembers.Member(property.Property);
+        return CallHandleAccessor(property, writing ? member.SetMethod! : member.GetMethod!, assigned, receiver!.Value);
+    }
 
     private void Write(Target target, OperandId value, SourceSpan span)
     {
         if (target.Accessor is { } property)
         {
-            CallAccessor(property, property.Property.SetMethod!, value, target.Receiver);
+            CallTarget(property, null, true, value, target.Receiver);
             return;
         }
 
+        Recheck(target.Checks, span);
         _f.Assign(target.Place, _f.Use(value), span);
     }
 
@@ -191,6 +215,14 @@ internal sealed partial class BodyLowerer
     private PlaceId MatchedProperty(IPropertyReferenceOperation member, PlaceId subject, SourceSpan span)
     {
         IPropertySymbol property = member.Property;
+        if (HandledMembers.IsStub(property))
+        {
+            _held[member.Instance!] = subject;
+            PlaceId found = HandlePlace(member);
+            _held.Remove(member.Instance!);
+            return found;
+        }
+
         if (IsUserAccessor(property) && property.GetMethod is { } getter)
         {
             PlaceId receiver = frontend.IsReadOnlyMember(getter) ? subject : _f.LocalPlace(Spill(_f.Copy(subject), span));

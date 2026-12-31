@@ -1,3 +1,4 @@
+using CDelta.Frontend.CSharp.Rules;
 using System.Collections.Immutable;
 using System.Text.Json.Nodes;
 using CDelta.Frontend.CSharp;
@@ -63,5 +64,5 @@ internal static class SymbolLookup
     }
 
     private static bool IsFile(Document document) =>
-        document.FilePath is { Length: > 0 } path && path != CompilationFactory.GlobalUsingsPath;
+        document.FilePath is { Length: > 0 } path && path != CompilationFactory.GlobalUsingsPath && path != HandledMembers.Path;
 }
