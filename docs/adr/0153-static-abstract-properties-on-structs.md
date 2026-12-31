@@ -6,6 +6,8 @@ Date: 2026-11-25
 
 Accepted
 
+Amended by [379. Properties as in C#](0379-properties-as-in-c.md)
+
 ## Context
 
 Generic math names static values as properties (`T.Zero`, `AdditiveIdentity`); without them a user

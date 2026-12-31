@@ -313,3 +313,4 @@
 * [376. Align is removed](0376-align-is-removed.md)
 * [377. cdc fetch is removed](0377-cdc-fetch-is-removed.md)
 * [378. cdc is as capable as dotnet](0378-cdc-is-as-capable-as-dotnet.md)
+* [379. Properties as in C#](0379-properties-as-in-c.md)

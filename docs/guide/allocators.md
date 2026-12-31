@@ -37,9 +37,9 @@ static class Program
     {
         const int Count = 10;
 
-        Console.WriteLine($"C heap {SumOfSquares(Heap.C(), Count).Try()}");
+        Console.WriteLine($"C heap {SumOfSquares(Heap.C, Count).Try()}");
 
-        using IArena arena = Heap.Arena(Heap.Page());
+        using IArena arena = Heap.Arena(Heap.Page);
         Console.WriteLine($"arena {SumOfSquares(arena, Count).Try()}");
 
         Span<byte> storage = new byte[256];
@@ -100,7 +100,7 @@ static class Program
 {
     static void Main()
     {
-        CountingAllocator counting = new() { Inner = Heap.C() };
+        CountingAllocator counting = new() { Inner = Heap.C };
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
 
         using List<int> numbers = new(allocator);

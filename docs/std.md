@@ -117,11 +117,9 @@ this order:
    `Std.Fmt`, where text other than the default comes from a formatter (`IFormattable`).
 6. A type parameter that .NET constrains to `IEquatable<T>` or `IComparable<T>` for equality is left
    unconstrained and uses the std's equality; ordering keeps the .NET constraint.
-7. A property other than an enumerator's `Current` becomes a parameterless method of the same name
-   and type, static when the property is: `list.Count()`, `builder.Length()`, `Testing.Allocator()`.
-   A setter is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
-   `TrimExcess`) or one this section gives. A type that is only data, as
-   `KeyValuePair<TKey, TValue>`, has fields instead. An indexer getter stays an indexer.
+7. A property stays a property (D379): `list.Count`, `builder.Length`. A setter that would allocate
+   is left out; what it does is reached through a method .NET also has (`EnsureCapacity`,
+   `TrimExcess`) or one this section gives. An indexer getter stays an indexer.
 
 A member without a .NET counterpart has its signature in this section. A member whose signature
 these rules leave open is a question to the owner, not a choice.
@@ -271,9 +269,9 @@ public interface IArena : IAllocator, IDisposable
 }
 public static class Heap
 {
-    public static IAllocator C();
-    public static IAllocator Page();
-    public static IAllocator General();
+    public static IAllocator C { get; }
+    public static IAllocator Page { get; }
+    public static IAllocator General { get; }
     public static IArena Arena(IAllocator backing);
 }
 public struct FixedBufferAllocator : IAllocator
@@ -290,14 +288,14 @@ public struct ArenaAllocator : IAllocator, IDisposable
 public struct DebugAllocator : IAllocator, IDisposable
 {
     public DebugAllocator(IAllocator backing);
-    public int LiveCount();
+    public int LiveCount { get; }
     public int CheckLeaks();
     public void Dispose();
 }
 ```
 
 `PageAllocator` and `CAllocator` hold no state, so each value of them is the same allocator, and
-`Heap.C()` and `Heap.Page()` are interface values over one static instance of each, valid for the
+`Heap.C` and `Heap.Page` are interface values over one static instance of each, valid for the
 whole program and safe to share between threads, as C's allocator and the OS are.
 
 An arena (`ArenaAllocator`, `Heap.Arena`, `VirtualArenaAllocator`) and a `FixedBufferAllocator`
@@ -310,13 +308,13 @@ when the work ends (D350).
 
 `Heap.Arena(backing)` is an arena whose state lives at the start of the first block
 it takes from `backing`, so the `IArena` it returns points to memory that never moves and needs no
-variable to anchor it: `using IArena memory = Heap.Arena(Heap.C());` is a whole arena, and `memory`
+variable to anchor it: `using IArena memory = Heap.Arena(Heap.C);` is a whole arena, and `memory`
 is passed wherever an `IAllocator` is asked for. Its `Dispose` gives every block, the first
 included, back to `backing`; it panics with `out of memory` when `backing` has none for the first
 block. `FixedBufferAllocator` and `ArenaAllocator` free nothing until `Reset` or `Dispose`, which
-free everything at once. `Heap.General()` is an interface value over one static
+free everything at once. `Heap.General` is an interface value over one static
 `GeneralAllocator` taking its pages from the OS, the allocator the std recommends when nothing
-asks for another ([below](#general-allocator)); `Heap.C()` is for memory that C allocates or
+asks for another ([below](#general-allocator)); `Heap.C` is for memory that C allocates or
 frees. `DebugAllocator` is [below](#debug-allocator), and `VirtualArenaAllocator`
 [below](#virtual-arena).
 
@@ -332,20 +330,20 @@ whole range, commits the aligned part, and `Free` releases the reservation from 
 ```csharp
 public static class Testing
 {
-    public static IAllocator Allocator();
+    public static IAllocator Allocator { get; }
     public static Result CheckAllocationFailures(Func<IAllocator, Result> test);
 }
 
 public struct FailingAllocator : IAllocator
 {
     public FailingAllocator(IAllocator backing, int failAfter);
-    public int Allocations();
+    public int Allocations { get; }
 }
 
 public struct TempDir : IDisposable
 {
     public static Result<TempDir> Create();
-    public string Path();
+    public string Path { get; }
     public void Dispose();
 }
 
@@ -368,15 +366,15 @@ public static class Assert
 }
 ```
 
-`Testing.Allocator()` is an interface value over a `DebugAllocator` in page mode that the
+`Testing.Allocator` is an interface value over a `DebugAllocator` in page mode that the
 generated `Main` makes before each test and disposes after it, whether the test passed or not; at
 the end, `CheckLeaks()` reports each block the test leaked and fails the test. Outside a test it
-panics with `Testing.Allocator() outside a test`.
+panics with `Testing.Allocator outside a test`.
 
 `FailingAllocator` passes `failAfter` allocations and resizes to its backing, growing or shrinking,
 since an allocator may refuse either, and returns `AllocError.OutOfMemory` from then on;
 `Allocations()` counts those it passed, and the call it failed keeps its frames. Its backing in a
-test is `Testing.Allocator()`, so a path that fails still has its leaks and misuse checked. A test
+test is `Testing.Allocator`, so a path that fails still has its leaks and misuse checked. A test
 that allocates allocates through these two, never through an allocator of its own (D293).
 
 `CheckAllocationFailures(test)` runs `test` once over a `FailingAllocator` that never fails, to
@@ -418,8 +416,8 @@ leaves it behind.
 public struct List<T> : IDisposable
 {
     public List(IAllocator allocator);
-    public int Count();
-    public int Capacity();
+    public int Count { get; }
+    public int Capacity { get; }
     public ref T this[int index];
     public Span<T> AsSpan();
     [AllocationPanic] public void Add(T item);
@@ -445,17 +443,18 @@ public struct List<T> : IDisposable
     }
 }
 
-public struct KeyValuePair<TKey, TValue>
+public readonly struct KeyValuePair<TKey, TValue>
 {
-    public TKey Key;
-    public TValue Value;
+    public KeyValuePair(TKey key, TValue value);
+    public TKey Key { get; }
+    public TValue Value { get; }
 }
 
 public struct Dictionary<TKey, TValue, TComparer> : IDisposable
     where TComparer : IEqualityComparer<TKey>
 {
     public Dictionary(IAllocator allocator, TComparer comparer);
-    public int Count();
+    public int Count { get; }
     public TValue this[TKey key];
     [AllocationPanic] public Result<Void, CollectionError> Add(TKey key, TValue value);
     [AllocationPanic] public bool TryAdd(TKey key, TValue value);
@@ -483,7 +482,7 @@ public struct Dictionary<TKey, TValue, TComparer> : IDisposable
 public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityComparer<T>
 {
     public HashSet(IAllocator allocator, TComparer comparer);
-    public int Count();
+    public int Count { get; }
     [AllocationPanic] public bool Add(T item);
     public Result<bool, CollectionError> AddWithinCapacity(T item);
     public int EnsureCapacity(int capacity);
@@ -780,9 +779,9 @@ public struct Process : IDisposable
     public static int Run(Func<Result<int>> main);
     public static Result<Process, IoError> Start(
         IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments);
-    public int Id();
+    public int Id { get; }
     public Result<Void, IoError> WaitForExit();
-    public int ExitCode();
+    public int ExitCode { get; }
     public Result<Void, IoError> Kill();
     public void Dispose();
 }
@@ -881,8 +880,8 @@ public struct StringSplitEnumerator
 public struct StringBuilder : IWriter, IDisposable
 {
     public StringBuilder(IAllocator allocator);
-    public int Length();
-    public int Capacity();
+    public int Length { get; }
+    public int Capacity { get; }
     public string AsString();
     public int EnsureCapacity(int capacity);
     public Result<int, AllocError> TryEnsureCapacity(int capacity);
@@ -1059,13 +1058,13 @@ program needs them, and the ported compiler builds its messages with the writer.
 public struct JsonDocument : IDisposable
 {
     public static Result<JsonDocument, JsonError> Parse(IAllocator allocator, ReadOnlySpan<byte> utf8Json);
-    public JsonElement RootElement();
+    public JsonElement RootElement { get; }
     public void Dispose();
 }
 
 public readonly struct JsonElement
 {
-    public JsonValueKind ValueKind();
+    public JsonValueKind ValueKind { get; }
     public JsonElement GetProperty(ReadOnlySpan<byte> propertyName);
     public bool TryGetProperty(ReadOnlySpan<byte> propertyName, out JsonElement value);
     public int GetArrayLength();
@@ -1095,7 +1094,7 @@ public struct JsonWriterOptions
 public struct Utf8JsonWriter : IDisposable
 {
     public Utf8JsonWriter(IAllocator allocator, JsonWriterOptions options = default);
-    public ReadOnlySpan<byte> WrittenSpan();
+    public ReadOnlySpan<byte> WrittenSpan { get; }
     public void Reset();
     public void WriteStartObject();
     public void WriteStartObject(ReadOnlySpan<byte> propertyName);
@@ -1306,13 +1305,13 @@ is how it runs on a freestanding target.
   from small sizes to a page with free blocks. Each page and segment names the heap that owns it.
 
 A `GeneralAllocator` value is one heap, and sharing it between threads is illegal behavior.
-`Heap.General()` is shared by every thread, also by threads the program did not start, such as
+`Heap.General` is shared by every thread, also by threads the program did not start, such as
 those of a host that calls a CΔ library: a thread gets a heap of its own at its first `Alloc`,
 held in a `[ThreadStatic]` slot; a `Free` from another thread pushes the block onto the page's
 `remote` list by an atomic operation, which the owning heap moves to `free` on its slow path; and
 when a thread ends, through the OS's callback at thread exit, its heap's segments are abandoned and
 taken over by the next heap that needs one, their `remote` lists included. Without libc there is
-no thread-local storage and `Heap.General()` is one heap. The layout above does not change (D350).
+no thread-local storage and `Heap.General` is one heap. The layout above does not change (D350).
 `Dispose` returns every segment to its source.
 
 ### Debug allocator
@@ -1326,7 +1325,7 @@ public struct DebugAllocator : IAllocator, IDisposable
     public const int Frames = 8;
     public DebugAllocator(IAllocator backing);
     public static DebugAllocator Pages();
-    public int LiveCount();
+    public int LiveCount { get; }
     public nuint LiveBytes();
     public nuint PeakBytes();
     public int CheckLeaks();
@@ -1377,7 +1376,7 @@ the format of a panic's stack ([compiler/backend-c.md](compiler/backend-c.md#out
 | `leak: <size> bytes` | `allocated at` |
 
 The allocator holds no state outside its fields. Each of its operations holds a lock of its own, so
-one `DebugAllocator`, `Testing.Allocator()` included, may be shared between threads, and its counts
+one `DebugAllocator`, `Testing.Allocator` included, may be shared between threads, and its counts
 and leak check cover every thread that used it (D350).
 
 ### Virtual arena
