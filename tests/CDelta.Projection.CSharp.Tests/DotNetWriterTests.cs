@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using CDelta.Frontend.C;
@@ -60,6 +61,54 @@ public sealed class DotNetWriterTests
     }
 
     [Fact]
+    public void TheRawStructsOfBitFieldsHaveTheLayoutOfC()
+    {
+        const string Probe = """
+            namespace Imports
+            {
+                public static unsafe class Probe
+                {
+                    public static string Run()
+                    {
+                        C.holder given = default;
+                        C.fill(&given);
+                        C.holder written = default;
+                        written.mark = 1;
+                        written.sizes.tag = 5;
+                        written.sizes.wide = 21;
+                        written.sizes.half = 301;
+                        written.sizes.last = 0x123456789UL;
+                        written.after.lead = 2;
+                        written.after.rest = -7;
+                        written.before.head = -12345;
+                        written.before.tail = 3;
+                        written.tones.tone = C.tone.TONE_HIGH;
+                        written.tones.set = true;
+                        written.tones.level = 1234;
+                        written.crowded.low = 19;
+                        written.crowded.high = 0xABCDEF012345678UL;
+                        written.small.value = 0xABCDE;
+                        written.end = 4;
+                        C.holder echoed = C.echo(written);
+                        C.sizes sizes = C.same_sizes(written.sizes);
+                        return string.Join(" ", sizeof(C.holder) == C.size_of_holder(), C.matches(&written), C.matches(&echoed),
+                            sizes.tag, sizes.wide, sizes.half, sizes.last, given.after.rest, given.before.head, given.before.tail,
+                            given.tones.tone, given.tones.set, given.tones.level, given.crowded.low, given.crowded.high, given.small.value, given.end);
+                    }
+                }
+            }
+            """;
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "the C side is built as a Linux shared library");
+        string headers = Path.Combine(AppContext.BaseDirectory, "Headers");
+        var fixture = new Fixture("bits", "Bits", ["bits.h"], [], string.Empty, "# default policy", [headers], Probe);
+        (DotNetProjectionOutput output, string stub) = Generate(fixture);
+
+        Assert.Equal(
+            "True 1 1 5 21 301 4886718345 -7 -12345 3 TONE_HIGH True 1234 19 773738358679819896 703710 4",
+            RunAgainstC(fixture, output, stub, Path.Combine(headers, "bits.c")));
+    }
+
+    [Fact]
     public void DeclarationsThatDifferBetweenTargetsAreSpelledDifferently()
     {
         const string Declarations = "struct record { WIDE size; char name[WIDTH]; }; enum mode { MODE = WIDTH }; int take(WIDE* value, void (*done)(WIDE, unsigned short)); int same(signed char a, short b, unsigned long long c);";
@@ -85,7 +134,30 @@ public sealed class DotNetWriterTests
         }
     }
 
-    private static void AssertCompiles(Fixture fixture, DotNetProjectionOutput output, string stub)
+    private static string RunAgainstC(Fixture fixture, DotNetProjectionOutput output, string stub, string source)
+    {
+        string directory = Directory.CreateTempSubdirectory("cdelta-raw").FullName;
+        try
+        {
+            string library = Path.Combine(directory, "lib" + Library + ".so");
+            using (var compiler = Process.Start("clang", ["-shared", "-fPIC", "-o", library, source]))
+            {
+                compiler.WaitForExit();
+                Assert.Equal(0, compiler.ExitCode);
+            }
+
+            var assembly = Assembly.Load(AssertCompiles(fixture, output, stub));
+            nint handle = NativeLibrary.Load(library);
+            NativeLibrary.SetDllImportResolver(assembly, (_, _, _) => handle);
+            return (string)assembly.GetType(RawNamespace + ".Probe")!.GetMethod("Run")!.Invoke(null, null)!;
+        }
+        finally
+        {
+            Directory.Delete(directory, true);
+        }
+    }
+
+    private static byte[] AssertCompiles(Fixture fixture, DotNetProjectionOutput output, string stub)
     {
         string name = fixture.Name;
         var compilation = CSharpCompilation.Create(
@@ -97,6 +169,7 @@ public sealed class DotNetWriterTests
             .RunGeneratorsAndUpdateCompilation(compilation, out Compilation generated, out _, TestContext.Current.CancellationToken);
         using var assembly = new MemoryStream();
         Assert.Empty(generated.Emit(assembly, cancellationToken: TestContext.Current.CancellationToken).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.ToString()));
+        return assembly.ToArray();
     }
 
     private static SyntaxTree Parse(string source, string path) =>

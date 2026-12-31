@@ -528,46 +528,56 @@ public static class StubWriter
         private void WriteDotNetStruct(StringBuilder members, StructDecl declaration)
         {
             string key = module.Text(declaration.Key);
-            BitFieldPlace[]? places = BitFieldUnits.Place(module, declaration);
-            if (unsupported.ContainsKey("struct:" + key) || places is null)
+            bool bits = BitFieldUnits.HasBitFields(module, declaration);
+            BitFieldLayout? layout = bits ? BitFieldUnits.Place(module, declaration) : null;
+            if (unsupported.ContainsKey("struct:" + key) || (bits && layout is null))
             {
                 members.Append(Indent).Append("public struct ").Append(Identifier(key)).Append(" { }\n\n");
                 return;
             }
 
-            switch (declaration.Layout)
+            if (bits)
             {
-                case StructLayoutKind.Explicit:
-                    members.Append(Indent).Append("[StructLayout(LayoutKind.Explicit)]\n");
-                    break;
-                case StructLayoutKind.Packed:
-                    members.Append(Indent).Append("[StructLayout(LayoutKind.Sequential, Pack = ").Append(declaration.Pack).Append(")]\n");
-                    break;
+                members.Append(Indent).Append("[StructLayout(LayoutKind.Explicit, Size = ").Append(declaration.Size.ToString(CultureInfo.InvariantCulture))
+                    .Append(", Pack = ").Append(declaration.Alignment.ToString(CultureInfo.InvariantCulture)).Append(")]\n");
+            }
+            else if (declaration.Layout == StructLayoutKind.Explicit)
+            {
+                members.Append(Indent).Append("[StructLayout(LayoutKind.Explicit)]\n");
+            }
+            else if (declaration.Layout == StructLayoutKind.Packed)
+            {
+                members.Append(Indent).Append("[StructLayout(LayoutKind.Sequential, Pack = ").Append(declaration.Pack).Append(")]\n");
             }
 
             members.Append(Indent).Append("public struct ").Append(Identifier(key)).Append('\n').Append(Indent).Append("{\n");
             var buffers = new StringBuilder();
             var properties = new StringBuilder();
-            int units = -1;
+            var declared = new HashSet<int>();
             for (int i = 0; i < declaration.Fields.Count; i++)
             {
                 FieldDecl field = module.Fields[declaration.Fields.Start + i];
                 string rawName = module.Text(field.Name);
                 string name = Identifier(rawName);
-                string offset = declaration.Layout == StructLayoutKind.Explicit ? "[FieldOffset(0)] " : string.Empty;
+                string offset = bits ? FieldOffset(field.Offset)
+                    : declaration.Layout == StructLayoutKind.Explicit ? FieldOffset(0)
+                    : string.Empty;
                 TypeNode type = module.Types[field.Type.Index];
-                if (field.BitWidth != FieldDecl.NoBits)
+                if (BitFieldUnits.IsBitField(field))
                 {
-                    BitFieldPlace place = places[i];
-                    if (place.Unit != units)
+                    foreach (BitFieldPiece piece in layout!.Pieces[i])
                     {
-                        units = place.Unit;
-                        members.Append(Indent).Append(Indent).Append("private ").Append(UnitType(field.Type)).Append(' ').Append(UnitPrefix).Append(units).Append(";\n");
+                        if (declared.Add(piece.Unit))
+                        {
+                            BitFieldUnit unit = layout.Units[piece.Unit];
+                            members.Append(Indent).Append(Indent).Append(FieldOffset(unit.Offset)).Append("private ").Append(UnitType(unit)).Append(' ')
+                                .Append(UnitPrefix).Append(piece.Unit).Append(";\n");
+                        }
                     }
 
                     if (rawName.Length > 0)
                     {
-                        properties.Append(BitFieldProperty(field.Type, name, place));
+                        properties.Append(BitFieldProperty(field.Type, name, layout, layout.Pieces[i]));
                     }
                 }
                 else if (type.Kind == TypeKind.Array)
@@ -589,30 +599,64 @@ public static class StubWriter
             members.Append(properties).Append(buffers).Append(Indent).Append("}\n\n");
         }
 
-        private string BitFieldProperty(TypeId type, string name, BitFieldPlace place)
+        private static string FieldOffset(int offset) => "[FieldOffset(" + offset.ToString(CultureInfo.InvariantCulture) + ")] ";
+
+        private string BitFieldProperty(TypeId type, string name, BitFieldLayout layout, BitFieldPiece[] pieces)
         {
             string spelled = Spell(type);
-            TypeKind kind = module.Types[type.Index].Kind;
+            TypeNode node = module.Types[type.Index];
+            TypeKind kind = node.Kind == TypeKind.Enum ? module.Types[module.Enums[node.A].Underlying.Index].Kind : node.Kind;
             bool signed = kind is TypeKind.I8 or TypeKind.I16 or TypeKind.I32 or TypeKind.I64 or TypeKind.CSChar or TypeKind.CShort or TypeKind.CInt or TypeKind.CLongLong or TypeKind.CChar;
-            ulong mask = place.Width >= sizeof(ulong) * 8 ? ulong.MaxValue : (1UL << place.Width) - 1;
-            string unit = UnitPrefix + place.Unit.ToString(CultureInfo.InvariantCulture);
-            string shift = place.Shift.ToString(CultureInfo.InvariantCulture);
-            string literal = mask.ToString(CultureInfo.InvariantCulture) + "UL";
-            string extracted = "((ulong)" + unit + " >> " + shift + " & " + literal + ")";
-            int drop = sizeof(ulong) * 8 - place.Width;
-            string read = kind == TypeKind.Bool
-                ? extracted + " != 0"
-                : "unchecked((" + spelled + ")" + (signed ? "((long)(" + extracted + " << " + drop + ") >> " + drop + ")" : extracted) + ")";
-            string written = kind == TypeKind.Bool ? "(value ? 1UL : 0UL)" : "(ulong)value";
-            string stored = "unchecked((" + UnitType(type) + ")((ulong)" + unit + " & ~(" + literal + " << " + shift + ") | (" + written + " & " + literal + ") << " + shift + "))";
+            int width = pieces.Sum(piece => piece.Width);
+            var extracted = new List<string>();
+            var stored = new List<string>();
+            foreach (BitFieldPiece piece in pieces)
+            {
+                ulong mask = piece.Width >= sizeof(ulong) * 8 ? ulong.MaxValue : (1UL << piece.Width) - 1;
+                string unit = UnitPrefix + piece.Unit.ToString(CultureInfo.InvariantCulture);
+                string shift = piece.Shift.ToString(CultureInfo.InvariantCulture);
+                string valueShift = piece.ValueShift.ToString(CultureInfo.InvariantCulture);
+                string literal = mask.ToString(CultureInfo.InvariantCulture) + "UL";
+                string read = "((ulong)" + unit + " >> " + shift + " & " + literal + ")";
+                extracted.Add(piece.ValueShift == 0 ? read : "(" + read + " << " + valueShift + ")");
+                string written = kind == TypeKind.Bool ? "(value ? 1UL : 0UL)"
+                    : piece.ValueShift == 0 ? "(ulong)value"
+                    : "((ulong)value >> " + valueShift + ")";
+                stored.Add(unit + " = unchecked((" + UnitType(layout.Units[piece.Unit]) + ")((ulong)" + unit + " & ~(" + literal + " << " + shift + ") | (" + written + " & " + literal + ") << " + shift + "))");
+            }
+
+            string bits = extracted.Count == 1 ? extracted[0] : "(" + string.Join(" | ", extracted) + ")";
+            int drop = sizeof(ulong) * 8 - width;
+            string value = kind == TypeKind.Bool
+                ? bits + " != 0"
+                : "unchecked((" + spelled + ")" + (signed ? "((long)(" + bits + " << " + drop + ") >> " + drop + ")" : bits) + ")";
+            string setter = stored.Count == 1
+                ? "set => " + stored[0] + ";\n"
+                : "set\n" + Indent + Indent + Indent + "{\n"
+                    + string.Concat(stored.Select(statement => Indent + Indent + Indent + Indent + statement + ";\n"))
+                    + Indent + Indent + Indent + "}\n";
 
             return "\n" + Indent + Indent + "public " + spelled + " " + name + "\n" + Indent + Indent + "{\n"
-                + Indent + Indent + Indent + "readonly get => " + read + ";\n"
-                + Indent + Indent + Indent + "set => " + unit + " = " + stored + ";\n"
+                + Indent + Indent + Indent + "readonly get => " + value + ";\n"
+                + Indent + Indent + Indent + setter
                 + Indent + Indent + "}\n";
         }
 
-        private string UnitType(TypeId type) => module.Types[type.Index].Kind == TypeKind.Bool ? "byte" : Spell(type);
+        private string UnitType(BitFieldUnit unit)
+        {
+            if (unit.Declared != TypeId.None)
+            {
+                return module.Types[unit.Declared.Index].Kind == TypeKind.Bool ? "byte" : Spell(unit.Declared);
+            }
+
+            return unit.Size switch
+            {
+                sizeof(byte) => "byte",
+                sizeof(ushort) => "ushort",
+                sizeof(uint) => "uint",
+                _ => "ulong",
+            };
+        }
 
         private string Spell(TypeId type)
         {

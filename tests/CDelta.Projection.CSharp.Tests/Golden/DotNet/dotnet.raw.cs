@@ -17,11 +17,12 @@ public static unsafe partial class C
         [FieldOffset(0)] public float real;
     }
 
+    [StructLayout(LayoutKind.Explicit, Size = 12, Pack = 4)]
     public struct flags
     {
-        private uint _bits0;
-        private uint _bits1;
-        public int tail;
+        [FieldOffset(0)] private uint _bits0;
+        [FieldOffset(4)] private uint _bits1;
+        [FieldOffset(8)] public int tail;
 
         public uint ready
         {
@@ -42,9 +43,10 @@ public static unsafe partial class C
         }
     }
 
+    [StructLayout(LayoutKind.Explicit, Size = 4, Pack = 4)]
     public struct offsets
     {
-        private int _bits0;
+        [FieldOffset(0)] private int _bits0;
 
         public int near
         {
@@ -85,9 +87,10 @@ public static unsafe partial class C
         public int value;
     }
 
+    [StructLayout(LayoutKind.Explicit, Size = 1, Pack = 1)]
     public struct toggles
     {
-        private byte _bits0;
+        [FieldOffset(0)] private byte _bits0;
 
         public bool armed
         {
@@ -102,9 +105,10 @@ public static unsafe partial class C
         }
     }
 
+    [StructLayout(LayoutKind.Explicit, Size = 8, Pack = 8)]
     public struct wide
     {
-        private ulong _bits0;
+        [FieldOffset(0)] private ulong _bits0;
 
         public ulong low
         {
