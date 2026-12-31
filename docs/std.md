@@ -1196,7 +1196,8 @@ its formatter receives the empty span.
 | `bool` | `True`, `False`, as .NET writes them | |
 | `string`, a span of `byte`, a `char`, a `Rune` | the text itself, without quotes | |
 | enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
-| a struct | `Name { Field = value, ... }` with the type's `Name`, the fields in declaration order and those whose name starts with `_` left out, as C# writes a record; `Name { }` without fields | |
+| a record struct | `Name { Member = value, ... }` with the type's `Name` and its public fields and properties in declaration order, as C# writes a record; `Name { }` without any | |
+| another struct | the full name of its type, as C# writes a struct that does not override `ToString` | |
 | a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
 | a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
 | an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |

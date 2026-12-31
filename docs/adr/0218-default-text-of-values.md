@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [385. Record structs as in C#](0385-record-structs-as-in-c.md)
+
 ## Context
 
 Not recorded.

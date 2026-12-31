@@ -10,6 +10,8 @@ Amended by [209. foreach over enumerators](0209-foreach-over-enumerators.md)
 
 Amended by [379. Properties as in C#](0379-properties-as-in-c.md)
 
+Amended by [385. Record structs as in C#](0385-record-structs-as-in-c.md)
+
 ## Context
 
 Not recorded.
