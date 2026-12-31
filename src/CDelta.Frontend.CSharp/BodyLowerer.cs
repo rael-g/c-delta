@@ -2069,6 +2069,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         Target target = TargetOf(compound.Target);
         TypeId stored = StoredType(target);
         TypeId type = ViewOf(compound.Target, target);
+        if (target.Accessor is null && target.Current is null && !IsPure(compound.Value))
+        {
+            target = target with { Place = Pinned(target.Place, span) };
+        }
+
         OperandId current = Reconciled(target.Current ?? Snapshot(Read(target, span), span), type, span);
         OperandId right = LowerValue(compound.Value);
         OperandId result = !compound.IsLifted

@@ -109,6 +109,46 @@ internal sealed partial class BodyLowerer
         }
     }
 
+    private PlaceId Pinned(PlaceId place, SourceSpan span)
+    {
+        Place held = _body.Places[place.Index];
+        Projection[] path = [.. Enumerable.Range(held.Projections.Start, held.Projections.Count).Select(index => _body.Projections[index])];
+        int element = Array.FindLastIndex(path, step => step.Kind == ProjectionKind.Index);
+        if (element < 0 && held.Base != PlaceBase.DerefLocal)
+        {
+            return place;
+        }
+
+        PlaceId pinned;
+        if (element < 0)
+        {
+            pinned = _f.DerefPlace(Spill(_f.Copy(_f.LocalPlace(new LocalId(held.Id))), span));
+        }
+        else
+        {
+            PlaceId prefix = held.Base switch
+            {
+                PlaceBase.Local => _f.LocalPlace(new LocalId(held.Id)),
+                PlaceBase.DerefLocal => _f.DerefPlace(new LocalId(held.Id)),
+                _ => _f.GlobalPlace(new GlobalId(held.Id), held.Args == 0 ? null : [.. _module.TypeLists[held.Args - 1].Select(type => new TypeId(type))]),
+            };
+            foreach (Projection step in path.Take(element + 1))
+            {
+                prefix = _f.Project(prefix, step.Kind, step.Value);
+            }
+
+            TypeId pointer = _builder.Pointer(IrTyper.OfPlace(_module, _body, prefix), TypeFlags.None);
+            pinned = _f.DerefPlace(Spill(Emit(pointer, _f.Addr(prefix, true), span), span));
+        }
+
+        foreach (Projection step in path.Skip(element + 1))
+        {
+            pinned = _f.Project(pinned, step.Kind, step.Value);
+        }
+
+        return pinned;
+    }
+
     private OperandId Read(Target target, SourceSpan span) =>
         target.Accessor is { } property
             ? CallAccessor(property, property.Property.GetMethod!, null, target.Receiver)!.Value
@@ -144,14 +184,25 @@ internal sealed partial class BodyLowerer
 
     private bool TryLowerTargetCapture(IFlowCaptureOperation capture)
     {
-        if (!WrittenCaptures().TryGetValue(capture.Id, out bool readsFirst) || !IsAccessorTarget(capture.Value))
+        if (!WrittenCaptures().TryGetValue(capture.Id, out bool readsFirst))
+        {
+            return false;
+        }
+
+        bool accessed = IsAccessorTarget(capture.Value);
+        if (!accessed && !(readsFirst && IsStorage(capture.Value) && !AddressCaptures().ContainsKey(capture.Id)))
         {
             return false;
         }
 
         SourceSpan span = SpanOf(capture);
         Target target = TargetOf(capture.Value);
-        if (readsFirst && target.Accessor is not null)
+        if (!accessed)
+        {
+            target = target with { Place = Pinned(target.Place, span) };
+        }
+
+        if (readsFirst && (target.Accessor is not null || !accessed))
         {
             target = target with { Current = Snapshot(Read(target, span), span) };
         }
