@@ -440,6 +440,7 @@ Comptime `if` on `Builtin` is the default way to vary code by target and mode
 | `ARCH_X86_64`, `ARCH_AARCH64`, `ARCH_X86`, `ARCH_ARM`, `ARCH_RISCV64`, `ARCH_WASM32` | the target architecture |
 | `ABI_GNU`, `ABI_MUSL`, `ABI_MSVC` | the target ABI |
 | `MODE_DEBUG`, `MODE_RELEASE_SAFE`, `MODE_RELEASE_FAST`, `MODE_RELEASE_SMALL` | the build mode |
+| `DEBUG` | the build mode is Debug, as C# defines it in its Debug configuration |
 | `LINK_LIBC` | libc is linked |
 | `TEST` | building tests |
 

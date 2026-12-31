@@ -192,7 +192,6 @@ Each kind of illegal behavior, and how safe modes detect it:
 | `Result.Value` on an error, `Result.Error` on a success | panic "attempt to unwrap error" or "attempt to read error of success" |
 | A switch expression with no matching arm | panic "no switch arm matched" (every mode, as C# throws) |
 | Reaching `Unreachable()` | panic "reached unreachable code" |
-| `Debug.Assert` with a false condition | panic "assertion failed", followed by `: ` and its message when it has one |
 | An allocator given an alignment that is not a power of two | panic "alignment is not a power of two" |
 | A key that the indexer of a `Dictionary` does not find | panic "key not found" |
 | Adding to, removing from or clearing a collection of the std while one of its enumerators is in use | panic "collection modified during enumeration" |

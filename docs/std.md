@@ -982,16 +982,15 @@ public static class Debug
 {
     public static void Print(ReadOnlySpan<byte> text);
     public static void Print(ref DebugHandler handler);
-    public static void Assert(bool condition);
-    public static void Assert(bool condition, string message);
+    [Conditional("DEBUG")] public static void Assert(bool condition);
+    [Conditional("DEBUG")] public static void Assert(bool condition, string message);
 }
 ```
 
 `Print` writes to standard error with one write and drops its error, since it reports other
-failures. `Assert` evaluates its condition in every mode, and a false one is illegal behavior
-([language/memory.md](language/memory.md#build-modes-and-illegal-behavior)): a panic
-`assertion failed`, followed by `: ` and the message when there is one, in Debug and ReleaseSafe,
-and a fact the optimizer may assume in ReleaseFast and ReleaseSmall. `Assert` carries
+failures. `Assert` is `[Conditional("DEBUG")]`, as in .NET: in Debug a false
+condition panics with `assertion failed`, followed by `: ` and the message when there is one, and in
+any other mode the call and its arguments are removed. `Assert` carries
 `[StackTraceHidden]`.
 
 ### `Std.C`
