@@ -655,7 +655,7 @@ internal partial class ProjectionEmitter
         {
             string fallback = _module.Types[shape.RawReturn.Index].Kind is TypeKind.Void or TypeKind.NoReturn
                 ? "return;"
-                : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) : "return default;";
+                : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) : DefaultReturn(shape.RawReturn);
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
@@ -828,6 +828,41 @@ internal partial class ProjectionEmitter
         ];
     }
 
+    protected string DefaultReturn(TypeId type) =>
+        SizedReturn(type) is { } filler ? "return " + ApiName + "." + filler + "(default);" : "return default;";
+
+    protected string Sized(TypeId type, string expression) =>
+        SizedReturn(type) is { } filler ? ApiName + "." + filler + "(" + expression + ")" : expression;
+
+    private string? SizedReturn(TypeId type)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Struct || !Analysis.ReturnsSize(type))
+        {
+            return null;
+        }
+
+        string key = _module.Text(_module.Structs[node.A].Key);
+        string name = SizedReturnPrefix + Analysis.TypeName(key);
+        if (!_helpers.Add(name))
+        {
+            return name;
+        }
+
+        string raw = Raw(type);
+        string indent = Indent + Indent;
+        _apiMembers.Add((key, string.Join(
+            "\n",
+            [
+                indent + "internal static " + raw + " " + name + "(" + raw + " value)",
+                indent + "{",
+                .. SizeLines(type, "value", 0).Select(line => indent + Indent + line),
+                indent + Indent + "return value;",
+                indent + "}",
+            ]), string.Empty));
+        return name;
+    }
+
     protected List<string> EmptiedOutputs(FunctionShape shape) =>
         [.. shape.Outputs.SelectMany(item => Stored(item, Identifier(item.Name), "default"))];
 
@@ -884,7 +919,7 @@ internal partial class ProjectionEmitter
             case ReturnRole.Sequence:
                 return "(" + Raw(shape.RawReturn) + ")Unsafe.AsPointer(ref Unsafe.AsRef(in " + expression + ".GetPinnableReference()))";
             default:
-                return VisibleToRaw(shape.RawReturn, expression);
+                return Sized(shape.RawReturn, VisibleToRaw(shape.RawReturn, expression));
         }
     }
 

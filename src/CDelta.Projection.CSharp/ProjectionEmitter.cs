@@ -24,6 +24,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string AddressType = "nint";
     private const string SizedSuffix = "Sized";
     private const string SizedWriterPrefix = "CdWrite";
+    private const string SizedReturnPrefix = "CdSized";
     private const string ViewSuffix = "Refs";
     private const string ReadOnlyViewPrefix = "ReadOnly";
 
@@ -1396,7 +1397,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         if (IsMappedValue(returned))
         {
-            return _module.Types[returned.Index].Kind == TypeKind.Ptr ? "return (" + rawReturn + ")" + call + ";" : IsProjectedStruct(returned) ? "return " + ToRaw(returned, call) + ";" : Mapped(returned) + " " + CallbackLocal + "Result = " + call + "; return *(" + rawReturn + "*)&" + CallbackLocal + "Result;";
+            return _module.Types[returned.Index].Kind == TypeKind.Ptr ? "return (" + rawReturn + ")" + call + ";" : IsProjectedStruct(returned) ? "return " + Sized(returned, ToRaw(returned, call)) + ";" : Mapped(returned) + " " + CallbackLocal + "Result = " + call + "; return " + Sized(returned, "*(" + rawReturn + "*)&" + CallbackLocal + "Result") + ";";
         }
 
         return "return " + (IsProjectedEnum(_module.Types[returned.Index]) ? "(" + rawReturn + ")" : string.Empty) + call + ";";

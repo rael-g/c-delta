@@ -172,3 +172,4 @@ pr_grown_visit.fill.out ann.out
 pr_nest ann.size(field: size)
 pr_grower.nest.out ann.out
 pr_grower.hold.out ann.out
+pr_grown_take.user ann.context(callback: give, index: 0, scope: call)

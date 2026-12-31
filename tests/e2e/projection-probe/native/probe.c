@@ -1420,3 +1420,18 @@ int32_t pr_nest_drive(pr_grower* grower)
     grower->hold(grower, &held);
     return held.tail == 3 && pr_grown_is(&held.inner, older, 5, -7) ? 0 : 4;
 }
+
+int32_t pr_grown_take(pr_grown_give give, void* user)
+{
+    const pr_grown given = give(user);
+    return pr_grown_is(&given, sizeof(pr_grown), 5, 6) ? 0 : 1;
+}
+
+int32_t pr_make_drive(pr_grower* grower)
+{
+    const pr_grown made = grower->make(grower);
+    if (!pr_grown_is(&made, sizeof(pr_grown), 5, 6))
+        return 1;
+    const pr_hold held = grower->held(grower);
+    return held.tail == 3 && pr_grown_is(&held.inner, sizeof(pr_grown), 5, 6) ? 0 : 2;
+}

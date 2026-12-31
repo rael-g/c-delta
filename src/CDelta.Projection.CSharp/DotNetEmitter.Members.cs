@@ -299,7 +299,7 @@ internal sealed partial class DotNetEmitter
         else
         {
             body.Add("return " + CallbackResult(returned, call) + ";");
-            fallback = item.Status is { } status ? StatusReturn(rawReturn, status.FirstError) : "return default;";
+            fallback = item.Status is { } status ? StatusReturn(rawReturn, status.FirstError) : DefaultReturn(returned);
         }
 
         var text = new StringBuilder();
@@ -335,7 +335,7 @@ internal sealed partial class DotNetEmitter
     {
         if (IsMappedValue(type))
         {
-            return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + Raw(type) + ")" + call : ToRaw(type, call);
+            return _module.Types[type.Index].Kind == TypeKind.Ptr ? "(" + Raw(type) + ")" + call : Sized(type, ToRaw(type, call));
         }
 
         return (IsProjectedEnum(_module.Types[type.Index]) ? "(" + Raw(type) + ")" : string.Empty) + call;

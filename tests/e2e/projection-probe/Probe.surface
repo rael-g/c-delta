@@ -34,6 +34,7 @@ class Api
   GapsNative() -> IGaps
   Greeting() -> string
   GrowerDrive(IGrower grower) -> int
+  GrownTake(GrownGive give) -> int
   GrownVisit(GrownVisitFill fill) -> int
   GrownVisited() -> int
   HolderMake(out Holder made) -> void
@@ -53,6 +54,7 @@ class Api
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
   LoggerNativeSum() -> int
+  MakeDrive(IGrower grower) -> int
   Missing(bool present) -> string?
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
@@ -151,6 +153,8 @@ delegate EachVisit
 struct Grown
   First -> int
   Second -> int
+delegate GrownGive
+  Invoke() -> Grown
 delegate GrownVisitFill
   Invoke(out Grown @out) -> void
 struct Hold
@@ -192,6 +196,8 @@ interface IGrower
   Query(int fail) -> Result<Grown, StatusError>
   Nest(out Nest @out) -> void
   Hold(out Hold @out) -> void
+  Make() -> Grown
+  Held() -> Hold
 interface IHook
   Invoke(int value) -> void
 interface ILender

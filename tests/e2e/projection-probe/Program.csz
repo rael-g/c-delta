@@ -64,6 +64,22 @@ struct Grower : IGrower
         @out.Tail = 3;
     }
 
+    public Grown Make()
+    {
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+
+    public Hold Held()
+    {
+        Hold held = default;
+        held.Inner = Make();
+        held.Tail = 3;
+        return held;
+    }
+
     public Result<Grown, StatusError> Query(int fail)
     {
         if (fail != 0)
@@ -804,6 +820,22 @@ static unsafe class Program
         if (Api.GrowerDrive(Interface<IGrower>.Of(ref grower)) != 0)
         {
             return 75;
+        }
+
+        if (Api.MakeDrive(Interface<IGrower>.Of(ref grower)) != 0)
+        {
+            return 80;
+        }
+
+        if (Api.GrownTake(() =>
+        {
+            Grown grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+            return grown;
+        }) != 0)
+        {
+            return 81;
         }
 
         if (Api.NestDrive(Interface<IGrower>.Of(ref grower)) != 0)

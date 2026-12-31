@@ -466,6 +466,21 @@ const Grower = extern struct {
         out.tail = 3;
     }
 
+    pub fn make(self: *Grower) probe.Grown {
+        _ = self;
+        var grown = std.mem.zeroes(probe.Grown);
+        grown.first = 5;
+        grown.second = 6;
+        return grown;
+    }
+
+    pub fn held(self: *Grower) probe.Hold {
+        var holder = std.mem.zeroes(probe.Hold);
+        holder.inner = self.make();
+        holder.tail = 3;
+        return holder;
+    }
+
     pub fn query(self: *Grower, fail: i32) probe.StatusError!probe.Grown {
         _ = self;
         if (fail != 0) return error.Bad;
@@ -480,6 +495,7 @@ test "sized outputs of a slot" {
     var grower = Grower{ .table = probe.Grower.implement(Grower).* };
     try expectEqual(0, probe.growerDrive(.{ .ptr = &grower, .vtable = &grower.table }));
     try expectEqual(0, probe.nestDrive(.{ .ptr = &grower, .vtable = &grower.table }));
+    try expectEqual(0, probe.makeDrive(.{ .ptr = &grower, .vtable = &grower.table }));
 }
 
 fn fillGrown(calls: *u8, out: *probe.Grown) void {
@@ -492,6 +508,19 @@ fn fillGrown(calls: *u8, out: *probe.Grown) void {
 test "sized output of a callback" {
     var calls: u8 = 0;
     try expectEqual(5, probe.grownVisit(&calls, fillGrown));
+}
+
+fn giveGrown(calls: *u8) probe.Grown {
+    calls.* += 1;
+    var grown = std.mem.zeroes(probe.Grown);
+    grown.first = 5;
+    grown.second = 6;
+    return grown;
+}
+
+test "a sized struct a callback returns" {
+    var calls: u8 = 0;
+    try expectEqual(0, probe.grownTake(&calls, giveGrown));
 }
 
 const Sum = struct {

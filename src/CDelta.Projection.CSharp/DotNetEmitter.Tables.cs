@@ -537,7 +537,7 @@ internal sealed partial class DotNetEmitter
         List<string> emptied = EmptiedOutputs(shape);
         string fallback = voidRaw ? string.Empty
             : shape.Return == ReturnRole.Status ? StatusReturn(rawReturn, Analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative))
-            : "return default;";
+            : DefaultReturn(shape.RawReturn);
         if (shape.OptionalReceiver is { } receiver)
         {
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, voidRaw ? "return;" : fallback]).Select(line => line.Length == 0 ? line : member + Indent + line));

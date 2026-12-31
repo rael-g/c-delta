@@ -1047,7 +1047,7 @@ internal sealed partial class ZigEmitter
     }
 
     private List<string> CallbackResult(TypeId returned, string call, bool stored) =>
-        stored && IsStructType(returned) ? ["return @as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*;"] : RawResult(returned, call);
+        stored && IsStructType(returned) ? ["return " + Sized(returned, "@as(*const " + Raw(returned) + ", @ptrCast(&cd_result)).*") + ";"] : RawResult(returned, call);
 
     private List<string> FailedCallback(CallbackStatus status, TypeId returned, List<string> emptied, bool stored)
     {
@@ -1171,7 +1171,7 @@ internal sealed partial class ZigEmitter
 
         if (IsStructType(type))
         {
-            return ["const cd_result = " + call + ";", "return @as(*const " + Raw(type) + ", @ptrCast(&cd_result)).*;"];
+            return ["const cd_result = " + call + ";", "return " + Sized(type, "@as(*const " + Raw(type) + ", @ptrCast(&cd_result)).*") + ";"];
         }
 
         return ["return " + call + ";"];

@@ -144,6 +144,22 @@ sealed class Grower : GrowerBase
         @out.Tail = 3;
     }
 
+    public override Grown Make()
+    {
+        Grown grown = default;
+        grown.First = 5;
+        grown.Second = 6;
+        return grown;
+    }
+
+    public override Hold Held()
+    {
+        Hold held = default;
+        held.Inner = Make();
+        held.Tail = 3;
+        return held;
+    }
+
     public override Grown Query(int fail)
     {
         if (fail != 0)
@@ -526,6 +542,22 @@ static unsafe class Program
         if (Api.GrowerDrive(grower) != 0)
         {
             return 75;
+        }
+
+        if (Api.MakeDrive(grower) != 0)
+        {
+            return 80;
+        }
+
+        if (Api.GrownTake(() =>
+        {
+            Grown grown = default;
+            grown.First = 5;
+            grown.Second = 6;
+            return grown;
+        }) != 0)
+        {
+            return 81;
         }
 
         if (Api.NestDrive(grower) != 0)

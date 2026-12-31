@@ -7,6 +7,7 @@ namespace CDelta.Projection.Zig;
 internal sealed partial class ZigEmitter
 {
     private const string SizedWriterPrefix = "cdWrite";
+    private const string SizedReturnPrefix = "cdSized";
 
     private const string PointerName = "ptr";
     private const string VtableName = "vtable";
@@ -334,7 +335,7 @@ internal sealed partial class ZigEmitter
         {
             string fallback = voidReturn ? "return;"
                 : shape.Return == ReturnRole.Status ? "return " + Number(_analysis.StatusTypes[shape.Status].FirstError(shape.StatusNonNegative)) + ";"
-                : "return std.mem.zeroes(" + Raw(returned) + ");";
+                : "return " + Sized(returned, "std.mem.zeroes(" + Raw(returned) + ")") + ";";
             body.Add("if (" + Argument(receiver.Index) + " == null) {");
             body.AddRange(emptied.Select(line => Indent + line));
             body.Add(Indent + fallback);
@@ -479,6 +480,23 @@ internal sealed partial class ZigEmitter
             Indent + "}",
             "}",
         ];
+    }
+
+    private string Sized(TypeId type, string expression)
+    {
+        if (Node(type).Kind != TypeKind.Struct || !_analysis.ReturnsSize(type))
+        {
+            return expression;
+        }
+
+        string name = SizedReturnPrefix + _analysis.TypeName(_module.Text(_module.Structs[Node(type).A].Key));
+        if (!_helpers.ContainsKey(name))
+        {
+            string raw = Raw(type);
+            Helper(name, Function("fn " + name + "(cd_value: " + raw + ") " + raw, ["var cd_copy = cd_value;", .. SizeLines(type, "cd_copy", 0), "return cd_copy;"]));
+        }
+
+        return name + "(" + expression + ")";
     }
 
     private string OutType(ParamShape item, TypeId pointee) =>

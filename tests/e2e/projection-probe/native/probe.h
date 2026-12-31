@@ -457,6 +457,8 @@ struct pr_grower {
     enum pr_status (*query)(pr_grower* self, int32_t fail, pr_grown* out);
     void (*nest)(pr_grower* self, pr_nest* out);
     void (*hold)(pr_grower* self, pr_hold* out);
+    pr_grown (*make)(pr_grower* self);
+    pr_hold (*held)(pr_grower* self);
 };
 
 int32_t pr_grower_drive(pr_grower* grower);
@@ -465,5 +467,8 @@ typedef void (*pr_grown_fill)(void* user, pr_grown* out);
 int32_t pr_grown_visit(pr_grown_fill fill, void* user);
 int32_t pr_grown_visited(void);
 int32_t pr_nest_drive(pr_grower* grower);
+typedef pr_grown (*pr_grown_give)(void* user);
+int32_t pr_grown_take(pr_grown_give give, void* user);
+int32_t pr_make_drive(pr_grower* grower);
 
 #endif
