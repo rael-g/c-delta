@@ -874,7 +874,6 @@ public static byte System.Math.Min(byte x, byte y)
 public static byte System.Threading.Interlocked.CompareExchange(ref byte location1, byte value, byte comparand)
 public static byte System.Threading.Interlocked.Exchange(ref byte location1, byte value)
 public static byte System.Threading.Volatile.Read(ref readonly byte location)
-public static byte** CDelta.Startup.ArgValues()
 public static class CDelta.Builtin
 public static class CDelta.CTableMask
 public static class CDelta.Interface<I>
