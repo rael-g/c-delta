@@ -307,3 +307,4 @@
 * [370. The C libraries of the std are source references](0370-the-c-libraries-of-the-std-are-source-references.md)
 * [371. A C callback is a delegate with the C ABI](0371-a-c-callback-is-a-delegate-with-the-c-abi.md)
 * [372. A context reaches the callbacks of the items of a list](0372-a-context-reaches-the-callbacks-of-the-items-of-a-list.md)
+* [373. Contexts C copies, and callbacks a later call replaces](0373-contexts-c-copies-and-callbacks-a-later-call-replaces.md)
