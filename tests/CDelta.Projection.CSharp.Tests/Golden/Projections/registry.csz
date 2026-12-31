@@ -13,7 +13,7 @@ namespace Registry
         {
             void* @outRaw = default;
 
-            Imports.C.registry_status raw = Imports.C.registry_find(name.Pointer, (void**)&@outRaw);
+            Imports.C.registry_status raw = Imports.C.registry_find((byte*)Unsafe.BitCast<CString, nint>(name), (void**)&@outRaw);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -25,7 +25,7 @@ namespace Registry
 
         public static T Get<[CTableValue] T>(CString name)
         {
-            void* raw = Imports.C.registry_get(name.Pointer);
+            void* raw = Imports.C.registry_get((byte*)Unsafe.BitCast<CString, nint>(name));
             return Unsafe.BitCast<nint, T>((nint)raw);
         }
 
@@ -33,19 +33,19 @@ namespace Registry
         {
             void* @outRaw = default;
 
-            Imports.C.registry_load(name.Pointer, (void**)&@outRaw);
+            Imports.C.registry_load((byte*)Unsafe.BitCast<CString, nint>(name), (void**)&@outRaw);
             @out = Unsafe.BitCast<nint, T>((nint)@outRaw);
         }
 
         public static T Must<[CTableValue] T>(CString name)
         {
-            void* raw = Imports.C.registry_must(name.Pointer);
+            void* raw = Imports.C.registry_must((byte*)Unsafe.BitCast<CString, nint>(name));
             return Unsafe.BitCast<nint, T>((nint)raw);
         }
 
         public static void Put<[CTableValue] T>(CString name, T table)
         {
-            Imports.C.registry_put(name.Pointer, (void*)Unsafe.BitCast<T, nint>(table));
+            Imports.C.registry_put((byte*)Unsafe.BitCast<CString, nint>(name), (void*)Unsafe.BitCast<T, nint>(table));
         }
 
         internal static StatusError ToStatusError(long code)

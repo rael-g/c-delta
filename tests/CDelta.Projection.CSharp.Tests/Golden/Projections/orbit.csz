@@ -71,7 +71,7 @@ namespace Orbit
         {
             void* outModuleRaw = default;
 
-            Imports.C.orbit_status raw = Imports.C.orbit_module_builtin(kind.Pointer, (Imports.C.orbit_module**)&outModuleRaw);
+            Imports.C.orbit_status raw = Imports.C.orbit_module_builtin((byte*)Unsafe.BitCast<CString, nint>(kind), (Imports.C.orbit_module**)&outModuleRaw);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -199,7 +199,7 @@ namespace Orbit
                 return "";
             }
 
-            var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };
+            var view = new TextView { Pointer = pointer, Length = Unsafe.BitCast<nint, CString>((nint)pointer).AsSpan().Length };
             return *(string*)&view;
         }
 
@@ -390,7 +390,7 @@ namespace Orbit
         public static void Append(IJournal cdSelf, Severity severity, CString line)
         {
             Imports.C.orbit_journal* cdTable = RawTable(cdSelf);
-            cdTable->append((void*)cdTable->ctx, (Imports.C.orbit_severity)severity, line.Pointer);
+            cdTable->append((void*)cdTable->ctx, (Imports.C.orbit_severity)severity, (byte*)Unsafe.BitCast<CString, nint>(line));
         }
 
         public static int Sync(IJournal cdSelf)
@@ -424,7 +424,7 @@ namespace Orbit
         internal static void append(void* ctx, Imports.C.orbit_severity severity, byte* line)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(ctx);
-            cdThis.Append((Severity)severity, new CString { Pointer = line });
+            cdThis.Append((Severity)severity, Unsafe.BitCast<nint, CString>((nint)line));
         }
 
         internal static int sync(void* ctx)
@@ -747,7 +747,7 @@ namespace Orbit
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
             Options optionsCopy = options.HasValue ? options.Value : default;
 
-            Imports.C.orbit_status raw = cdTable->add_unit((Imports.C.orbit_schedule*)cdTable, name.Pointer, kind.Pointer, group.HasValue ? group.Value.Pointer : null, options.HasValue ? (Imports.C.orbit_options*)Unsafe.AsPointer(ref optionsCopy) : null);
+            Imports.C.orbit_status raw = cdTable->add_unit((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(name), (byte*)Unsafe.BitCast<CString, nint>(kind), group.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(group.Value) : null, options.HasValue ? (Imports.C.orbit_options*)Unsafe.AsPointer(ref optionsCopy) : null);
             long status = (long)raw;
             if (status == 0L)
             {
@@ -760,7 +760,7 @@ namespace Orbit
         public static Result<Void, StatusError> AddRemote(ISchedule cdSelf, CString name, CString protocol)
         {
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
-            Imports.C.orbit_status raw = cdTable->add_remote((Imports.C.orbit_schedule*)cdTable, name.Pointer, protocol.Pointer);
+            Imports.C.orbit_status raw = cdTable->add_remote((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(name), (byte*)Unsafe.BitCast<CString, nint>(protocol));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -773,7 +773,7 @@ namespace Orbit
         public static Result<Void, StatusError> Connect(ISchedule cdSelf, CString unit, CString port, CString provider)
         {
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
-            Imports.C.orbit_status raw = cdTable->connect((Imports.C.orbit_schedule*)cdTable, unit.Pointer, port.Pointer, provider.Pointer);
+            Imports.C.orbit_status raw = cdTable->connect((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(unit), (byte*)Unsafe.BitCast<CString, nint>(port), (byte*)Unsafe.BitCast<CString, nint>(provider));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -786,7 +786,7 @@ namespace Orbit
         public static Result<Void, StatusError> Precede(ISchedule cdSelf, CString unit, CString port, CString earlier, CString later)
         {
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
-            Imports.C.orbit_status raw = cdTable->precede((Imports.C.orbit_schedule*)cdTable, unit.Pointer, port.Pointer, earlier.Pointer, later.Pointer);
+            Imports.C.orbit_status raw = cdTable->precede((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(unit), (byte*)Unsafe.BitCast<CString, nint>(port), (byte*)Unsafe.BitCast<CString, nint>(earlier), (byte*)Unsafe.BitCast<CString, nint>(later));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -799,7 +799,7 @@ namespace Orbit
         public static Result<Void, StatusError> Prefer(ISchedule cdSelf, CString protocol, CString unit)
         {
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
-            Imports.C.orbit_status raw = cdTable->prefer((Imports.C.orbit_schedule*)cdTable, protocol.Pointer, unit.Pointer);
+            Imports.C.orbit_status raw = cdTable->prefer((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(protocol), (byte*)Unsafe.BitCast<CString, nint>(unit));
             long status = (long)raw;
             if (status == 0L)
             {
@@ -814,7 +814,7 @@ namespace Orbit
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
             void* outUnitRaw = default;
 
-            Imports.C.orbit_status raw = cdTable->find((Imports.C.orbit_schedule*)cdTable, name.Pointer, protocol.Pointer, &outUnitRaw);
+            Imports.C.orbit_status raw = cdTable->find((Imports.C.orbit_schedule*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(name), (byte*)Unsafe.BitCast<CString, nint>(protocol), &outUnitRaw);
             long status = (long)raw;
             if (status == 0L)
             {

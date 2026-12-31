@@ -412,14 +412,14 @@ static unsafe class Program
     static int Renames()
     {
         CString name = "old";
-        if (Api.Rename(ref name).IsError || *name.Pointer != 114)
+        if (Api.Rename(ref name).IsError || name.AsSpan()[0] != 114)
         {
             return 115;
         }
 
         CString label = "a";
         Api.Relabel(ref label);
-        if (*label.Pointer != 98)
+        if (label.AsSpan()[0] != 98)
         {
             return 127;
         }
@@ -440,14 +440,14 @@ static unsafe class Program
 
         CString other = "x";
         Api.RenameMaybe(ref other);
-        if (other.Pointer != null)
+        if (Unsafe.BitCast<CString, nint>(other) != 0)
         {
             return 116;
         }
 
         Api.RenameMaybe(ref other);
         MyRenamer renamer = default;
-        return *other.Pointer == 115 && Api.RenamerDrive(Interface<IRenamer>.Of(ref renamer)) == 53 ? 0 : 117;
+        return other.AsSpan()[0] == 115 && Api.RenamerDrive(Interface<IRenamer>.Of(ref renamer)) == 53 ? 0 : 117;
     }
 
     static int SumTabs(ReadOnlySpan<ITab> tabs)
@@ -465,18 +465,7 @@ static unsafe class Program
 
     static int TextLength(CString text)
     {
-        if (text.Pointer == null)
-        {
-            return 100;
-        }
-
-        int length = 0;
-        while (text.Pointer[length] != 0)
-        {
-            length++;
-        }
-
-        return length;
+        return Unsafe.BitCast<CString, nint>(text) == 0 ? 100 : text.AsSpan().Length;
     }
 
     static int SumNames(ReadOnlySpan<CString> names)

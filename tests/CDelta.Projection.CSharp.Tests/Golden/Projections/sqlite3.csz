@@ -2,6 +2,7 @@
 using CDelta;
 using Std;
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Sqlite
 {
@@ -38,7 +39,7 @@ namespace Sqlite
         {
             Imports.C.sqlite3* ppDbRaw = default;
 
-            int raw = Imports.C.sqlite3_open(filename.Pointer, &ppDbRaw);
+            int raw = Imports.C.sqlite3_open((byte*)Unsafe.BitCast<CString, nint>(filename), &ppDbRaw);
             long status = (long)raw;
             if ((status & 255L) == 0L)
             {
@@ -77,7 +78,7 @@ namespace Sqlite
                 return "";
             }
 
-            var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };
+            var view = new TextView { Pointer = pointer, Length = Unsafe.BitCast<nint, CString>((nint)pointer).AsSpan().Length };
             return *(string*)&view;
         }
 

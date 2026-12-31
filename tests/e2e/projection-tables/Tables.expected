@@ -175,7 +175,7 @@ namespace Tables
         public static int Label(IBag cdSelf, CString text, CString? extra)
         {
             Raw.bag_table* cdTable = RawTable(cdSelf);
-            int raw = cdTable->label((Raw.bag_table*)cdTable, text.Pointer, extra.HasValue ? extra.Value.Pointer : null);
+            int raw = cdTable->label((Raw.bag_table*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(text), extra.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(extra.Value) : null);
             return raw;
         }
 
@@ -246,7 +246,7 @@ namespace Tables
         internal static int label(Raw.bag_table* self, byte* text, byte* extra)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            int cdResult = cdThis.Label(new CString { Pointer = text }, extra == null ? null : (CString?)new CString { Pointer = extra });
+            int cdResult = cdThis.Label(Unsafe.BitCast<nint, CString>((nint)text), extra == null ? null : (CString?)Unsafe.BitCast<nint, CString>((nint)extra));
             return cdResult;
         }
     }
@@ -298,7 +298,7 @@ namespace Tables
                 return default;
             }
 
-            int raw = cdTable->describe((Raw.counter_table*)cdTable, label.Pointer);
+            int raw = cdTable->describe((Raw.counter_table*)cdTable, (byte*)Unsafe.BitCast<CString, nint>(label));
             return raw;
         }
 
@@ -343,7 +343,7 @@ namespace Tables
         internal static int describe(Raw.counter_table* self, byte* label)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
-            int cdResult = cdThis.Describe(new CString { Pointer = label });
+            int cdResult = cdThis.Describe(Unsafe.BitCast<nint, CString>((nint)label));
             return cdResult;
         }
     }

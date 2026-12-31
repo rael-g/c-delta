@@ -171,12 +171,10 @@ public Std._FmtSink._FmtSink()
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
 public T Std.BufferedReader<T>.Inner
 public T Std.BufferedWriter<T>.Inner
-public TKey Std.KeyValuePair<TKey, TValue>.Key
 public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
 public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; }
 public TValue Std.Dictionary<TKey, TValue>.GetValueOrDefault(TKey key)
 public TValue Std.Dictionary<TKey, TValue>.this[TKey key] { get; }
-public TValue Std.KeyValuePair<TKey, TValue>.Value
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value)
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value, System.ReadOnlySpan<byte> format)
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value, int alignment)
@@ -239,7 +237,6 @@ public bool Std.WriterHandler.AppendFormatted<T>(T value, int alignment)
 public bool Std.WriterHandler.AppendFormatted<T>(T value, int alignment, System.ReadOnlySpan<byte> format)
 public bool Std.WriterHandler.AppendLiteral(string value)
 public bool Std._FmtSink.Succeeding()
-public byte* Std.CString.Pointer
 public const int Std.DebugAllocator.Frames = 8
 public const int Std.SHA256.HashSizeInBytes = 32
 public const int Std.SHA384.HashSizeInBytes = 48
@@ -332,7 +329,6 @@ public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Move(string sourc
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllBytes(string path, System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllText(string path, string contents)
 public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.EnumerateFileSystemEntries(string path)
-public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.Enumerator.Open(byte* path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Create(string path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Open(string path, Std.FileMode mode, Std.FileAccess access)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)
@@ -371,7 +367,6 @@ public static Std._FmtSink Std._FmtSink.ToWriter(Std.IWriter writer)
 public static System.ReadOnlySpan<string> Std.Process.Args()
 public static System.Span<T> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, int length)
 public static System.Span<T> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
-public static System.Span<TElement> Std.CInterop.Flexible<TStruct, TElement>(TStruct* value, int length) where TStruct : unmanaged where TElement : unmanaged
 public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)
@@ -475,7 +470,6 @@ public struct Std.HashSet<T, TComparer> where TComparer : System.Collections.Gen
 public struct Std.HashSet<T, TComparer>.Enumerator
 public struct Std.HashSet<T> : interface System.IDisposable
 public struct Std.HashSet<T>.Enumerator
-public struct Std.KeyValuePair<TKey, TValue>
 public struct Std.List<T> : interface System.IDisposable
 public struct Std.List<T>.Enumerator
 public struct Std.PageAllocator : interface CDelta.IAllocator

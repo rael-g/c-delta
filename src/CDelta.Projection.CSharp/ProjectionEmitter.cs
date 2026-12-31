@@ -138,7 +138,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         text.Append("using CDelta;\nusing Std;\nusing System;\n");
-        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref or ReturnRole.View || shape.Params.Exists(item => item.View) || shape.Params.Exists(item => item.Role is ParamRole.OptionalRef or ParamRole.TableSequence or ParamRole.TextInOut))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)))
+        if (Analysis.Tables.Count > 0 || Analysis.ContextTables.Count > 0 || Analysis.StructMethods.Count > 0 || Analysis.Structs.Count > 0 || Analysis.Functions.Any(shape => shape.IsProjected && (shape.IsTyped || shape.IsTypedTable || shape.Return is ReturnRole.Ref or ReturnRole.View || shape.Params.Exists(item => item.View) || shape.Params.Exists(item => item.Role is ParamRole.Text or ParamRole.OptionalRef or ParamRole.TableSequence or ParamRole.TextInOut))) || _helpers.Any(h => h.StartsWith(DelegatePrefix, StringComparison.Ordinal) || h.StartsWith(HeldPrefix, StringComparison.Ordinal)) || _helperText.ToString().Contains("Unsafe.", StringComparison.Ordinal))
         {
             text.Append("using System.Runtime.CompilerServices;\n");
         }
@@ -1051,6 +1051,10 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         args.Add("(" + Raw(item.Type) + ")Unsafe.AsPointer(in " + local + ".GetPinnableReference())");
     }
 
+    private static string CStringAddress(string value) => "(byte*)Unsafe.BitCast<CString, nint>(" + value + ")";
+
+    private static string CStringValue(string address) => "Unsafe.BitCast<nint, CString>((nint)" + address + ")";
+
     protected virtual void TextParameter(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
         switch (item.Role)
@@ -1058,7 +1062,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             case ParamRole.Text:
                 string optionalText = item.Optional ? "?" : string.Empty;
                 visible.Add("CString" + optionalText + " " + local);
-                args.Add(item.Optional ? local + ".HasValue ? " + local + ".Value.Pointer : null" : local + ".Pointer");
+                args.Add(item.Optional ? local + ".HasValue ? " + CStringAddress(local + ".Value") + " : null" : CStringAddress(local));
                 break;
             case ParamRole.TextSequence:
                 visible.Add("string " + local);
@@ -1704,7 +1708,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             _helperText.Append('\n').Append(Indent).Append(Indent).Append("internal static string ToText(byte* pointer)\n").Append(Indent).Append(Indent).Append("{\n");
             _helperText.Append(Indent).Append(Indent).Append(Indent).Append("if (pointer == null)\n").Append(Indent).Append(Indent).Append(Indent).Append("{\n");
             _helperText.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return \"\";\n").Append(Indent).Append(Indent).Append(Indent).Append("}\n\n");
-            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("var view = new TextView { Pointer = pointer, Length = new CString { Pointer = pointer }.AsSpan().Length };\n");
+            _helperText.Append(Indent).Append(Indent).Append(Indent).Append("var view = new TextView { Pointer = pointer, Length = Unsafe.BitCast<nint, CString>((nint)pointer).AsSpan().Length };\n");
             _helperText.Append(Indent).Append(Indent).Append(Indent).Append("return *(string*)&view;\n").Append(Indent).Append(Indent).Append("}\n");
         }
 
