@@ -674,3 +674,17 @@ test "once callbacks" {
     }
     try expect(posted.calls.load(.seq_cst) == 1);
 }
+
+test "sizes" {
+    var sheet = std.mem.zeroes(probe.Sheet);
+    sheet.one.value = 5;
+    var one = std.mem.zeroes(probe.Sized);
+    one.value = 5;
+    try expect(probe.sheetSum(&sheet) == 32893);
+    try expect(probe.sizedValue(one) == 805);
+    try expect(probe.sizedOr(&one) == 805 and probe.sizedOr(null) == -1);
+    try expect(sheet.bytes == 0 and sheet.one.size == 0 and one.size == 0);
+    var written: probe.Sized = undefined;
+    probe.sizedWrite(&written);
+    try expect(written.size == 77 and probe.sizedGiven().size == 99);
+}

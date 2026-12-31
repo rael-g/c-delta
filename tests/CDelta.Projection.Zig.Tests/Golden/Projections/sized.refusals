@@ -1,0 +1,8 @@
+skip sz_edit: ann.size
+skip sz_hooked.run: ann.size
+skip sz_link: ann.size
+skip sz_many: ann.size
+skip sz_odd_take: ann.size
+skip sz_poke: ann.size
+skip sz_sum: ann.size
+skip sz_wrap: ann.size

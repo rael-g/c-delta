@@ -22,6 +22,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string OutPrefix = "cdOut";
     protected const string UnmanagedConstraint = " where T : unmanaged";
     protected const string AddressType = "nint";
+    private const string SizedSuffix = "Sized";
 
     protected virtual string TypedConstraint => " where T : struct";
     protected virtual string TypedTableConstraint => string.Empty;
@@ -777,6 +778,12 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     pre.Add(Raw(PointeeOf(item.Type)) + " " + local + "Raw = default;");
                     args.Add("&" + local + "Raw");
                     break;
+                case ParamRole.Plain when item.Sized:
+                    visible.Add(Mapped(item.Type) + " " + local);
+                    pre.Add(Raw(item.Type) + " " + local + SizedSuffix + " = " + ToRaw(item.Type, local) + ";");
+                    pre.AddRange(SizeLines(item.Type, local + SizedSuffix, 0));
+                    args.Add(local + SizedSuffix);
+                    break;
                 case ParamRole.Plain:
                     PlainParam(shape, item, local, visible, args);
                     break;
@@ -828,6 +835,11 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                     visible.Add("in " + Mapped(PointeeOf(item.Type)) + " " + local);
                     pre.Add(structType + " " + local + "Tagged = " + ToRaw(PointeeOf(item.Type), local) + ";");
                     pre.Add(local + "Tagged." + Identifier(item.TagField) + " = " + TagValue(PointeeOf(item.Type), item) + ";");
+                    if (item.Sized)
+                    {
+                        pre.AddRange(SizeLines(PointeeOf(item.Type), local + "Tagged", 0));
+                    }
+
                     args.Add("&" + local + "Tagged");
                     break;
                 case ParamRole.Typed:
@@ -837,6 +849,19 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 case ParamRole.TypedTable:
                     visible.Add(TypeParameter + " " + local);
                     args.Add(TypedTablePointer(local));
+                    break;
+                case ParamRole.ConstRef when item.Sized:
+                    visible.Add("in " + Mapped(PointeeOf(item.Type)) + " " + local);
+                    pre.Add(Raw(PointeeOf(item.Type)) + " " + local + SizedSuffix + " = " + ToRaw(PointeeOf(item.Type), local) + ";");
+                    pre.AddRange(SizeLines(PointeeOf(item.Type), local + SizedSuffix, 0));
+                    args.Add("&" + local + SizedSuffix);
+                    break;
+                case ParamRole.OptionalRef when item.Sized:
+                    string sizedStruct = Mapped(PointeeOf(item.Type));
+                    visible.Add(sizedStruct + "? " + local + (item.Default is null ? string.Empty : " = default"));
+                    pre.Add(Raw(PointeeOf(item.Type)) + " " + local + SizedSuffix + " = " + local + ".HasValue ? " + ToRaw(PointeeOf(item.Type), local + ".Value") + " : default;");
+                    pre.AddRange(SizeLines(PointeeOf(item.Type), local + SizedSuffix, 0));
+                    args.Add(local + ".HasValue ? &" + local + SizedSuffix + " : null");
                     break;
                 case ParamRole.ConstRef:
                     string constStruct = Mapped(PointeeOf(item.Type));
@@ -1443,6 +1468,46 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         }
 
         throw new InvalidOperationException("the tag field " + item.TagField + " is not in the struct");
+    }
+
+    private List<string> SizeLines(TypeId structType, string target, int depth)
+    {
+        var lines = new List<string>();
+        StructDecl declaration = _module.Structs[_module.Types[structType.Index].A];
+        if (Analysis.SizeFields.TryGetValue(_module.Text(declaration.Key), out int size))
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + size];
+            lines.Add(target + "." + Identifier(_module.Text(field.Name)) + " = " + ToCount(Raw(field.Type), "sizeof(" + Raw(structType) + ")") + ";");
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (Analysis.HoldsSize(field.Type))
+            {
+                lines.AddRange(HeldSizeLines(field.Type, target + "." + Identifier(_module.Text(field.Name)), depth));
+            }
+        }
+
+        return lines;
+    }
+
+    private List<string> HeldSizeLines(TypeId type, string target, int depth)
+    {
+        TypeNode node = _module.Types[type.Index];
+        if (node.Kind != TypeKind.Array)
+        {
+            return SizeLines(type, target, depth);
+        }
+
+        string index = "cdIndex" + depth.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "for (int " + index + " = 0; " + index + " < " + node.B.ToString(CultureInfo.InvariantCulture) + "; " + index + "++)",
+            "{",
+            .. HeldSizeLines(new TypeId(node.A), target + "[" + index + "]", depth + 1).Select(line => Indent + line),
+            "}",
+        ];
     }
 
     protected static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];

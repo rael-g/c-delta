@@ -497,5 +497,28 @@ internal static class Fixtures
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers];
+    public static readonly Fixture Sized = new(
+        "sized",
+        "Sized",
+        ["sized.h"],
+        [],
+        """
+        sz_head ann.size(field: size)
+        sz_frame ann.size(field: size)
+        sz_desc ann.chain(tag: kind, next: next) ann.tag(value: 7) ann.size(field: size)
+        sz_odd ann.size(field: size)
+        sz_hooked ann.size(field: size)
+        sz_desc.next ann.hidden
+        sz_maybe.head ann.optional
+        sz_read.out ann.out
+        sz_edit.head ann.inout
+        sz_drop.head ann.default(value: null)
+        sz_sum.heads ann.sequence(count: count)
+        sz_many.heads ann.sequence(count: count)
+        sz_table ann.table(self: self)
+        """,
+        "prefix sz_",
+        [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
+
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers, Sized];
 }

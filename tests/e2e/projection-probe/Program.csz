@@ -748,6 +748,22 @@ static unsafe class Program
         return Api.VaultDrive(Interface<IVault>.Of(ref shelf)) == 17 && cells[1].Y == 7.0f && Api.VaultWeigh(Interface<IVault>.Of(ref shelf)) == 304 && Api.VaultTotal(Interface<IVault>.Of(ref shelf)) == 1100 && Api.VaultTouch(Interface<IVault>.Of(ref shelf)) == 404 ? 0 : 62;
     }
 
+    static int Sizes()
+    {
+        Sheet sheet = default;
+        sheet.One.Value = 5;
+        Sized one = default;
+        one.Value = 5;
+        if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
+        {
+            return 70;
+        }
+
+        Api.SizedWrite(out Sized written);
+        Sized given = Api.SizedGiven();
+        return written.Value == 2 && given.Value == 1 ? 0 : 71;
+    }
+
     static int Namespaces()
     {
         Extra.PrVec vec = default;
@@ -777,6 +793,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Once();
         failed = failed != 0 ? failed : Views();
+        failed = failed != 0 ? failed : Sizes();
         failed = failed != 0 ? failed : Namespaces();
         failed = failed != 0 ? failed : Shim();
         return failed != 0 ? failed : Success;

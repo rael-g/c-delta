@@ -1,0 +1,37 @@
+class Api
+  Chain(in Desc desc) -> void
+  Copy(Head head) -> void
+  Drop() -> void
+  HookedGet() -> ref readonly Hooked
+  LinkTake(in Imports.C.sz_link link) -> void
+  Make() -> Head
+  ManyTake(in Imports.C.sz_many many) -> void
+  Maybe(Head? head) -> void
+  Peek() -> ref readonly Head
+  Read(out Head @out) -> void
+  TableOpen() -> ITable
+  Take(in Frame frame) -> void
+struct Desc
+  Kind -> int
+struct Frame
+  Head -> Head
+  Rows -> Head[2]
+struct Head
+  Value -> int
+struct Holder
+  Head -> Head
+struct Hooked
+  Run -> delegate*<Imports.C.sz_hooked*, void>
+interface ITable
+  Take(in Head head) -> void
+  Copy(Head head) -> void
+struct Odd
+  Size -> float
+skip sz_edit: ann.size
+skip sz_hooked.run: ann.size
+skip sz_link: ann.size
+skip sz_many: ann.size
+skip sz_odd_take: ann.size
+skip sz_poke: ann.size
+skip sz_sum: ann.size
+skip sz_wrap: ann.size

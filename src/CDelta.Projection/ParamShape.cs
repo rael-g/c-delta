@@ -43,6 +43,7 @@ public struct ParamShape
     public bool Once;
     public string? KeptRelease;
     public int KeptKey;
+    public bool Sized;
 
     public readonly bool PointerOut => TypedOut || StructOut;
 

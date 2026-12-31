@@ -36,6 +36,34 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<ProjectionConstant> Constants { get; } = [];
 
+    /// <summary>The field of each struct with ann.size, by its position, or -1 when the annotation names no integer field.</summary>
+    public Dictionary<string, int> SizeFields { get; } = [];
+
+    public bool HoldsSize(TypeId type) =>
+        StructHeld(type) is { } declaration
+            && (SizeFields.ContainsKey(Module.Text(declaration.Key)) || Fields(declaration).Any(field => HoldsSize(field.Type)));
+
+    public bool FillsSize(TypeId type) =>
+        Module.Types[type.Index] is { Kind: TypeKind.Struct } node && SizeFields.ContainsKey(Module.Text(Module.Structs[node.A].Key)) && CanFill(type);
+
+    private bool CanFill(TypeId type) =>
+        StructHeld(type) is not { } declaration
+            || (!SizeFields.TryGetValue(Module.Text(declaration.Key), out int field) || field >= 0) && Fields(declaration).All(item => CanFill(item.Type));
+
+    private StructDecl? StructHeld(TypeId type)
+    {
+        TypeNode node = Module.Types[type.Index];
+        while (node.Kind == TypeKind.Array)
+        {
+            node = Module.Types[node.A];
+        }
+
+        return node.Kind == TypeKind.Struct && Module.Structs[node.A] is var declaration && declaration.Layout != StructLayoutKind.Explicit ? declaration : null;
+    }
+
+    private IEnumerable<FieldDecl> Fields(StructDecl declaration) =>
+        Enumerable.Range(declaration.Fields.Start, declaration.Fields.Count).Select(index => Module.Fields[index]);
+
     public int OwnerOf(string key)
     {
         int only = -1;

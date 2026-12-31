@@ -143,3 +143,9 @@ pr_gaps.lend ann.optional
 pr_gaps.lend.data ann.out ann.typed
 pr_gaps.find ann.optional
 pr_gaps.find.found ann.out ann.owned(release: drop)
+pr_sized ann.size(field: size)
+pr_sheet ann.size(field: bytes)
+pr_sized_or.sized ann.optional
+pr_sized_write.out ann.out
+pr_sized_edit.sized ann.inout
+pr_sized_total.sized ann.sequence(count: count)

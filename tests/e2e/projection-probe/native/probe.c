@@ -1260,3 +1260,40 @@ pr_gaps* pr_gaps_native(void)
     static pr_gaps gaps;
     return &gaps;
 }
+
+int32_t pr_sheet_sum(const pr_sheet* sheet)
+{
+    return (int32_t)(sheet->bytes * 1000 + sheet->one.size * 100 + sheet->two[0].size * 10 + sheet->two[1].size) + sheet->one.value;
+}
+
+int32_t pr_sized_value(pr_sized sized)
+{
+    return (int32_t)sized.size * 100 + sized.value;
+}
+
+int32_t pr_sized_or(const pr_sized* sized)
+{
+    return sized ? pr_sized_value(*sized) : -1;
+}
+
+pr_sized pr_sized_given(void)
+{
+    pr_sized given = { 99, 1 };
+    return given;
+}
+
+void pr_sized_write(pr_sized* out)
+{
+    out->size = 77;
+    out->value = 2;
+}
+
+void pr_sized_edit(pr_sized* sized)
+{
+    sized->value += 1;
+}
+
+int32_t pr_sized_total(const pr_sized* sized, uint32_t count)
+{
+    return count ? sized[0].value : 0;
+}

@@ -470,6 +470,22 @@ static unsafe class Program
         return Api.PrimesListCount() == 4 && listed.Length == 4 && listed[3] == 7 ? 0 : 31;
     }
 
+    static int Sizes()
+    {
+        Sheet sheet = default;
+        sheet.One.Value = 5;
+        Sized one = default;
+        one.Value = 5;
+        if (Api.SheetSum(in sheet) != 32893 || Api.SizedValue(one) != 805 || Api.SizedOr(one) != 805 || Api.SizedOr(null) != -1)
+        {
+            return 70;
+        }
+
+        Api.SizedWrite(out Sized written);
+        Sized given = Api.SizedGiven();
+        return written.Value == 2 && given.Value == 1 ? 0 : 71;
+    }
+
     static int Views()
     {
         ref Vec origin = ref Api.VecOrigin();
@@ -939,7 +955,7 @@ static unsafe class Program
         [
             Constants, Owners, Texts, Sequences, Statuses, Callbacks, Structs, Enumerations, Tables, Registry, Kept,
             Once,
-            Views, Namespaces, Shim,
+            Views, Sizes, Namespaces, Shim,
         ];
         foreach (Func<int> check in checks)
         {

@@ -13,6 +13,7 @@ public static class ProjectionAnalyzer
     public const string ReasonTag = "ann.tag";
     public const string ReasonRawPointer = "raw pointer";
     public const string ReasonSequence = "ann.sequence";
+    public const string ReasonSize = "ann.size";
     public const string ReasonOwned = "ann.owned";
     public const string ReasonConsumes = "ann.consumes";
     private const string ReasonText = "ann.text";
@@ -57,6 +58,7 @@ public static class ProjectionAnalyzer
         public void Execute()
         {
             CollectReachable();
+            FindSizeFields();
             FindOwnersAndTables();
             FindTableFields();
             FindContextStructs();
@@ -371,6 +373,24 @@ public static class ProjectionAnalyzer
             }
         }
 
+        private void FindSizeFields()
+        {
+            foreach (string key in module.StructsByKey.Keys)
+            {
+                StructDecl declaration = module.Structs[module.StructsByKey[key].Index];
+                var attributes = new AnnotationSet(module, declaration.Attributes);
+                if (!attributes.Has("ann.size") || attributes.Has("ann.table") || attributes.Has("ann.owner"))
+                {
+                    continue;
+                }
+
+                int field = FieldSibling(declaration, attributes.Argument("ann.size", "field"));
+                analysis.SizeFields[key] = field >= 0 && IsInteger(module.Types[module.Fields[declaration.Fields.Start + field].Type.Index].Kind) ? field : -1;
+            }
+        }
+
+        private static bool IsInteger(TypeKind kind) => kind != TypeKind.Bool && kind is not (TypeKind.F32 or TypeKind.F64) && (IsFixedBufferElement(kind) || kind is TypeKind.ISize or TypeKind.USize or TypeKind.CLong or TypeKind.CULong);
+
         private void FindTableFields()
         {
             foreach (string key in SortedKeys(_structs))
@@ -662,7 +682,7 @@ public static class ProjectionAnalyzer
             FieldDecl field = module.Fields[declaration.Fields.Start + index];
             var set = new AnnotationSet(module, field.Attributes);
             TypeNode type = module.Types[field.Type.Index];
-            if (set.Has("ann.hidden"))
+            if (set.Has("ann.hidden") || analysis.SizeFields.TryGetValue(module.Text(declaration.Key), out int size) && size == index)
             {
                 item.Role = StructFieldRole.Hidden;
                 return null;
@@ -691,6 +711,11 @@ public static class ProjectionAnalyzer
 
                     return ShapeArrayElement(new TypeId(type.A), ref item, refused);
                 case TypeKind.Ptr:
+                    if (analysis.HoldsSize(new TypeId(type.A)))
+                    {
+                        return ReasonSize;
+                    }
+
                     return ShapePointerField(declaration, set, type, ref item, counts) ? null : ReasonRawPointer;
                 case TypeKind.Struct:
                     return refused.ContainsKey(module.Text(module.Structs[type.A].Key)) ? ReasonLayout : null;
@@ -883,6 +908,12 @@ public static class ProjectionAnalyzer
                     int self = Array.FindIndex(sig.Types, type => module.Types[type.Index] is { Kind: TypeKind.Ptr } pointer && module.Types[pointer.A] is { Kind: TypeKind.Struct } pointee && module.Text(module.Structs[pointee.A].Key) == key);
                     if (self < 0)
                     {
+                        continue;
+                    }
+
+                    if (analysis.HoldsSize(new TypeId(module.Types[sig.Types[self].Index].A)))
+                    {
+                        analysis.Refusals.Add(new Refusal(key + "." + module.Text(field.Name), ReasonSize));
                         continue;
                     }
 
@@ -2010,7 +2041,7 @@ public static class ProjectionAnalyzer
         private string? ShapeParam(Sig sig, int index, string key, ref ParamShape item, ref FunctionShape shape)
         {
             string? reason = ShapeParamCore(sig, index, key, ref item, ref shape);
-            if (reason == ReasonRawPointer && item.Role is ParamRole.Plain or ParamRole.Out or ParamRole.InOut or ParamRole.Text && sig.Sets[index].Argument("ann.default", "value") is { } value)
+            if (reason is ReasonRawPointer or ReasonSize && item.Role is ParamRole.Plain or ParamRole.Out or ParamRole.InOut or ParamRole.Text && sig.Sets[index].Argument("ann.default", "value") is { } value)
             {
                 item.Role = ParamRole.Dropped;
                 item.Default = value;
@@ -2053,6 +2084,11 @@ public static class ProjectionAnalyzer
             {
                 item.Role = ParamRole.Sequence;
                 item.ConstPointee = false;
+                if (analysis.HoldsSize(new TypeId(type.A)))
+                {
+                    return ReasonSize;
+                }
+
                 return analysis.ElementHandleOf(new TypeId(type.A)) >= 0 ? null : ElementRefusal(new TypeId(type.A), false);
             }
 
@@ -2098,6 +2134,11 @@ public static class ProjectionAnalyzer
 
             if (set.Has("ann.sequence") && type.Kind == TypeKind.Ptr)
             {
+                if (analysis.HoldsSize(new TypeId(type.A)))
+                {
+                    return ReasonSize;
+                }
+
                 int count = Sibling(function, set.Argument("ann.sequence", "count"));
                 int written = Sibling(function, set.Argument("ann.sequence", "written"));
                 if (count < 0)
@@ -2197,7 +2238,7 @@ public static class ProjectionAnalyzer
             if (set.Has("ann.inout") && type.Kind == TypeKind.Ptr)
             {
                 item.Role = ParamRole.InOut;
-                return ElementRefusal(new TypeId(type.A), false);
+                return analysis.HoldsSize(new TypeId(type.A)) ? ReasonSize : ElementRefusal(new TypeId(type.A), false);
             }
 
             if (set.Has("ann.text") && type.Kind == TypeKind.Ptr)
@@ -2239,6 +2280,16 @@ public static class ProjectionAnalyzer
                     return null;
                 }
 
+                if (analysis.HoldsSize(new TypeId(type.A)))
+                {
+                    if (!item.ConstPointee || !analysis.FillsSize(new TypeId(type.A)))
+                    {
+                        return ReasonSize;
+                    }
+
+                    item.Sized = true;
+                }
+
                 if (item.ConstPointee && module.Types[type.A].Kind == TypeKind.Struct)
                 {
                     var tagged = new AnnotationSet(module, module.Structs[module.Types[type.A].A].Attributes);
@@ -2263,6 +2314,16 @@ public static class ProjectionAnalyzer
                 }
 
                 return ReasonRawPointer;
+            }
+
+            if (type.Kind == TypeKind.Struct && analysis.HoldsSize(parameterType))
+            {
+                if (!analysis.FillsSize(parameterType))
+                {
+                    return ReasonSize;
+                }
+
+                item.Sized = true;
             }
 
             return null;

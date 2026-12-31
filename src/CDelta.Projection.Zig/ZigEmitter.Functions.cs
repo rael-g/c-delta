@@ -189,6 +189,47 @@ internal sealed partial class ZigEmitter
 
     private static string CountLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_raw";
 
+    private static string SizedLocal(string name) => LocalPrefix + ZigNames.Bare(name) + "_sized";
+
+    private List<string> SizeLines(TypeId structType, string target, int depth)
+    {
+        var lines = new List<string>();
+        StructDecl declaration = _module.Structs[Node(structType).A];
+        if (_analysis.SizeFields.TryGetValue(_module.Text(declaration.Key), out int size))
+        {
+            string sized = ZigNames.Of(_module.Text(_module.Fields[declaration.Fields.Start + size].Name));
+            lines.Add(target + "." + sized + " = @sizeOf(" + Raw(structType) + ");");
+        }
+
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = _module.Fields[declaration.Fields.Start + i];
+            if (_analysis.HoldsSize(field.Type))
+            {
+                lines.AddRange(HeldSizeLines(field.Type, target + "." + ZigNames.Of(_module.Text(field.Name)), depth));
+            }
+        }
+
+        return lines;
+    }
+
+    private List<string> HeldSizeLines(TypeId type, string target, int depth)
+    {
+        TypeNode node = Node(type);
+        if (node.Kind != TypeKind.Array)
+        {
+            return SizeLines(type, target, depth);
+        }
+
+        string item = LocalPrefix + "item" + depth.ToString(CultureInfo.InvariantCulture);
+        return
+        [
+            "for (&" + target + ") |*" + item + "| {",
+            .. HeldSizeLines(new TypeId(node.A), item, depth + 1).Select(line => Indent + line),
+            "}",
+        ];
+    }
+
     private void Parameter(
         FunctionShape shape,
         ParamShape item,
@@ -250,6 +291,30 @@ internal sealed partial class ZigEmitter
                 draft.Before.Add("for (" + name + ", " + scratch + "[0.." + name + ".len]) |" + LocalPrefix + "value, *" + LocalPrefix + "slot| " + LocalPrefix + "slot.* = " + LocalPrefix + "value." + PointerName + ";");
                 draft.Arguments.Add("@ptrCast(" + scratch + ".ptr)");
                 break;
+            case ParamRole.Plain when item.Sized:
+                Visible(Projected(item.Type));
+                string copied = SizedLocal(name);
+                draft.Before.Add("var " + copied + " = @as(*const " + Raw(item.Type) + ", @ptrCast(&" + name + ")).*;");
+                draft.Before.AddRange(SizeLines(item.Type, copied, 0));
+                draft.Arguments.Add(copied);
+                break;
+            case ParamRole.ConstRef when item.Sized:
+                TypeId constSized = PointeeOf(item.Type);
+                Visible("*const " + Projected(constSized));
+                draft.Before.Add("var " + SizedLocal(name) + " = @as(*const " + Raw(constSized) + ", @ptrCast(" + name + ")).*;");
+                draft.Before.AddRange(SizeLines(constSized, SizedLocal(name), 0));
+                draft.Arguments.Add("&" + SizedLocal(name));
+                break;
+            case ParamRole.OptionalRef when item.Sized:
+                TypeId optionalSized = PointeeOf(item.Type);
+                Visible("?*const " + Projected(optionalSized));
+                draft.Before.Add("var " + SizedLocal(name) + ": " + Raw(optionalSized) + " = undefined;");
+                draft.Before.Add("if (" + name + ") |" + LocalPrefix + "v| {");
+                draft.Before.Add(Indent + SizedLocal(name) + " = @as(*const " + Raw(optionalSized) + ", @ptrCast(" + LocalPrefix + "v)).*;");
+                draft.Before.AddRange(SizeLines(optionalSized, SizedLocal(name), 0).Select(line => Indent + line));
+                draft.Before.Add("}");
+                draft.Arguments.Add("if (" + name + " == null) null else &" + SizedLocal(name));
+                break;
             case ParamRole.Plain:
                 (string type, string argument) = Plain(item, name);
                 Visible(type);
@@ -297,6 +362,11 @@ internal sealed partial class ZigEmitter
                 Visible("*const " + Projected(tagged));
                 draft.Before.Add("var " + local + " = @as(*const " + Raw(tagged) + ", @ptrCast(" + name + ")).*;");
                 draft.Before.Add(local + "." + ZigNames.Of(item.TagField) + " = " + Number(item.TagValue) + ";");
+                if (item.Sized)
+                {
+                    draft.Before.AddRange(SizeLines(tagged, local, 0));
+                }
+
                 draft.Arguments.Add("&" + local);
                 break;
             case ParamRole.Typed:

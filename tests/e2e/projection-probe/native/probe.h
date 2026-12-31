@@ -396,4 +396,23 @@ static inline int32_t pr_square(int32_t value)
     return value * value;
 }
 
+typedef struct pr_sized {
+    uint32_t size;
+    int32_t value;
+} pr_sized;
+
+typedef struct pr_sheet {
+    size_t bytes;
+    pr_sized one;
+    pr_sized two[2];
+} pr_sheet;
+
+int32_t pr_sheet_sum(const pr_sheet* sheet);
+int32_t pr_sized_value(pr_sized sized);
+int32_t pr_sized_or(const pr_sized* sized);
+pr_sized pr_sized_given(void);
+void pr_sized_write(pr_sized* out);
+void pr_sized_edit(pr_sized* sized);
+int32_t pr_sized_total(const pr_sized* sized, uint32_t count);
+
 #endif
