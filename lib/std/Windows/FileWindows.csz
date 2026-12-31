@@ -19,7 +19,9 @@ public unsafe partial struct File
         RequireCompatible(mode, access);
         if (mode == FileMode.Append)
         {
-            return OpenWith(path, Win32.AppendData, Win32.OpenAlways);
+            File file = OpenWith(path, Win32.AppendData, Win32.OpenAlways).Try();
+            file.StartAppending();
+            return file;
         }
 
         uint rights = access == FileAccess.Read ? Win32.GenericRead : access == FileAccess.Write ? Win32.GenericWrite : Win32.GenericRead | Win32.GenericWrite;
@@ -101,14 +103,8 @@ public unsafe partial struct File
         _ = Win32.CloseHandle(Handle);
     }
 
-    /// <summary>Moves the position and returns the new one; before the start is <c>InvalidSeek</c> and a pipe or terminal is <c>Unseekable</c>.</summary>
-    public Result<long, IoError> Seek(long offset, SeekOrigin origin)
+    private Result<long, IoError> Reposition(long offset, SeekOrigin origin)
     {
-        if ((uint)origin > (uint)SeekOrigin.End)
-        {
-            Defect.Illegal("seek origin is not a member of SeekOrigin"u8);
-        }
-
         if (Win32.GetFileType(Handle) != Win32.DiskFile)
         {
             return IoError.Unseekable;
