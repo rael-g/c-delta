@@ -43,7 +43,7 @@ internal struct FunctionSafety
     public void Run(ref Module module)
     {
         ArithMode resolved = _checksOn ? ArithMode.Trap : ArithMode.Wrap;
-        for (int i = 0; i < _f.Body.Rvalues.Count(); i++)
+        for (int i = 0; i < _f.Body.Rvalues.Count; i++)
         {
             Rvalue rvalue = _f.Body.Rvalues[i];
             if (rvalue.Mode != ArithMode.Default)
@@ -56,7 +56,7 @@ internal struct FunctionSafety
 
         if (_checksOn)
         {
-            for (int i = 0; i < _f.Body.Rvalues.Count(); i++)
+            for (int i = 0; i < _f.Body.Rvalues.Count; i++)
             {
                 Rvalue rvalue = _f.Body.Rvalues[i];
                 if (rvalue.Kind == RvalueKind.Alloca
@@ -67,7 +67,7 @@ internal struct FunctionSafety
             }
         }
 
-        for (int b = 0; b < _f.Body.Blocks.Count(); b++)
+        for (int b = 0; b < _f.Body.Blocks.Count; b++)
         {
             RewriteBlock(ref module, b);
         }
@@ -103,7 +103,7 @@ internal struct FunctionSafety
                     StringId.None,
                     statement.Span);
                 _f.Body.Statements.Add(fill);
-                rewritten.Add(new StatementId(_f.Body.Statements.Count() - 1));
+                rewritten.Add(new StatementId(_f.Body.Statements.Count - 1));
             }
         }
 
@@ -354,7 +354,7 @@ internal struct FunctionSafety
     {
         _f.Body.Places.Add(
             place with { Projections = new IdRange(place.Projections.Start, depth) });
-        return new PlaceId(_f.Body.Places.Count() - 1);
+        return new PlaceId(_f.Body.Places.Count - 1);
     }
 
     private void CheckRvalue(ref Module module, Rvalue rvalue, SourceSpan span)

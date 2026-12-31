@@ -136,7 +136,7 @@ public partial struct Instantiator<TProvider>
         }
 
         var bindings = new Dictionary<int, TypeId>(_allocator);
-        for (int i = 0; i < Math.Min(parameters.Count, arguments.Count()); i++)
+        for (int i = 0; i < Math.Min(parameters.Count, arguments.Count); i++)
         {
             int parameter = _source.TypeParams[parameters.Start + i].Index;
             bindings.GetValueRefOrAddDefault(parameter, out _) = arguments[i];
@@ -249,7 +249,7 @@ public partial struct Instantiator<TProvider>
             });
             found.Add(new MethodEntry
             {
-                Index = -_implementing.Count(),
+                Index = -_implementing.Count,
                 Method = Reflect(method.Function, method.Arguments),
             });
         }
@@ -374,7 +374,7 @@ public partial struct Instantiator<TProvider>
         for (int i = 0; i < declaration.TypeParams.Count; i++)
         {
             StringId parameter = _source.TypeParams[declaration.TypeParams.Start + i];
-            TypeId bound = i < typeArguments.Count()
+            TypeId bound = i < typeArguments.Count
                 ? typeArguments[i]
                 : _destination.Unknown(_source.Text(parameter));
             bindings.GetValueRefOrAddDefault(parameter.Index, out _) = bound;
@@ -449,9 +449,9 @@ public partial struct Instantiator<TProvider>
 
         bool matches = sig.Return == method.Return
             && sig.ReturnMode == method.ReturnMode
-            && expected.Count() == method.Params.Count;
+            && expected.Count == method.Params.Count;
         bool converts = false;
-        for (int i = 0; matches && i < expected.Count(); i++)
+        for (int i = 0; matches && i < expected.Count; i++)
         {
             ParamDecl parameter = _destination.Params[method.Params.Start + i];
             if (expected[i].Type == parameter.Type
@@ -538,7 +538,7 @@ public partial struct Instantiator<TProvider>
             method.ReturnMode);
         var function = new FunctionBuilder(new Body(_allocator));
         var locals = new List<LocalId>(_allocator);
-        for (int i = 0; i < parameters.Count(); i++)
+        for (int i = 0; i < parameters.Count; i++)
         {
             locals.Add(function.NewLocal(
                 ref _destination,

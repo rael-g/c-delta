@@ -63,7 +63,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
 
             if (output is { } ran)
             {
-                for (int i = 0; i < ran.Diagnostics.Count(); i++)
+                for (int i = 0; i < ran.Diagnostics.Count; i++)
                 {
                     ran.Diagnostics[i].Path = FullPath(ref module, ran.Diagnostics[i].Path);
                 }
@@ -176,7 +176,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
     private static List<TypeId> TypesOf(IAllocator allocator, ref Module module)
     {
         var declared = new List<DeclaredType>(allocator);
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             StructDecl item = module.Structs[i];
             if (IsListed(ref module, item.Key, item.Span)
@@ -186,7 +186,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
             }
         }
 
-        for (int i = 0; i < module.Enums.Count(); i++)
+        for (int i = 0; i < module.Enums.Count; i++)
         {
             EnumDecl item = module.Enums[i];
             if (IsListed(ref module, item.Key, item.Span)
@@ -196,7 +196,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
             }
         }
 
-        for (int i = 0; i < module.Unions.Count(); i++)
+        for (int i = 0; i < module.Unions.Count; i++)
         {
             UnionDecl item = module.Unions[i];
             if (IsListed(ref module, item.Key, item.Span))
@@ -205,7 +205,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
             }
         }
 
-        for (int i = 0; i < module.Interfaces.Count(); i++)
+        for (int i = 0; i < module.Interfaces.Count; i++)
         {
             InterfaceDecl item = module.Interfaces[i];
             if (IsListed(ref module, item.Key, item.Span))
@@ -227,7 +227,7 @@ public static class HookRunner<TProvider> where TProvider : struct, IBodyProvide
         ref List<DeclaredType> declared, SourceSpan span, TypeId type)
     {
         var added = new DeclaredType { Span = span, Type = type };
-        int at = declared.Count();
+        int at = declared.Count;
         declared.Add(added);
         while (at > 0 && Precedes(span, declared[at - 1].Span))
         {

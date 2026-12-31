@@ -60,7 +60,7 @@ internal static class CHeaderWriter
             }
         }
 
-        if (enums.Count() + structs.Count() + fields.Count() + functions.Count() == 0)
+        if (enums.Count + structs.Count + fields.Count + functions.Count == 0)
         {
             return null;
         }
@@ -90,7 +90,7 @@ internal static class CHeaderWriter
         var text = new StringBuilder(allocator);
         text.Append($"#ifndef {guard}\n#define {guard}\n\n");
         text.Append("#include <stdint.h>\n#include <stddef.h>\n#include <stdbool.h>\n\n");
-        int preamble = text.Length();
+        int preamble = text.Length;
         text.Append("#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n");
         foreach (EnumId id in allEnums.AsSpan())
         {
@@ -140,7 +140,7 @@ internal static class CHeaderWriter
             text.Append($"extern {declared};\n");
         }
 
-        if (fields.Count() > 0)
+        if (fields.Count > 0)
         {
             text.Append("\n");
         }
@@ -201,7 +201,7 @@ internal static class CHeaderWriter
             }
         }
 
-        if (lines.Count() == 1)
+        if (lines.Count == 1)
         {
             text.Append($"/* {lines[0]} */\n");
             return;
@@ -252,7 +252,7 @@ internal static class CHeaderWriter
         Dictionary<string, int>? majors,
         ref StringBuilder text)
     {
-        if (needed.Structs.Count() == 0)
+        if (needed.Structs.Count == 0)
         {
             return;
         }
@@ -439,7 +439,7 @@ internal static class CHeaderWriter
             parameters.Add("...");
         }
 
-        string list = parameters.Count() == 0
+        string list = parameters.Count == 0
             ? "void"
             : CText.Join(allocator, ", ", parameters.AsSpan());
         return Declare(
@@ -482,7 +482,7 @@ internal static class CHeaderWriter
                     Declare(ref module, ref names, SigParam.Decode(item).Type, ""));
             }
 
-            string list = parameters.Count() == 0
+            string list = parameters.Count == 0
                 ? "void"
                 : CText.Join(allocator, ", ", parameters.AsSpan());
             return Declare(

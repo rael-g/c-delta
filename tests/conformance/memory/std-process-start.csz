@@ -26,7 +26,7 @@ static class Program
         if (child.StandardError.ReadExactly(new Span<byte>(buffer, 5)).IsError) return 5;
         if (!Mem.Eql<byte>(new ReadOnlySpan<byte>(buffer, 5), "oops\n"u8)) return 6;
         if (child.WaitForExit().IsError || child.WaitForExit().IsError) return 7;
-        return child.ExitCode() == 4 && child.Id() > 0 ? 0 : 8;
+        return child.ExitCode == 4 && child.Id > 0 ? 0 : 8;
     }
 
     static unsafe int Fail(IAllocator heap)
@@ -40,7 +40,7 @@ static class Program
         if (!Process.Start(heap, in info, new ReadOnlySpan<string>(arguments, 1)).TryGet(out Process sleeper, out _)) return 10;
         Defer(() => sleeper.Dispose());
         if (sleeper.Kill().IsError || sleeper.WaitForExit().IsError) return 11;
-        return sleeper.ExitCode() == 137 ? 0 : 12;
+        return sleeper.ExitCode == 137 ? 0 : 12;
     }
 
     static int Main()
@@ -52,7 +52,7 @@ static class Program
         if (fed != 0) return fed;
         int failed = Fail(heap);
         if (failed != 0) return failed;
-        int live = debug.LiveCount();
+        int live = debug.LiveCount;
         debug.Dispose();
         return live == 0 ? 0 : 13;
     }

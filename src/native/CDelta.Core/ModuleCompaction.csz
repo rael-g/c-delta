@@ -17,7 +17,7 @@ internal struct Renumbering
         {
             if (kept.Contains(i))
             {
-                _ = _moved.TryAdd(i, Kept.Count());
+                _ = _moved.TryAdd(i, Kept.Count);
                 Kept.Add(i);
             }
         }
@@ -32,9 +32,9 @@ internal static class ModuleCompaction
     {
         IAllocator allocator = module.Allocator;
         var functions = new Renumbering(
-            allocator, module.Functions.Count(), ref reached.Functions);
-        var globals = new Renumbering(allocator, module.Globals.Count(), ref reached.Globals);
-        var impls = new Renumbering(allocator, module.Impls.Count(), ref reached.Impls);
+            allocator, module.Functions.Count, ref reached.Functions);
+        var globals = new Renumbering(allocator, module.Globals.Count, ref reached.Globals);
+        var impls = new Renumbering(allocator, module.Impls.Count, ref reached.Impls);
         foreach (int index in functions.Kept.AsSpan())
         {
             if (module.Bodies[index].HasValue)
@@ -77,7 +77,7 @@ internal static class ModuleCompaction
         module.Bodies.Clear();
         module.Bodies.AddRange(bodies.AsSpan());
         module.FunctionsByKey.Clear();
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             string key = module.Text(module.Functions[i].Key);
             _ = module.FunctionsByKey.TryAdd(key, new FunctionId(i));
@@ -95,7 +95,7 @@ internal static class ModuleCompaction
         module.Globals.Clear();
         module.Globals.AddRange(declarations.AsSpan());
         module.GlobalsByKey.Clear();
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             string key = module.Text(module.Globals[i].Key);
             _ = module.GlobalsByKey.TryAdd(key, new GlobalId(i));
@@ -158,7 +158,7 @@ internal static class ModuleCompaction
             }
         }
 
-        for (int i = 0; i < body.Places.Count(); i++)
+        for (int i = 0; i < body.Places.Count; i++)
         {
             Place place = body.Places[i];
             if (place.Base == PlaceBase.Global)
@@ -222,7 +222,7 @@ static class ReachabilityCleanupTests
     [Test]
     static Result AFunctionNoRootReachesIsRemoved()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Parsed.Module(arena, Source);
         Assert.True(module.FunctionsByKey.TryGetValue("Sample.Main", out FunctionId main)).Try();

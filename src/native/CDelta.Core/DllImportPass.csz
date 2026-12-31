@@ -10,7 +10,7 @@ public static class DllImportPass
     public static void Run(ref Module module, ref DiagnosticBag diagnostics)
     {
         var firstByName = new Dictionary<string, FunctionId>(module.Allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             if (function.Origin.Kind != OriginKind.CLibrary)

@@ -147,7 +147,7 @@ static unsafe class DirectoryEnumeratorTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string file = TestPath.Child(b, dir, "file.txt").Try();
         File.WriteAllText(file, "x").Try();
         byte* c = stackalloc byte[TestPath.Capacity];
@@ -184,7 +184,7 @@ static unsafe class DirectoryEnumeratorTests
     static Result AnEmptyDirectoryHasNoEntries()
     {
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         Directory.Enumerator entries = Assert.Ok(Directory.EnumerateFileSystemEntries(dir)).Try();
         Assert.True(entries.Next().Try() is null).Try();
         entries.Dispose();
@@ -198,7 +198,7 @@ static unsafe class DirectoryEnumeratorTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string link = TestPath.Child(b, dir, "dangling").Try();
         byte* targetPath = stackalloc byte[NativePath.Capacity];
         byte* linkPath = stackalloc byte[NativePath.Capacity];
@@ -221,7 +221,7 @@ static unsafe class DirectoryEnumeratorTests
     {
         byte* b = stackalloc byte[TestPath.Capacity];
         TempDir temp = Assert.Ok(TempDir.Create()).Try();
-        string dir = temp.Path();
+        string dir = temp.Path;
         string file = TestPath.Child(b, dir, "f").Try();
         File.WriteAllText(file, "x").Try();
         Assert.Error(IoError.NotFound, Directory.EnumerateFileSystemEntries("cdelta-stdtest-absent")).Try();

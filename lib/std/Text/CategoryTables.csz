@@ -87,7 +87,7 @@ internal static unsafe class CategoryTables
             return;
         }
 
-        int last = found.Count() - 1;
+        int last = found.Count - 1;
         if (last >= 0 && found[last].Class == kind && (closesRange || found[last].Last == code - 1))
         {
             CategoryRange extended = found[last];

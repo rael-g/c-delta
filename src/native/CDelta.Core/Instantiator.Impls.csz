@@ -123,7 +123,7 @@ public partial struct Instantiator<TProvider>
 
         Restore(saved);
         _destination.DeclareImpl(found.Key, type, contract, methods.AsSpan());
-        int reached = _destination.Impls.Count() - 1;
+        int reached = _destination.Impls.Count - 1;
         _ = _reachedImpls.TryAdd(found.Key, reached);
         ReachExtended(type, contract);
         return reached;
@@ -277,7 +277,7 @@ public partial struct Instantiator<TProvider>
 
     private int SourceInterface(string key)
     {
-        for (int i = 0; i < _source.Interfaces.Count(); i++)
+        for (int i = 0; i < _source.Interfaces.Count; i++)
         {
             if (_source.Text(_source.Interfaces[i].Key) == key)
             {
@@ -290,10 +290,10 @@ public partial struct Instantiator<TProvider>
 
     private bool Impls()
     {
-        if (!_indexed || _indexedImpls != _source.Impls.Count())
+        if (!_indexed || _indexedImpls != _source.Impls.Count)
         {
             _genericImpls.Clear();
-            _indexedImpls = _source.Impls.Count();
+            _indexedImpls = _source.Impls.Count;
             IndexImpls();
             _indexed = true;
         }
@@ -361,7 +361,7 @@ public partial struct Instantiator<TProvider>
             return null;
         }
 
-        for (int g = 0; g < _genericImpls.Count(); g++)
+        for (int g = 0; g < _genericImpls.Count; g++)
         {
             ImplDecl impl = _genericImpls[g];
             TypeNode implNode = _source.Types[impl.Type.Index];

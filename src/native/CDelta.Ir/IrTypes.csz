@@ -288,7 +288,7 @@ public static class IrTypes
         InterfaceMethodSignature(ref Module module, TypeId interfaceType, int method)
     {
         List<(TypeId Owner, InterfaceMethod Method)> flat = FlatMethods(ref module, interfaceType);
-        if (method < 0 || method >= flat.Count())
+        if (method < 0 || method >= flat.Count)
         {
             return null;
         }

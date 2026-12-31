@@ -272,7 +272,7 @@ public partial struct Instantiator<TProvider>
         if (node.Kind == TypeKind.Struct)
         {
             List<Listed> listed = ListedMethods(new StructId(node.A));
-            for (int i = 0; i < listed.Count(); i++)
+            for (int i = 0; i < listed.Count; i++)
             {
                 entries.Add(new MethodEntry { Index = i, Method = listed[i].Method });
             }
@@ -980,9 +980,9 @@ public partial struct Instantiator<TProvider>
         m.Layouts.OfStruct(ref _destination, new StructId(id));
         StructDecl declaration = _destination.Structs[id];
         int size = SizeOf(ref m, element);
-        int data = m.Memory.Allocate(size * items.Count(), AllocationKind.Constant);
+        int data = m.Memory.Allocate(size * items.Count, AllocationKind.Constant);
         Allocation made = m.Memory.Get(data);
-        for (int i = 0; i < items.Count(); i++)
+        for (int i = 0; i < items.Count; i++)
         {
             for (int j = 0; j < declaration.Fields.Count; j++)
             {
@@ -996,7 +996,7 @@ public partial struct Instantiator<TProvider>
 
         Value result = Value.Zero(_allocator, SizeOf(ref m, slice));
         result.Put(0, m.Memory.Handle(new Pointer(data, 0)));
-        result.Put(_target.PointerSize, Count(items.Count()));
+        result.Put(_target.PointerSize, Count(items.Count));
         return result;
     }
 

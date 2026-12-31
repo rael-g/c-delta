@@ -92,7 +92,7 @@ static class IntegerTests
     [Test]
     static Result ASignedValueIsSignExtended()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Value encoded = Integer.Encode(arena, UInt128.MaxValue, 2);
 

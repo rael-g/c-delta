@@ -92,10 +92,10 @@ public partial struct Instantiator<TProvider>
 
     private static StatementPosition FindStatement(ref Body body, int rvalue)
     {
-        for (int block = 0; block < body.Blocks.Count(); block++)
+        for (int block = 0; block < body.Blocks.Count; block++)
         {
             for (int position = 0;
-                position < body.Blocks[block].Statements.Count();
+                position < body.Blocks[block].Statements.Count;
                 position++)
             {
                 int statement = body.Blocks[block].Statements[position].Index;

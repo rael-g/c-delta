@@ -58,19 +58,19 @@ public static class DiagnosticFormatter
     [Test]
     static Result ADiagnosticShowsItsCodeItsPositionAndItsNotes()
     {
-        var bag = new DiagnosticBag(Testing.Allocator());
+        var bag = new DiagnosticBag(Testing.Allocator);
         var location = new Location("Program.csz", 3, 5);
         bag.Add(DiagnosticCode.CD9002, location, new Note(null, "Main: detail"));
-        var text = new StringBuilder(Testing.Allocator());
+        var text = new StringBuilder(Testing.Allocator);
 
-        Format(bag.Items[0], Testing.Allocator(), ref text);
+        Format(bag.Items[0], Testing.Allocator, ref text);
 
         Assert.Equal(
             "Program.csz(3,5): error CD9002: internal IR verification failure\n"
                 + "Program.csz(3,5): note: Main: detail",
             text.AsString()).Try();
         text.Dispose();
-        Mem.FreeSpan(Testing.Allocator(), bag.Items[0].Notes);
+        Mem.FreeSpan(Testing.Allocator, bag.Items[0].Notes);
         bag.Items.Dispose();
         return default;
     }
@@ -84,8 +84,8 @@ public static class DiagnosticFormatter
             default,
             "the member double.IsNaN(double)");
 
-        string message = Message(diagnostic, Testing.Allocator());
-        Defer(() => Mem.FreeSpan(Testing.Allocator(), message.Bytes));
+        string message = Message(diagnostic, Testing.Allocator);
+        Defer(() => Mem.FreeSpan(Testing.Allocator, message.Bytes));
 
         return Assert.Equal(
             "the C# construct 'the member double.IsNaN(double)' is not part of CΔ",
@@ -99,7 +99,7 @@ public static class DiagnosticFormatter
         {
             var code = (DiagnosticCode)member.Value;
             string name = DiagnosticRegistry.Name(code);
-            var expected = new StringBuilder(Testing.Allocator());
+            var expected = new StringBuilder(Testing.Allocator);
             Defer(() => expected.Dispose());
             expected.Append($"CD{member.Value:D4}");
 

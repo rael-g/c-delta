@@ -8,7 +8,7 @@ static class Program
         text.Append($"field{1}");
         text.Append(";");
         text.Insert(0, "int ");
-        int length = text.Length();
+        int length = text.Length;
         text.Dispose();
         return length;
     }

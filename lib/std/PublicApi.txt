@@ -258,15 +258,15 @@ public enum Std.StringSplitOptions
 public enum Std.TextError
 public enum Std._SinkKind
 public int Std.DebugAllocator.CheckLeaks()
-public int Std.DebugAllocator.LiveCount()
+public int Std.DebugAllocator.LiveCount { get; }
 public int Std.Dictionary<TKey, TValue, TComparer>.EnsureCapacity(int capacity)
 public int Std.Dictionary<TKey, TValue>.EnsureCapacity(int capacity)
-public int Std.FailingAllocator.Allocations()
+public int Std.FailingAllocator.Allocations { get; }
 public int Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
 public int Std.HashSet<T>.EnsureCapacity(int capacity)
 public int Std.List<T>.EnsureCapacity(int capacity)
-public int Std.Process.ExitCode()
-public int Std.Process.Id()
+public int Std.Process.ExitCode { get; }
+public int Std.Process.Id { get; }
 public int Std.Sorting.extension<T>(System.ReadOnlySpan<T>).BinarySearch(T value)
 public int Std.Sorting.extension<T>(System.ReadOnlySpan<T>).BinarySearch<TComparer>(T value, TComparer comparer) where TComparer : System.Collections.Generic.IComparer<T>
 public int Std.StringBuilder.EnsureCapacity(int capacity)
@@ -291,15 +291,15 @@ public readonly T Std.HashSet<T, TComparer>.Enumerator.Current { get; }
 public readonly T Std.HashSet<T>.Enumerator.Current { get; }
 public readonly T Std.List<T>.Enumerator.Current { get; }
 public readonly bool Std.List<T>.Contains(T item)
-public readonly int Std.Dictionary<TKey, TValue, TComparer>.Count()
-public readonly int Std.Dictionary<TKey, TValue>.Count()
-public readonly int Std.HashSet<T, TComparer>.Count()
-public readonly int Std.HashSet<T>.Count()
-public readonly int Std.List<T>.Capacity()
-public readonly int Std.List<T>.Count()
+public readonly int Std.Dictionary<TKey, TValue, TComparer>.Count { get; }
+public readonly int Std.Dictionary<TKey, TValue>.Count { get; }
+public readonly int Std.HashSet<T, TComparer>.Count { get; }
+public readonly int Std.HashSet<T>.Count { get; }
+public readonly int Std.List<T>.Capacity { get; }
+public readonly int Std.List<T>.Count { get; }
 public readonly int Std.List<T>.IndexOf(T item)
-public readonly int Std.StringBuilder.Capacity()
-public readonly int Std.StringBuilder.Length()
+public readonly int Std.StringBuilder.Capacity { get; }
+public readonly int Std.StringBuilder.Length { get; }
 public readonly string Std.StringBuilder.AsString()
 public readonly string Std.StringLineEnumerator.Current { get; }
 public readonly string Std.StringSplitEnumerator.Current { get; }
@@ -308,10 +308,10 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefaul
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
-public static CDelta.IAllocator Std.Heap.C()
-public static CDelta.IAllocator Std.Heap.General()
-public static CDelta.IAllocator Std.Heap.Page()
-public static CDelta.IAllocator Std.Testing.Allocator()
+public static CDelta.IAllocator Std.Heap.C { get; }
+public static CDelta.IAllocator Std.Heap.General { get; }
+public static CDelta.IAllocator Std.Heap.Page { get; }
+public static CDelta.IAllocator Std.Testing.Allocator { get; }
 public static CDelta.Result Std.Assert.Equal<T>(T expected, T actual)
 public static CDelta.Result Std.Assert.Error(CDelta.Error expected, CDelta.Result result)
 public static CDelta.Result Std.Assert.Error<T, E>(E expected, CDelta.Result<T, E> result) where E : struct, System.Enum
@@ -445,7 +445,7 @@ public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
 public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
-public string Std.TempDir.Path()
+public string Std.TempDir.Path { get; }
 public string Std.Text.extension(string).ToLower(CDelta.IAllocator allocator)
 public string Std.Text.extension(string).ToUpper(CDelta.IAllocator allocator)
 public string Std.Text.extension(string).Trim()

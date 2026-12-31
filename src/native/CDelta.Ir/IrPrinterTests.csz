@@ -31,7 +31,7 @@ static class IrPrinterTests
     [Test]
     static Result PrintsAModule()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
         return Assert.Equal(Golden, IrPrinter.Print(ref module));
@@ -40,7 +40,7 @@ static class IrPrinterTests
     [Test]
     static Result QuotesReferencesThatAreNotBare()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Assert.Equal("Hello.Program.Main", IrPrinter.Reference(arena, "Hello.Program.Main")).Try();
         Assert.Equal(
@@ -52,7 +52,7 @@ static class IrPrinterTests
     [Test]
     static Result EscapesStrings()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         return Assert.Equal(
             "\"a\\\"b\\\\c\\nd\\x00\\xC3\\xA9\"",
@@ -62,7 +62,7 @@ static class IrPrinterTests
     [Test]
     static Result AnIdentityLeavesOutPositionsOutsideQuotes()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         SourceId source = module.AddSource("/s", "s");

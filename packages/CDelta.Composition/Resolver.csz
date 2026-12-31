@@ -17,7 +17,7 @@ static class Resolver
         graph.Failed = true;
         var message = new StringBuilder(Builtin.ComptimeAllocator);
         message.Append($"{reason}; asked by the constructor of {NameOf(asking)}");
-        for (int i = 0; i < graph.Chain.Count(); i++)
+        for (int i = 0; i < graph.Chain.Count; i++)
         {
             message.Append(i == 0 ? "; chain: " : " -> ");
             message.Append(NameOf(graph.Chain[i]));
@@ -50,7 +50,7 @@ static class Resolver
         slot = default;
         TypeInfo implementation = Implementation(ref graph, type);
         if (fresh) return Build(ref graph, implementation, true, out slot);
-        for (int i = 0; i < graph.Built.Count(); i++)
+        for (int i = 0; i < graph.Built.Count; i++)
         {
             if (graph.Built[i].Type == implementation)
             {
@@ -59,7 +59,7 @@ static class Resolver
             }
         }
 
-        for (int i = 0; i < graph.Surfaced.Count(); i++)
+        for (int i = 0; i < graph.Surfaced.Count; i++)
         {
             if (graph.Surfaced[i].Type == type)
             {
@@ -74,7 +74,7 @@ static class Resolver
 
     private static TypeInfo Implementation(ref Graph graph, TypeInfo type)
     {
-        for (int i = 0; i < graph.Bindings.Count(); i++)
+        for (int i = 0; i < graph.Bindings.Count; i++)
         {
             if (graph.Bindings[i].Service == type) return graph.Bindings[i].Implementation;
         }
@@ -84,12 +84,12 @@ static class Resolver
 
     private static bool IsRegistered(ref Graph graph, TypeInfo type)
     {
-        for (int i = 0; i < graph.Bindings.Count(); i++)
+        for (int i = 0; i < graph.Bindings.Count; i++)
         {
             if (graph.Bindings[i].Service == type || graph.Bindings[i].Implementation == type) return true;
         }
 
-        for (int i = 0; i < graph.Roots.Count(); i++)
+        for (int i = 0; i < graph.Roots.Count; i++)
         {
             if (graph.Roots[i] == type) return true;
         }
@@ -99,7 +99,7 @@ static class Resolver
 
     private static bool IsTransient(ref Graph graph, TypeInfo type)
     {
-        for (int i = 0; i < graph.Transients.Count(); i++)
+        for (int i = 0; i < graph.Transients.Count; i++)
         {
             if (graph.Transients[i] == type) return true;
         }
@@ -114,7 +114,7 @@ static class Resolver
         if (!TypeNames.Write(ref written, type)) return Fail(ref graph, asking, "a parameter has a type the composition cannot write");
         string name = Unique(ref graph, parameter);
         string field = Field(ref graph);
-        if (graph.Parameters.Length() > 0) graph.Parameters.Append(", ");
+        if (graph.Parameters.Length > 0) graph.Parameters.Append(", ");
         graph.Parameters.Append($"{written.AsString()} {name}");
         graph.Fields.Append($"public {written.AsString()} {field};\n");
         graph.Body.Append($"{StorageName}.{field} = {name};\n");
@@ -141,7 +141,7 @@ static class Resolver
 
     private static bool Taken(ref Graph graph, string name)
     {
-        for (int i = 0; i < graph.Names.Count(); i++)
+        for (int i = 0; i < graph.Names.Count; i++)
         {
             if (Mem.Eql<byte>(graph.Names[i], name)) return true;
         }
@@ -178,7 +178,7 @@ static class Resolver
             return Fail(ref graph, type, "the composition cannot build a type that is not a struct");
         }
 
-        for (int i = 0; i < graph.Chain.Count(); i++)
+        for (int i = 0; i < graph.Chain.Count; i++)
         {
             if (graph.Chain[i] == type) return Fail(ref graph, type, "a dependency is circular");
         }
@@ -200,7 +200,7 @@ static class Resolver
         }
 
         expression.Append(")");
-        graph.Chain.RemoveAt(graph.Chain.Count() - 1);
+        graph.Chain.RemoveAt(graph.Chain.Count - 1);
         return true;
     }
 
@@ -287,12 +287,12 @@ static class Resolver
 
     private static int FactoryFor(ref Graph graph, TypeInfo owner, TypeInfo built)
     {
-        for (int i = 0; i < graph.Factories.Count(); i++)
+        for (int i = 0; i < graph.Factories.Count; i++)
         {
             if (graph.Factories[i] == built) return i;
         }
 
-        int index = graph.Factories.Count();
+        int index = graph.Factories.Count;
         graph.Factories.Add(built);
         var saved = new List<TypeInfo>(Builtin.ComptimeAllocator);
         saved.AddRange(graph.Chain.AsSpan());

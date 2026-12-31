@@ -27,7 +27,7 @@ static class Program
 {
     static void Main()
     {
-        CountingAllocator counting = new() { Inner = Heap.C() };
+        CountingAllocator counting = new() { Inner = Heap.C };
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
 
         using List<int> numbers = new(allocator);

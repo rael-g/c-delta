@@ -120,7 +120,7 @@ public unsafe struct Module
 
     public int PackageOf(string key)
     {
-        for (int i = 1; i < Packages.Count(); i++)
+        for (int i = 1; i < Packages.Count; i++)
         {
             ReadOnlySpan<byte> bytes = key.Bytes;
             ReadOnlySpan<byte> package = Packages[i].Bytes;
@@ -144,7 +144,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new StringId(Strings.Count());
+        var id = new StringId(Strings.Count);
         string kept = string.Concat(Allocator, value);
         Strings.Add(kept);
         _ = _stringIds.TryAdd(kept, id);
@@ -160,7 +160,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new TypeId(Types.Count());
+        var id = new TypeId(Types.Count);
         Types.Add(node);
         _ = _typeIds.TryAdd(node, id);
         return id;
@@ -173,7 +173,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new SigId(Sigs.Count());
+        var id = new SigId(Sigs.Count);
         Sigs.Add(node);
         _ = _sigIds.TryAdd(node, id);
         return id;
@@ -186,7 +186,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new TypeListId(TypeLists.Count());
+        var id = new TypeListId(TypeLists.Count);
         ReadOnlySpan<int> kept = Mem.Dupe<int>(Allocator, items);
         TypeLists.Add(kept);
         _ = _typeListIds.TryAdd(kept, id);
@@ -200,7 +200,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new ConstId(Constants.Count());
+        var id = new ConstId(Constants.Count);
         Constants.Add(node);
         _ = _constIds.TryAdd(node, id);
         return id;
@@ -213,7 +213,7 @@ public unsafe struct Module
             return existing;
         }
 
-        var id = new BytesId(Bytes.Count());
+        var id = new BytesId(Bytes.Count);
         ReadOnlySpan<byte> kept = Mem.Dupe<byte>(Allocator, data);
         Bytes.Add(kept);
         _ = _bytesIds.TryAdd(kept, id);
@@ -226,7 +226,7 @@ static class ModuleTests
     [Test]
     static Result EqualValuesAreInternedToOneId()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
 
@@ -239,13 +239,13 @@ static class ModuleTests
         Assert.Equal(i32.Index, module.Primitive(TypeKind.I32).Index).Try();
         Assert.Equal(
             module.TextConstant("abc").Index, module.TextConstant("abc").Index).Try();
-        return Assert.Equal(1, module.Bytes.Count());
+        return Assert.Equal(1, module.Bytes.Count);
     }
 
     [Test]
     static Result AKeyOfAnotherPackageNamesThatPackage()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         module.Packages.Add(Module.CorelibPackage);
@@ -257,13 +257,13 @@ static class ModuleTests
     [Test]
     static Result ABuiltFunctionKeepsItsBlocksAndTypes()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = SampleModules.Arithmetic(arena, ModuleStage.Lowered, ArithMode.Default);
 
         Body body = module.Bodies[0].Value;
-        Assert.Equal(3, body.Blocks.Count()).Try();
-        Assert.Equal(1, body.Blocks[0].Statements.Count()).Try();
+        Assert.Equal(3, body.Blocks.Count).Try();
+        Assert.Equal(1, body.Blocks[0].Statements.Count).Try();
         Assert.True(body.Blocks[2].Terminator.HasValue).Try();
         TypeId sum = IrTyper.OfRvalue(ref module, ref body, new RvalueId(1));
         return Assert.Equal(module.Primitive(TypeKind.I32).Index, sum.Index);
@@ -272,7 +272,7 @@ static class ModuleTests
     [Test]
     static Result ATypeArgumentReplacesAParameterInASignature()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId parameter = module.ParamType("T");

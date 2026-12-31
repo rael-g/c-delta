@@ -14,7 +14,7 @@ public static class ReachabilityCleanup
             reached.Function(root.Index);
         }
 
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             if (module.Functions[i].Linkage == LinkageKind.Export)
             {
@@ -22,7 +22,7 @@ public static class ReachabilityCleanup
             }
         }
 
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             if (module.Globals[i].Linkage == LinkageKind.Export)
             {
@@ -74,9 +74,9 @@ internal struct Reachable
 
     public void Close(ref Module module)
     {
-        while (_pending.Count() > 0 || _initializers.Count() > 0)
+        while (_pending.Count > 0 || _initializers.Count > 0)
         {
-            if (_initializers.Count() > 0)
+            if (_initializers.Count > 0)
             {
                 ConstId initializer = module.Globals[Pop(ref _initializers)].Initializer;
                 if (!initializer.IsNone())
@@ -98,8 +98,8 @@ internal struct Reachable
 
     private static int Pop(ref List<int> items)
     {
-        int last = items[items.Count() - 1];
-        items.RemoveAt(items.Count() - 1);
+        int last = items[items.Count - 1];
+        items.RemoveAt(items.Count - 1);
         return last;
     }
 
@@ -117,7 +117,7 @@ internal struct Reachable
         }
 
         List<TypeId> extended = IrTypes.ExtendedInterfaces(ref module, impl.Interface);
-        for (int other = 0; other < module.Impls.Count(); other++)
+        for (int other = 0; other < module.Impls.Count; other++)
         {
             ImplDecl candidate = module.Impls[other];
             if (candidate.Type == impl.Type && extended.Contains(candidate.Interface))

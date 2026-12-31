@@ -93,7 +93,7 @@ internal static class CTypes
             " (*",
             name,
             ")(",
-            parameters.Length() == 0 ? "void" : parameters.AsString(),
+            parameters.Length == 0 ? "void" : parameters.AsString(),
             ");\n");
     }
 

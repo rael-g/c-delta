@@ -24,10 +24,10 @@ public static class IrPrinter
         }
 
         text.Append("\n");
-        if (module.Sources.Count() > 0)
+        if (module.Sources.Count > 0)
         {
             text.Append("\n");
-            for (int i = 0; i < module.Sources.Count(); i++)
+            for (int i = 0; i < module.Sources.Count; i++)
             {
                 SourceFile file = module.Sources[i];
                 text.Append($"source {i + 1} ");
@@ -39,14 +39,14 @@ public static class IrPrinter
         }
 
         text.Append("\n");
-        for (int i = 0; i < module.Packages.Count(); i++)
+        for (int i = 0; i < module.Packages.Count; i++)
         {
             text.Append($"package {i} ");
             AppendQuoted(module.Packages[i], ref text);
             text.Append("\n");
         }
 
-        for (int i = 0; i < module.CImports.Count(); i++)
+        for (int i = 0; i < module.CImports.Count; i++)
         {
             PrintCImport(module.CImports[i], i + 1, ref text);
         }
@@ -70,7 +70,7 @@ public static class IrPrinter
         }
 
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Unions.Count(); i++)
+        for (int i = 0; i < module.Unions.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Unions[i].Key), Index = i });
         }
@@ -82,14 +82,14 @@ public static class IrPrinter
             PrintUnion(ref module, module.Unions[key.Index], ref text);
         }
 
-        for (int i = 0; i < module.Interfaces.Count(); i++)
+        for (int i = 0; i < module.Interfaces.Count; i++)
         {
             text.Append("\n");
             PrintInterface(ref module, module.Interfaces[i], ref text);
         }
 
         keys.Clear();
-        for (int i = 0; i < module.Opaques.Count(); i++)
+        for (int i = 0; i < module.Opaques.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Opaques[i].Key), Index = i });
         }
@@ -120,7 +120,7 @@ public static class IrPrinter
             PrintFunction(ref module, id, ref text);
         }
 
-        for (int i = 0; i < module.Impls.Count(); i++)
+        for (int i = 0; i < module.Impls.Count; i++)
         {
             text.Append("\n");
             PrintImpl(ref module, module.Impls[i], ref text);
@@ -130,7 +130,7 @@ public static class IrPrinter
     public static List<FunctionId> OrderedFunctions(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Functions[i].Key), Index = i });
         }
@@ -148,7 +148,7 @@ public static class IrPrinter
     public static List<OpaqueId> OrderedOpaques(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Opaques.Count(); i++)
+        for (int i = 0; i < module.Opaques.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Opaques[i].Key), Index = i });
         }
@@ -166,7 +166,7 @@ public static class IrPrinter
     public static List<EnumId> OrderedEnums(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Enums.Count(); i++)
+        for (int i = 0; i < module.Enums.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Enums[i].Key), Index = i });
         }
@@ -184,7 +184,7 @@ public static class IrPrinter
     public static List<StructId> OrderedStructs(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Structs.Count(); i++)
+        for (int i = 0; i < module.Structs.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Structs[i].Key), Index = i });
         }
@@ -202,7 +202,7 @@ public static class IrPrinter
     public static List<GlobalId> OrderedGlobals(ref Module module)
     {
         var keys = new List<Keyed>(module.Allocator);
-        for (int i = 0; i < module.Globals.Count(); i++)
+        for (int i = 0; i < module.Globals.Count; i++)
         {
             keys.Add(new Keyed { Key = module.Text(module.Globals[i].Key), Index = i });
         }
@@ -228,7 +228,7 @@ public static class IrPrinter
             keys.Add(new Keyed { Key = entry.Key, Index = entry.Value });
         }
 
-        if (keys.Count() == 0)
+        if (keys.Count == 0)
         {
             return;
         }
@@ -1253,7 +1253,7 @@ public static class IrPrinter
 
     private static void PrintBody(ref Module module, ref Body body, ref StringBuilder text)
     {
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             LocalDecl local = body.Locals[i];
             text.Append(Indent);
@@ -1288,7 +1288,7 @@ public static class IrPrinter
             text.Append("\n");
         }
 
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             text.Append($"bb{b}:\n");
             Block block = body.Blocks[b];

@@ -18,7 +18,7 @@ internal struct TypeParser
 
     public Result<Void, IrError> ResolveAddresses(ref Module module, ref IrCursor at)
     {
-        for (int i = 0; i < module.Constants.Count(); i++)
+        for (int i = 0; i < module.Constants.Count; i++)
         {
             ConstNode node = module.Constants[i];
             if (node.Kind != ConstKind.Function || node.Value >= (Int128)0)
@@ -36,7 +36,7 @@ internal struct TypeParser
             module.Constants[i] = node;
         }
 
-        for (int i = 0; i < module.Constants.Count(); i++)
+        for (int i = 0; i < module.Constants.Count; i++)
         {
             ConstNode node = module.Constants[i];
             if (node.Kind != ConstKind.Address || node.Value >= (Int128)0)
@@ -286,7 +286,7 @@ internal struct TypeParser
         bool variadic = false;
         while (!cursor.TryText(")"))
         {
-            if (parameters.Count() > 0 || variadic)
+            if (parameters.Count > 0 || variadic)
             {
                 cursor.ExpectText(",").Try();
             }
@@ -364,7 +364,7 @@ internal struct TypeParser
             }
 
             _unresolvedFunctions.Add(name);
-            return module.FunctionConstant(type, new FunctionId(-_unresolvedFunctions.Count()));
+            return module.FunctionConstant(type, new FunctionId(-_unresolvedFunctions.Count));
         }
 
         if (cursor.TryText("&"))
@@ -382,7 +382,7 @@ internal struct TypeParser
             }
 
             _unresolved.Add(key);
-            return module.AddressConstant(type, new GlobalId(-_unresolved.Count()), offset);
+            return module.AddressConstant(type, new GlobalId(-_unresolved.Count), offset);
         }
 
         byte first = cursor.Peek();

@@ -16,11 +16,11 @@ static class Program
 {
     static int Main()
     {
-        using var roster = new Roster(Heap.C());
+        using var roster = new Roster(Heap.C);
         roster.Names.Add("a");
         roster.Names.Add("b");
         roster.Scores.TryAdd("a", 40);
         roster.Scores.TryAdd("b", 2);
-        return roster.Names.Count() + roster.Scores["a"];
+        return roster.Names.Count + roster.Scores["a"];
     }
 }

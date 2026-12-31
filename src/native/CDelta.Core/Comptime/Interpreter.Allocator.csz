@@ -43,7 +43,7 @@ public partial struct Instantiator<TProvider>
         Value impl = dynamic.Part(
             _allocator, _target.PointerSize, _target.PointerSize);
         int index = Integer.Decode(impl, 0, impl.Size(), false).ToInt() - 1;
-        return index >= 0 && index < _destination.Impls.Count()
+        return index >= 0 && index < _destination.Impls.Count
             && _destination.Text(_destination.Impls[index].Key) == StaticAllocatorKey;
     }
 

@@ -22,13 +22,13 @@ public struct FunctionBuilder
     {
         StringId nameId = name is { } given ? module.Intern(given) : StringId.None;
         Body.Locals.Add(new LocalDecl(nameId, type, kind, span));
-        return new LocalId(Body.Locals.Count() - 1);
+        return new LocalId(Body.Locals.Count - 1);
     }
 
     public BlockId NewBlock()
     {
         Body.Blocks.Add(new Block(new List<StatementId>(Body.Allocator), null));
-        return new BlockId(Body.Blocks.Count() - 1);
+        return new BlockId(Body.Blocks.Count - 1);
     }
 
     public void SetBlock(BlockId block) => Current = block;
@@ -322,7 +322,7 @@ public struct FunctionBuilder
     public PlaceId Project(PlaceId place, ProjectionKind kind, int value)
     {
         Place source = Body.Places[place.Index];
-        int start = Body.Projections.Count();
+        int start = Body.Projections.Count;
         for (int i = 0; i < source.Projections.Count; i++)
         {
             Projection kept = Body.Projections[source.Projections.Start + i];
@@ -458,7 +458,7 @@ public struct FunctionBuilder
     public void Switch(
         OperandId value, ReadOnlySpan<SwitchCase> cases, BlockId otherwise, SourceSpan span)
     {
-        int start = Body.SwitchCases.Count();
+        int start = Body.SwitchCases.Count;
         Body.SwitchCases.AddRange(cases);
         Terminate(
             new Terminator(
@@ -520,7 +520,7 @@ public struct FunctionBuilder
 
     private IdRange AddArgs(ReadOnlySpan<OperandId> args)
     {
-        int start = Body.Args.Count();
+        int start = Body.Args.Count;
         Body.Args.AddRange(args);
         return new IdRange(start, args.Length);
     }
@@ -528,25 +528,25 @@ public struct FunctionBuilder
     private PlaceId AddPlace(Place place)
     {
         Body.Places.Add(place);
-        return new PlaceId(Body.Places.Count() - 1);
+        return new PlaceId(Body.Places.Count - 1);
     }
 
     private OperandId AddOperand(Operand operand)
     {
         Body.Operands.Add(operand);
-        return new OperandId(Body.Operands.Count() - 1);
+        return new OperandId(Body.Operands.Count - 1);
     }
 
     private RvalueId AddRvalue(Rvalue rvalue)
     {
         Body.Rvalues.Add(rvalue);
-        return new RvalueId(Body.Rvalues.Count() - 1);
+        return new RvalueId(Body.Rvalues.Count - 1);
     }
 
     private void Emit(Statement statement)
     {
         Body.Statements.Add(statement);
-        var id = new StatementId(Body.Statements.Count() - 1);
+        var id = new StatementId(Body.Statements.Count - 1);
         if (_redirected)
         {
             _sink.Add(id);
@@ -567,7 +567,7 @@ static class FunctionBuilderTests
     [Test]
     static Result EveryEmitterAddsItsStatementOrTerminator()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         TypeId i32 = module.Primitive(TypeKind.I32);
@@ -639,7 +639,7 @@ static class FunctionBuilderTests
         var sink = new List<StatementId>(arena);
         f.RedirectStatements(sink);
         f.Live(number, at);
-        Assert.Equal(1, f.StopRedirecting().Count()).Try();
+        Assert.Equal(1, f.StopRedirecting().Count).Try();
         Assert.False(f.IsTerminated(entry)).Try();
         f.Goto(entry, at);
         f.Branch(x, entry, entry, at);
@@ -650,7 +650,7 @@ static class FunctionBuilderTests
         f.Unreachable(UnreachableMode.Trap, at);
 
         Assert.True(f.IsTerminated(entry)).Try();
-        Assert.Equal(10, f.Body.Blocks[0].Statements.Count()).Try();
+        Assert.Equal(10, f.Body.Blocks[0].Statements.Count).Try();
         Assert.Equal(2, f.Body.Places[nested.Index].Projections.Count).Try();
         Assert.Equal(
             (int)BinOp.FAdd, f.Body.Rvalues[values[1].Index].Op).Try();

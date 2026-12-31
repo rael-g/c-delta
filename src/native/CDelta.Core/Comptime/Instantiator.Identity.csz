@@ -56,7 +56,7 @@ public partial struct Instantiator<TProvider>
     {
         var walk = new IdentityWalk(_allocator);
         walk.Function(entry.Index);
-        for (int next = 0; next < walk.Functions.Count() && !walk.Unknown; next++)
+        for (int next = 0; next < walk.Functions.Count && !walk.Unknown; next++)
         {
             Visit(ref walk, new FunctionId(walk.Functions[next]));
         }
@@ -102,7 +102,7 @@ public partial struct Instantiator<TProvider>
         var options = new List<RecordedOption>(_allocator);
         foreach (RecordedOption option in _facts.Options)
         {
-            int at = options.Count();
+            int at = options.Count;
             options.Add(option);
             while (at > 0 && string.CompareOrdinal(options[at - 1].Name, option.Name) > 0)
             {
@@ -486,14 +486,14 @@ public partial struct Instantiator<TProvider>
             return found;
         }
 
-        int globals = _destination.Globals.Count();
-        int diagnostics = _diagnostics.Items.Count();
+        int globals = _destination.Globals.Count;
+        int diagnostics = _diagnostics.Items.Count;
         int reflections = _reflections;
-        int uninitialized = _uninitialized.Count();
+        int uninitialized = _uninitialized.Count;
         Result<ConstId, Trap> result = Evaluate(ref m, function);
-        bool alone = _uninitialized.Count() == uninitialized;
+        bool alone = _uninitialized.Count == uninitialized;
         if (result.TryGet(out ConstId value, out _)
-            && _diagnostics.Items.Count() == diagnostics && _reflections == reflections
+            && _diagnostics.Items.Count == diagnostics && _reflections == reflections
             && ComptimeResultCodec.Encode(
                 ref _destination,
                 value,

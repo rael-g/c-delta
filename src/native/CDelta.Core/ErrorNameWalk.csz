@@ -23,7 +23,7 @@ internal struct ErrorNameWalk
 
     public List<string> Run(ref Module module)
     {
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             Type(ref module, function.Return);
@@ -43,7 +43,7 @@ internal struct ErrorNameWalk
 
     private void Declarations(ref Module module)
     {
-        for (int d = 0; d < module.Structs.Count(); d++)
+        for (int d = 0; d < module.Structs.Count; d++)
         {
             StructDecl declaration = module.Structs[d];
             Attributes(ref module, declaration.Attributes);
@@ -55,12 +55,12 @@ internal struct ErrorNameWalk
             }
         }
 
-        for (int d = 0; d < module.Enums.Count(); d++)
+        for (int d = 0; d < module.Enums.Count; d++)
         {
             Attributes(ref module, module.Enums[d].Attributes);
         }
 
-        for (int d = 0; d < module.Unions.Count(); d++)
+        for (int d = 0; d < module.Unions.Count; d++)
         {
             UnionDecl declaration = module.Unions[d];
             Type(ref module, declaration.Interface);
@@ -70,7 +70,7 @@ internal struct ErrorNameWalk
             }
         }
 
-        for (int d = 0; d < module.Interfaces.Count(); d++)
+        for (int d = 0; d < module.Interfaces.Count; d++)
         {
             InterfaceDecl declaration = module.Interfaces[d];
             for (int i = 0; i < declaration.Methods.Count; i++)
@@ -85,7 +85,7 @@ internal struct ErrorNameWalk
             }
         }
 
-        for (int d = 0; d < module.Impls.Count(); d++)
+        for (int d = 0; d < module.Impls.Count; d++)
         {
             ImplDecl impl = module.Impls[d];
             Type(ref module, impl.Type);
@@ -96,7 +96,7 @@ internal struct ErrorNameWalk
             }
         }
 
-        for (int d = 0; d < module.Globals.Count(); d++)
+        for (int d = 0; d < module.Globals.Count; d++)
         {
             GlobalDecl global = module.Globals[d];
             Type(ref module, global.Type);
@@ -107,7 +107,7 @@ internal struct ErrorNameWalk
 
     private void WalkBody(ref Module module, ref Body body)
     {
-        for (int i = 0; i < body.Locals.Count(); i++)
+        for (int i = 0; i < body.Locals.Count; i++)
         {
             Type(ref module, body.Locals[i].Type);
         }
@@ -157,7 +157,7 @@ internal struct ErrorNameWalk
             }
         }
 
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             if (body.Blocks[b].Terminator is { } terminator && terminator.Kind == TermKind.Switch)
             {

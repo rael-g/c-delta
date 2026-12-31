@@ -104,7 +104,7 @@ public static class CShim
         string returned = CTypes.Spell(ref module, ref names, function.Return);
         bool none = module.Types[function.Return.Index].Kind
             is TypeKind.Void or TypeKind.NoReturn;
-        string list = parameters.Count() == 0
+        string list = parameters.Count == 0
             ? "void"
             : CText.Join(allocator, ", ", parameters.AsSpan());
         text.Append($"\n{ExportMacro} {returned} {entry.Symbol}({list})\n{{\n    ");

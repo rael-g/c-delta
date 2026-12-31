@@ -227,7 +227,7 @@ public partial struct Instantiator<TProvider>
         ref Dictionary<int, Value> known,
         ReadOnlySpan<int> locals)
     {
-        Span<int> frame = Mem.AllocSpan<int>(_allocator, body.Locals.Count());
+        Span<int> frame = Mem.AllocSpan<int>(_allocator, body.Locals.Count);
         foreach (int local in locals)
         {
             if (!evaluation.Slots.TryGetValue(local, out int slot))

@@ -277,7 +277,7 @@ static class InstantiationTests
     [Test]
     static Result ImplementsFindsAnInterfaceDeclaredAfterAnUnusedOne()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var provider = new SampleProvider(arena);
         var diagnostics = new DiagnosticBag(arena);
@@ -291,7 +291,7 @@ static class InstantiationTests
     [Test]
     static Result ComptimeArithmeticOnNegativeValuesWraps()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var provider = new SampleProvider(arena);
         var diagnostics = new DiagnosticBag(arena);
@@ -306,7 +306,7 @@ static class InstantiationTests
     [Test]
     static Result AFailedMethodBindingIsReportedBeforeTheMethodIsLowered()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var provider = new SampleProvider(arena);
         var twice = new FunctionId(0);

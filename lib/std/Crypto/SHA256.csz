@@ -64,7 +64,7 @@ static unsafe class SHA256Tests
     [Test]
     static Result HashesAMillionLetters()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Span<byte> message = Mem.AllocSpan<byte>(allocator, MillionLength);
         Defer(() => Mem.FreeSpan<byte>(allocator, message));
         Mem.Set(message, (byte)'a');

@@ -1374,7 +1374,7 @@ static unsafe class GeneralAllocatorTests
     private const int ClassSizes = 64;
     private const int PatternStep = 7;
 
-    private static Span<byte> Region() => Testing.Allocator().Alloc(RegionSize, Segment).Value;
+    private static Span<byte> Region() => Testing.Allocator.Alloc(RegionSize, Segment).Value;
 
     private static void Pattern(Span<byte> block)
     {
@@ -1590,14 +1590,14 @@ static unsafe class GeneralAllocatorTests
         Assert.True(Raw.Start(shrunk) == Raw.Start(huge)).Try();
         Assert.Ok(allocator.Alloc(9 * Megabyte, 8)).Try();
         general.Dispose();
-        Testing.Allocator().Free(region);
+        Testing.Allocator.Free(region);
         return default;
     }
 
     [Test]
     static Result GeneralAllocatorGivesAnEmptySegmentToABlockThatNeedsOne()
     {
-        Span<byte> region = Testing.Allocator().Alloc(Segment, Segment).Value;
+        Span<byte> region = Testing.Allocator.Alloc(Segment, Segment).Value;
         var general = new GeneralAllocator(region);
         IAllocator allocator = Interface<IAllocator>.Of(ref general);
         Span<byte> small = Assert.Ok(allocator.Alloc(32, 8)).Try();
@@ -1608,7 +1608,7 @@ static unsafe class GeneralAllocatorTests
         allocator.Free(medium);
         Assert.Ok(allocator.Alloc(100000, 8)).Try();
         general.Dispose();
-        Testing.Allocator().Free(region);
+        Testing.Allocator.Free(region);
         return default;
     }
 
@@ -1640,7 +1640,7 @@ static unsafe class GeneralAllocatorTests
             Assert.Equal(0, general.SegmentCount()).Try();
         }
 
-        Testing.Allocator().Free(region);
+        Testing.Allocator.Free(region);
         return default;
     }
 
@@ -1649,7 +1649,7 @@ static unsafe class GeneralAllocatorTests
     {
         var general = new GeneralAllocator();
         IAllocator allocator = Interface<IAllocator>.Of(ref general);
-        Span<byte> table = Testing.Allocator().Alloc(4000 * (nuint)sizeof(nuint), 8).Value;
+        Span<byte> table = Testing.Allocator.Alloc(4000 * (nuint)sizeof(nuint), 8).Value;
         var blocks = new Span<nuint>((nuint*)Raw.Start(table), 4000);
         for (int round = 0; round < 3; round++)
         {
@@ -1671,7 +1671,7 @@ static unsafe class GeneralAllocatorTests
         }
 
         Assert.True(general.SegmentCount() <= 3).Try();
-        Testing.Allocator().Free(table);
+        Testing.Allocator.Free(table);
         general.Dispose();
         return default;
     }
@@ -1699,7 +1699,7 @@ static unsafe class GeneralAllocatorTests
     [Test]
     static Result HeapGeneralAllocatesResizesAndFrees()
     {
-        IAllocator allocator = Heap.General();
+        IAllocator allocator = Heap.General;
         Span<byte> block = Assert.Ok(allocator.Alloc(100, 64)).Try();
         Pattern(block);
         Span<byte> grown = Assert.Ok(allocator.Resize(block, 5000, 16)).Try();

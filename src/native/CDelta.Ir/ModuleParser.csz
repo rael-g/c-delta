@@ -96,7 +96,7 @@ internal unsafe struct ModuleParser
                 header.ExpectText("=").Try();
                 var declared = new ImplRef
                 {
-                    Index = _types.Impls.Count(),
+                    Index = _types.Impls.Count,
                     Type = _types.ParseType(ref _module, ref header).Try(),
                 };
                 if (!_types.Impls.TryAdd(key, declared))
@@ -158,7 +158,7 @@ internal unsafe struct ModuleParser
     {
         int pending = 0;
         int i = 1;
-        while (i < _lines.Count())
+        while (i < _lines.Count)
         {
             string line = _lines[i];
             if (line.Bytes.Length == 0)
@@ -198,15 +198,15 @@ internal unsafe struct ModuleParser
             int end = i;
             if (line.TrimEnd().EndsWith("{"))
             {
-                while (end < _lines.Count() && _lines[end] != "}")
+                while (end < _lines.Count && _lines[end] != "}")
                 {
                     end++;
                 }
             }
 
-            var attributes = new IdRange(pending, _attributes.Count() - pending);
+            var attributes = new IdRange(pending, _attributes.Count - pending);
             items.Add(new ParsedItem { Start = i, End = end, Attributes = attributes });
-            pending = _attributes.Count();
+            pending = _attributes.Count;
             i = end + 1;
         }
 
@@ -357,7 +357,7 @@ internal unsafe struct ModuleParser
             attributes.Add(tail);
         }
 
-        if (attributes.Count() == 0)
+        if (attributes.Count == 0)
         {
             return IdRange.Empty;
         }
@@ -660,7 +660,7 @@ internal unsafe struct ModuleParser
             {
                 _pendingDefaults.Add(new PendingFunction
                 {
-                    Index = methods.Count() + _module.InterfaceMethods.Count(),
+                    Index = methods.Count + _module.InterfaceMethods.Count,
                     Key = cursor.ReadReference().Try(),
                     Line = i,
                 });
@@ -698,7 +698,7 @@ internal unsafe struct ModuleParser
             var arguments = new List<TypeId>(_allocator);
             _types.ParseTypeList(ref _module, ref line, ref arguments).Try();
             TypeListId typeArgs = TypeListId.None;
-            if (arguments.Count() > 0)
+            if (arguments.Count > 0)
             {
                 typeArgs = _module.TypeList(_module.Indices(arguments.AsSpan()));
             }
@@ -779,7 +779,7 @@ internal unsafe struct ModuleParser
         SourceSpan span = SpanParser.Parse(ref cursor).Try();
         var members = new List<(string Name, Int128 Value)>(_allocator);
         var memberAttributes = new List<IdRange>(_allocator);
-        int pending = _attributes.Count();
+        int pending = _attributes.Count;
         for (int i = item.Start + 1; i < item.End; i++)
         {
             if (_lines[i].TrimStart().StartsWith("#["))
@@ -788,8 +788,8 @@ internal unsafe struct ModuleParser
                 continue;
             }
 
-            memberAttributes.Add(new IdRange(pending, _attributes.Count() - pending));
-            pending = _attributes.Count();
+            memberAttributes.Add(new IdRange(pending, _attributes.Count - pending));
+            pending = _attributes.Count;
             IrCursor member = Cursor(i);
             string name = member.ReadWord().Try();
             member.ExpectText("=").Try();
@@ -906,7 +906,7 @@ internal unsafe struct ModuleParser
         }
 
         var fields = new List<FieldDecl>(_allocator);
-        int pending = _attributes.Count();
+        int pending = _attributes.Count;
         for (int i = item.Start + 1; i < item.End; i++)
         {
             if (_lines[i].TrimStart().StartsWith("#["))
@@ -915,8 +915,8 @@ internal unsafe struct ModuleParser
                 continue;
             }
 
-            var attributes = new IdRange(pending, _attributes.Count() - pending);
-            pending = _attributes.Count();
+            var attributes = new IdRange(pending, _attributes.Count - pending);
+            pending = _attributes.Count;
             fields.Add(ParseField(i, attributes).Try());
         }
 
@@ -1081,7 +1081,7 @@ internal unsafe struct ModuleParser
         bool variadic = false;
         while (!cursor.TryText(")"))
         {
-            if (parameters.Count() > 0 || variadic)
+            if (parameters.Count > 0 || variadic)
             {
                 cursor.ExpectText(",").Try();
             }
@@ -1245,7 +1245,7 @@ internal unsafe struct ModuleParser
             return default;
         }
 
-        if (id != _module.Packages.Count())
+        if (id != _module.Packages.Count)
         {
             return cursor.Fail("package is out of order");
         }

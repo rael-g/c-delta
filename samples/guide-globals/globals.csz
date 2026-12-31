@@ -32,8 +32,8 @@ static class Program
 {
     static void Main()
     {
-        Services.Allocator = Heap.C();
+        Services.Allocator = Heap.C;
         Console.WriteLine($"hidden {Hidden.TotalLength("abc")}");
-        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C(), "abc")}");
+        Console.WriteLine($"explicit {Explicit.TotalLength(Heap.C, "abc")}");
     }
 }

@@ -45,7 +45,7 @@ static unsafe class EnvironmentTests
     [Test]
     static Result AVariableThatIsSetIsCopied()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string? path = Environment.GetEnvironmentVariable(allocator, "PATH");
         Assert.NotNull(path).Try();
         ReadOnlySpan<byte> bytes = path.Value;
@@ -57,19 +57,19 @@ static unsafe class EnvironmentTests
     [Test]
     static Result AVariableThatIsNotSetIsNull()
     {
-        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        var counting = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         string? none = Environment.GetEnvironmentVariable(allocator, "CDELTA_STD_TEST_SURELY_UNSET");
         Assert.Null(none).Try();
         string? invalid = Environment.GetEnvironmentVariable(allocator, "A\0B");
         Assert.Null(invalid).Try();
-        return Assert.Equal(0, counting.Allocations());
+        return Assert.Equal(0, counting.Allocations);
     }
 
     [Test(Panics = "out of memory")]
     static void AnAllocatorThatRefusesPanics()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = Environment.GetEnvironmentVariable(Interface<IAllocator>.Of(ref failing), "PATH");
     }
 }

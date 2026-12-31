@@ -98,7 +98,7 @@ public partial struct Instantiator<TProvider>
 
     private void ReportComptimeOnlyValues()
     {
-        for (int i = 0; i < _destination.Functions.Count() && !_diagnostics.HasError(); i++)
+        for (int i = 0; i < _destination.Functions.Count && !_diagnostics.HasError(); i++)
         {
             if (!(_destination.Bodies[i] is { } body))
             {
@@ -129,14 +129,14 @@ public partial struct Instantiator<TProvider>
 
     private void ReportCompileErrors()
     {
-        for (int i = 0; i < _destination.Functions.Count() && !_diagnostics.HasError(); i++)
+        for (int i = 0; i < _destination.Functions.Count && !_diagnostics.HasError(); i++)
         {
             if (!(_destination.Bodies[i] is { } body))
             {
                 continue;
             }
 
-            for (int b = 0; b < body.Blocks.Count(); b++)
+            for (int b = 0; b < body.Blocks.Count; b++)
             {
                 foreach (StatementId id in body.Blocks[b].Statements.AsSpan())
                 {

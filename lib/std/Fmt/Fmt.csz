@@ -89,7 +89,7 @@ static unsafe class FmtTests
     [Test]
     static Result FormatToAnAllocatorGivesExactlyTheAllocation()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string text = string.Format(allocator, $"hello {"world"} {7}");
         Assert.Equal("hello world 7", text).Try();
         allocator.Free(text);
@@ -99,7 +99,7 @@ static unsafe class FmtTests
     [Test]
     static Result FormatToAnAllocatorGrowsForLongText()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string part = "0123456789012345678901234567890123456789";
         string text = string.Format(allocator, $"{part}{part}{part}{part}");
         ReadOnlySpan<byte> bytes = text;
@@ -111,14 +111,14 @@ static unsafe class FmtTests
     [Test(Panics = "out of memory")]
     static void FormatToAnAllocatorPanicsWhenTheFirstAllocationFails()
     {
-        var none = new FailingAllocator(Testing.Allocator(), 0);
+        var none = new FailingAllocator(Testing.Allocator, 0);
         _ = string.Format(Interface<IAllocator>.Of(ref none), $"{1}");
     }
 
     [Test(Panics = "out of memory")]
     static void FormatToAnAllocatorPanicsWhenGrowingFails()
     {
-        var one = new FailingAllocator(Testing.Allocator(), 1);
+        var one = new FailingAllocator(Testing.Allocator, 1);
         string part = "0123456789012345678901234567890123456789";
         _ = string.Format(Interface<IAllocator>.Of(ref one), $"{part}{part}{part}{part}{part}");
     }
@@ -126,7 +126,7 @@ static unsafe class FmtTests
     [Test]
     static Result AnEmptyFormatGivesAnEmptyText()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         string text = string.Format(allocator, $"");
         ReadOnlySpan<byte> bytes = text;
         Assert.Equal(0, bytes.Length).Try();

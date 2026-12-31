@@ -14,7 +14,7 @@ public struct HashSet<T> : IDisposable
     }
 
     /// <summary>Returns the number of items.</summary>
-    public readonly int Count() => _set.Count();
+    public readonly int Count => _set.Count;
 
     /// <summary>Adds <c>item</c> and returns whether it was absent; panics when memory runs out.</summary>
     [AllocationPanic]
@@ -63,14 +63,14 @@ static unsafe class DefaultHashSetTests
     [Test]
     static Result ItDelegatesToTheSetOfTheDefaultComparer()
     {
-        var set = new HashSet<int>(Testing.Allocator());
+        var set = new HashSet<int>(Testing.Allocator);
         Assert.True(set.Add(1)).Try();
         Assert.False(set.Add(1)).Try();
         Assert.True(set.Add(2)).Try();
         Assert.True(set.Contains(2)).Try();
         Assert.True(set.Remove(2)).Try();
         Assert.False(set.Remove(2)).Try();
-        Assert.Equal(1, set.Count()).Try();
+        Assert.Equal(1, set.Count).Try();
         int sum = 0;
         foreach (int item in set)
         {
@@ -79,7 +79,7 @@ static unsafe class DefaultHashSetTests
 
         Assert.Equal(1, sum).Try();
         set.Clear();
-        Assert.Equal(0, set.Count()).Try();
+        Assert.Equal(0, set.Count).Try();
         set.Dispose();
         return default;
     }
@@ -87,7 +87,7 @@ static unsafe class DefaultHashSetTests
     [Test]
     static Result ReservationAndWithinCapacityAdds()
     {
-        var set = new HashSet<int>(Testing.Allocator());
+        var set = new HashSet<int>(Testing.Allocator);
         Assert.Error(CollectionError.CapacityExceeded, set.AddWithinCapacity(1)).Try();
         Assert.True(set.EnsureCapacity(4) >= 4).Try();
         Assert.True(Assert.Ok(set.AddWithinCapacity(1)).Try()).Try();

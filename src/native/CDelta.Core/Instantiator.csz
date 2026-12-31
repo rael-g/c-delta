@@ -199,7 +199,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private void FindStrongReplacements()
     {
         var strongFunctions = new Dictionary<string, int>(_allocator);
-        for (int i = 0; i < _source.Functions.Count(); i++)
+        for (int i = 0; i < _source.Functions.Count; i++)
         {
             FunctionDecl function = _source.Functions[i];
             if (function.Linkage == LinkageKind.Export && !function.ExportWeak)
@@ -209,7 +209,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             }
         }
 
-        for (int i = 0; i < _source.Functions.Count(); i++)
+        for (int i = 0; i < _source.Functions.Count; i++)
         {
             FunctionDecl function = _source.Functions[i];
             if (function.Linkage == LinkageKind.Export && function.ExportWeak
@@ -221,7 +221,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         }
 
         var strongGlobals = new Dictionary<string, int>(_allocator);
-        for (int i = 0; i < _source.Globals.Count(); i++)
+        for (int i = 0; i < _source.Globals.Count; i++)
         {
             GlobalDecl global = _source.Globals[i];
             if (global.Linkage == LinkageKind.Export && !global.ExportWeak)
@@ -231,7 +231,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             }
         }
 
-        for (int i = 0; i < _source.Globals.Count(); i++)
+        for (int i = 0; i < _source.Globals.Count; i++)
         {
             GlobalDecl global = _source.Globals[i];
             if (global.Linkage == LinkageKind.Export && global.ExportWeak
@@ -254,7 +254,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             }
         }
 
-        for (int i = 0; i < _source.Structs.Count(); i++)
+        for (int i = 0; i < _source.Structs.Count; i++)
         {
             if (!_source.Structs[i].ExportName.IsNone()
                 && _source.Structs[i].TypeParams.Count == 0)
@@ -263,7 +263,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             }
         }
 
-        for (int i = 0; i < _source.Enums.Count(); i++)
+        for (int i = 0; i < _source.Enums.Count; i++)
         {
             if (!_source.Enums[i].ExportName.IsNone())
             {
@@ -271,7 +271,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             }
         }
 
-        for (int i = 0; i < _source.Globals.Count(); i++)
+        for (int i = 0; i < _source.Globals.Count; i++)
         {
             if (_source.Globals[i].Linkage == LinkageKind.Export)
             {
@@ -294,7 +294,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
     private void CopySources()
     {
         _destination.Sources.AddRange(_source.Sources.AsSpan());
-        for (int i = 1; i < _source.Packages.Count(); i++)
+        for (int i = 1; i < _source.Packages.Count; i++)
         {
             _destination.Packages.Add(_source.Packages[i]);
         }
@@ -302,7 +302,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
 
     private void DrainPending()
     {
-        while (_nextPending < _pending.Count())
+        while (_nextPending < _pending.Count)
         {
             Instance instance = _pending[_nextPending++];
             FunctionId id = instance.Source;
@@ -503,7 +503,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
 
         string instanceName = _source.Text(declaration.Key);
         string name = _source.Text(declaration.Name);
-        if (arguments.Count() > 0)
+        if (arguments.Count > 0)
         {
             var text = new StringBuilder(_allocator);
             text.Append(instanceName);
@@ -551,7 +551,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         _destination.Functions[created.Index] = made;
         _ = _mapped.TryAdd(instanceKey, created);
         int parameterStart = made.Params.Start;
-        for (int i = 0; i < parameterAttributes.Count(); i++)
+        for (int i = 0; i < parameterAttributes.Count; i++)
         {
             IdRange copies = MapAttributes(parameterAttributes[i]);
             int slot = parameterStart + i;
@@ -562,7 +562,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
         if (macroInstance)
         {
             NameMacroArguments(
-                declaration, created, typeArguments, constants, attributes.Count());
+                declaration, created, typeArguments, constants, attributes.Count);
         }
 
         Restore(saved);
@@ -630,7 +630,7 @@ public partial struct Instantiator<TProvider> : IRemapHost where TProvider : str
             TypeId attributeType = MapType(source.Type);
             IdRange owned = _destination.Functions[created.Index].Attributes;
             _destination.Attributes[owned.Start + i].Type = attributeType;
-            if (copied.Count() > 0)
+            if (copied.Count > 0)
             {
                 _destination.SetAttributeArguments(owned, i, copied.AsSpan());
             }

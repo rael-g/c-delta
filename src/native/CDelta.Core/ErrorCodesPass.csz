@@ -16,13 +16,13 @@ public static class ErrorCodesPass
     {
         var walk = new ErrorNameWalk(module.Allocator);
         List<string> names = walk.Run(ref module);
-        if (names.Count() > MaxErrorNames)
+        if (names.Count > MaxErrorNames)
         {
             diagnostics.Add(
                 DiagnosticCode.CD3010,
                 new Location(module.Name, 1, 1),
                 new Note(null, string.Format(
-                    module.Allocator, $"the program has {names.Count()} error names")));
+                    module.Allocator, $"the program has {names.Count} error names")));
             return;
         }
 
@@ -38,7 +38,7 @@ public static class ErrorCodesPass
             table = DeclareTable(ref module, names.AsSpan());
         }
 
-        for (int i = 0; i < module.Bodies.Count(); i++)
+        for (int i = 0; i < module.Bodies.Count; i++)
         {
             if (module.Bodies[i].HasValue)
             {
@@ -51,7 +51,7 @@ public static class ErrorCodesPass
 
     private static bool EntryReturnsResult(ref Module module)
     {
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             FunctionDecl function = module.Functions[i];
             if ((RootsPass.HasAttribute(ref module, function, RootsPass.EntryPointAttribute)
@@ -70,7 +70,7 @@ public static class ErrorCodesPass
     {
         var f = new FunctionBuilder(body);
         TypeId u16 = module.Primitive(TypeKind.U16);
-        for (int b = 0; b < f.Body.Blocks.Count(); b++)
+        for (int b = 0; b < f.Body.Blocks.Count; b++)
         {
             Block block = f.Body.Blocks[b];
             var rewritten = new List<StatementId>(module.Allocator);
@@ -131,7 +131,7 @@ public static class ErrorCodesPass
             items.Add(module.BytesConstant(bytes, name.Bytes));
         }
 
-        TypeId type = module.ArrayOf(bytes, items.Count());
+        TypeId type = module.ArrayOf(bytes, items.Count);
         return module.DeclareGlobal(
             NameTableKey,
             NameTableKey,
@@ -151,7 +151,7 @@ static class ErrorCodesPassTests
     [Test]
     static Result OnlyTheNamesTheModuleRefersToAreNumbered()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         var module = new Module(arena, "Sample");
         Span<string> unused = ["Unreferenced"];
@@ -172,7 +172,7 @@ static class ErrorCodesPassTests
 
         ErrorCodesPass.Run(ref module, ref diagnostics);
 
-        Assert.Equal(2, module.ErrorNames.Count()).Try();
+        Assert.Equal(2, module.ErrorNames.Count).Try();
         Assert.Equal(1, module.ErrorNames["Alpha"]).Try();
         return Assert.Equal(2, module.ErrorNames["Zeta"]);
     }

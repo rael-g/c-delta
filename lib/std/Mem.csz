@@ -341,7 +341,7 @@ static unsafe class MemTests
     [Test]
     static Result CreateAndDestroyGiveAWritableValue()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         long* value = Mem.Create<long>(allocator);
         *value = 123456789012;
         Assert.Equal(123456789012, *value).Try();
@@ -352,7 +352,7 @@ static unsafe class MemTests
     [Test]
     static Result TryCreateGivesAWritableValue()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Mem.TryCreate(allocator, out long* value).Try();
         *value = 42;
         Assert.Equal(42, *value).Try();
@@ -363,7 +363,7 @@ static unsafe class MemTests
     [Test]
     static Result TryCreateReportsOutOfMemory()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.TryCreate(allocator, out long* _));
     }
@@ -371,14 +371,14 @@ static unsafe class MemTests
     [Test(Panics = "out of memory")]
     static void CreatePanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = Mem.Create<long>(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test]
     static Result AllocSpanGivesTheLengthAndFreeSpanReturnsIt()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Span<int> span = Mem.AllocSpan<int>(allocator, 5);
         Assert.Equal(5, span.Length).Try();
         Assert.Equal(0, (int)((nuint)Unsafe.AsPointer(ref span[0]) % (nuint)sizeof(int))).Try();
@@ -389,18 +389,18 @@ static unsafe class MemTests
     [Test]
     static Result AllocSpanOfZeroLengthAllocatesNothing()
     {
-        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        var counting = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref counting);
         Span<int> span = Mem.AllocSpan<int>(allocator, 0);
         Assert.Equal(0, span.Length).Try();
         Mem.FreeSpan<int>(allocator, span);
-        return Assert.Equal(0, counting.Allocations());
+        return Assert.Equal(0, counting.Allocations);
     }
 
     [Test]
     static Result TryAllocSpanGivesTheLength()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Span<int> span = Assert.Ok(Mem.TryAllocSpan<int>(allocator, 3)).Try();
         Assert.Equal(3, span.Length).Try();
         Mem.FreeSpan<int>(allocator, span);
@@ -410,7 +410,7 @@ static unsafe class MemTests
     [Test]
     static Result TryAllocSpanReportsOutOfMemory()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.TryAllocSpan<int>(allocator, 100));
     }
@@ -418,14 +418,14 @@ static unsafe class MemTests
     [Test(Panics = "out of memory")]
     static void AllocSpanPanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = Mem.AllocSpan<int>(Interface<IAllocator>.Of(ref failing), 100);
     }
 
     [Test]
     static Result DupeCopiesIntoNewMemory()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         ReadOnlySpan<int> source = [4, 5, 6];
         Span<int> copy = Mem.Dupe(allocator, source);
         Assert.True(Mem.Eql<int>(copy, source)).Try();
@@ -436,7 +436,7 @@ static unsafe class MemTests
     [Test]
     static Result TryDupeCopiesIntoNewMemory()
     {
-        IAllocator allocator = Testing.Allocator();
+        IAllocator allocator = Testing.Allocator;
         Span<int> copy = Assert.Ok(Mem.TryDupe<int>(allocator, [7, 8])).Try();
         Assert.True(Mem.Eql<int>(copy, [7, 8])).Try();
         Mem.FreeSpan<int>(allocator, copy);
@@ -446,7 +446,7 @@ static unsafe class MemTests
     [Test]
     static Result TryDupeReportsOutOfMemory()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         IAllocator allocator = Interface<IAllocator>.Of(ref failing);
         return Assert.Error(AllocError.OutOfMemory, Mem.TryDupe<int>(allocator, [1, 2, 3]));
     }
@@ -454,7 +454,7 @@ static unsafe class MemTests
     [Test(Panics = "out of memory")]
     static void DupePanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = Mem.Dupe<int>(Interface<IAllocator>.Of(ref failing), [1, 2, 3]);
     }
 
@@ -469,6 +469,6 @@ static unsafe class MemTests
     [Test(Panics = "a negative length")]
     static void AllocSpanWithANegativeLengthPanics()
     {
-        _ = Mem.AllocSpan<int>(Testing.Allocator(), -1);
+        _ = Mem.AllocSpan<int>(Testing.Allocator, -1);
     }
 }

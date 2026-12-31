@@ -372,7 +372,7 @@ internal unsafe struct BodyParser
         var arguments = new List<OperandId>(module.Allocator);
         while (!cursor.TryText(")"))
         {
-            if (arguments.Count() > 0)
+            if (arguments.Count > 0)
             {
                 cursor.ExpectText(",").Try();
             }
@@ -607,7 +607,7 @@ internal unsafe struct BodyParser
         if (cursor.ReadWord().Try() == "impl")
         {
             string key = cursor.ReadReference().Try();
-            for (int index = 0; index < module.Impls.Count(); index++)
+            for (int index = 0; index < module.Impls.Count; index++)
             {
                 if (string.CompareOrdinal(module.Text(module.Impls[index].Key), key) == 0)
                 {

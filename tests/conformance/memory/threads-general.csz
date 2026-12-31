@@ -134,7 +134,7 @@ static unsafe class Program
 
     private static byte* Take(int size)
     {
-        if (!Heap.General().Alloc((nuint)size, 8).TryGet(out Span<byte> block, out _))
+        if (!Heap.General.Alloc((nuint)size, 8).TryGet(out Span<byte> block, out _))
         {
             Interlocked.Increment(ref s_failures);
             return null;
@@ -156,7 +156,7 @@ static unsafe class Program
             return;
         }
 
-        Heap.General().Free(new Span<byte>(data, size));
+        Heap.General.Free(new Span<byte>(data, size));
     }
 
     private static void Churn(int thread)
@@ -175,7 +175,7 @@ static unsafe class Program
             if (old != null && i % 3 == 0)
             {
                 int held = *(int*)old;
-                if (!Heap.General().Resize(new Span<byte>(old, held), (nuint)held + 100, 8).TryGet(out Span<byte> grown, out _))
+                if (!Heap.General.Resize(new Span<byte>(old, held), (nuint)held + 100, 8).TryGet(out Span<byte> grown, out _))
                 {
                     Interlocked.Increment(ref s_failures);
                     return;
@@ -226,7 +226,7 @@ static unsafe class Program
 
     static int Main()
     {
-        IAllocator system = Heap.C();
+        IAllocator system = Heap.C;
         s_slots = (nuint*)Start(system.Alloc(Slots * (nuint)sizeof(nuint), 16).Value);
         s_blocks = (nuint*)Start(system.Alloc(Blocks * (nuint)sizeof(nuint), 16).Value);
         nuint* before = (nuint*)Start(system.Alloc(Blocks * (nuint)sizeof(nuint), 16).Value);

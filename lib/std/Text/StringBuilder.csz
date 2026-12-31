@@ -23,10 +23,10 @@ public unsafe struct StringBuilder : IWriter, IDisposable
     }
 
     /// <summary>Returns the length of the text in bytes.</summary>
-    public readonly int Length() => _length;
+    public readonly int Length => _length;
 
     /// <summary>Returns the number of bytes held before the builder grows.</summary>
-    public readonly int Capacity() => _bytes.Length;
+    public readonly int Capacity => _bytes.Length;
 
     /// <summary>Returns the text as a view, valid until the next change.</summary>
     public readonly string AsString() => Utf8.Trusted(_bytes.Slice(0, _length));
@@ -346,25 +346,25 @@ static unsafe class StringBuilderTests
     [Test]
     static Result NewBuilderIsEmpty()
     {
-        var counting = new FailingAllocator(Testing.Allocator(), 0);
+        var counting = new FailingAllocator(Testing.Allocator, 0);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref counting));
-        Assert.Equal(0, builder.Length()).Try();
-        Assert.Equal(0, builder.Capacity()).Try();
+        Assert.Equal(0, builder.Length).Try();
+        Assert.Equal(0, builder.Capacity).Try();
         Assert.Equal("", builder.AsString()).Try();
         builder.Dispose();
-        return Assert.Equal(0, counting.Allocations());
+        return Assert.Equal(0, counting.Allocations);
     }
 
     [Test]
     static Result AppendAddsTextAndGrows()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("hello");
         builder.Append(", ");
         builder.Append("world");
         Assert.Equal("hello, world", builder.AsString()).Try();
-        Assert.Equal(12, builder.Length()).Try();
-        Assert.True(builder.Capacity() >= 12).Try();
+        Assert.Equal(12, builder.Length).Try();
+        Assert.True(builder.Capacity >= 12).Try();
         builder.Dispose();
         return default;
     }
@@ -372,13 +372,13 @@ static unsafe class StringBuilderTests
     [Test]
     static Result AppendRuneEncodesUtf8()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         foreach (Rune rune in "a\u00e9\u4e16\U0001F600".EnumerateRunes())
         {
             builder.Append(rune);
         }
         Assert.Equal("aé世\U0001F600", builder.AsString()).Try();
-        Assert.Equal(1 + 2 + 3 + 4, builder.Length()).Try();
+        Assert.Equal(1 + 2 + 3 + 4, builder.Length).Try();
         builder.Dispose();
         return default;
     }
@@ -386,7 +386,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result AppendInterpolatedFormatsValues()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         int value = 42;
         builder.Append($"n={value} s={"x"} [{7,4}]");
         Assert.Equal("n=42 s=x [   7]", builder.AsString()).Try();
@@ -397,7 +397,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result AppendLineAppendsANewline()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.AppendLine("a");
         builder.AppendLine();
         builder.AppendLine("b");
@@ -409,11 +409,11 @@ static unsafe class StringBuilderTests
     [Test]
     static Result InsertPlacesTextAtAByteOffset()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("ad");
         builder.Insert(1, "bc");
         builder.Insert(0, ">");
-        builder.Insert(builder.Length(), "<");
+        builder.Insert(builder.Length, "<");
         Assert.Equal(">abcd<", builder.AsString()).Try();
         builder.Dispose();
         return default;
@@ -422,7 +422,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result ReplaceSubstitutesEveryOccurrence()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("a-b-c");
         builder.Replace("-", "--");
         Assert.Equal("a--b--c", builder.AsString()).Try();
@@ -439,7 +439,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result ReplaceHandlesOverlappingCandidatesLeftToRight()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("aaaa");
         builder.Replace("aa", "b");
         Assert.Equal("bb", builder.AsString()).Try();
@@ -450,7 +450,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result RemoveDeletesABytesRange()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abcdef");
         builder.Remove(1, 2);
         Assert.Equal("adef", builder.AsString()).Try();
@@ -464,12 +464,12 @@ static unsafe class StringBuilderTests
     [Test]
     static Result ClearKeepsTheMemory()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abcdef");
-        int capacity = builder.Capacity();
+        int capacity = builder.Capacity;
         builder.Clear();
-        Assert.Equal(0, builder.Length()).Try();
-        Assert.Equal(capacity, builder.Capacity()).Try();
+        Assert.Equal(0, builder.Length).Try();
+        Assert.Equal(capacity, builder.Capacity).Try();
         builder.Append("x");
         Assert.Equal("x", builder.AsString()).Try();
         builder.Dispose();
@@ -479,14 +479,14 @@ static unsafe class StringBuilderTests
     [Test]
     static Result EnsureCapacityReservesAndKeepsTheText()
     {
-        var counting = new FailingAllocator(Testing.Allocator(), int.MaxValue);
+        var counting = new FailingAllocator(Testing.Allocator, int.MaxValue);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref counting));
         builder.Append("abc");
         Assert.True(builder.EnsureCapacity(100) >= 100).Try();
         Assert.Equal("abc", builder.AsString()).Try();
-        int before = counting.Allocations();
+        int before = counting.Allocations;
         builder.EnsureCapacity(50);
-        Assert.Equal(before, counting.Allocations()).Try();
+        Assert.Equal(before, counting.Allocations).Try();
         builder.Dispose();
         return default;
     }
@@ -494,7 +494,7 @@ static unsafe class StringBuilderTests
     [Test]
     static Result EnsureCapacityReportsOutOfMemory()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 1);
+        var failing = new FailingAllocator(Testing.Allocator, 1);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         builder.Append("abc");
         Assert.Error(AllocError.OutOfMemory, builder.TryEnsureCapacity(1000)).Try();
@@ -507,7 +507,7 @@ static unsafe class StringBuilderTests
     static Result WriteAppendsBytesAndReportsOutOfMemory()
     {
         byte* storage = stackalloc byte[Room];
-        var failing = new FailingAllocator(Testing.Allocator(), 1);
+        var failing = new FailingAllocator(Testing.Allocator, 1);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         Assert.Ok(builder.Write("ab"u8)).Try();
         Assert.Ok(builder.Write("cd"u8)).Try();
@@ -522,16 +522,16 @@ static unsafe class StringBuilderTests
     [Test]
     static Result DisposeGivesTheMemoryBack()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abc");
         builder.Dispose();
-        return Assert.Equal(0, builder.Length());
+        return Assert.Equal(0, builder.Length);
     }
 
     [Test]
     static Result AppendedRunesAndInsertedOwnTextKeepTheBytes()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("ab");
         foreach (Rune rune in "\u00e9\u2192".EnumerateRunes())
         {
@@ -548,7 +548,7 @@ static unsafe class StringBuilderTests
     [Test(Panics = "the replaced string is empty")]
     static void ReplaceOfAnEmptyStringPanics()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abc");
         builder.Replace("", "x");
     }
@@ -556,7 +556,7 @@ static unsafe class StringBuilderTests
     [Test(Panics = "index out of bounds")]
     static void RemovePastTheLengthPanics()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abc");
         builder.Remove(2, 2);
     }
@@ -564,7 +564,7 @@ static unsafe class StringBuilderTests
     [Test(Panics = "index out of bounds")]
     static void InsertPastTheLengthPanics()
     {
-        var builder = new StringBuilder(Testing.Allocator());
+        var builder = new StringBuilder(Testing.Allocator);
         builder.Append("abc");
         builder.Insert(4, "x");
     }
@@ -572,7 +572,7 @@ static unsafe class StringBuilderTests
     [Test(Panics = "out of memory")]
     static void AppendPanicsWhenMemoryRunsOut()
     {
-        var failing = new FailingAllocator(Testing.Allocator(), 0);
+        var failing = new FailingAllocator(Testing.Allocator, 0);
         var builder = new StringBuilder(Interface<IAllocator>.Of(ref failing));
         builder.Append("abc");
     }

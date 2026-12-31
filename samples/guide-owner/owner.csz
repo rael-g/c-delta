@@ -47,6 +47,6 @@ static class Program
 
     static void Main()
     {
-        Console.WriteLine($"best {Best(Heap.C())}");
+        Console.WriteLine($"best {Best(Heap.C)}");
     }
 }

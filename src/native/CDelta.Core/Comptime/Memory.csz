@@ -108,7 +108,7 @@ internal struct Memory
             Alignment = alignment,
             Global = GlobalId.None,
         });
-        return _allocations.Count() - 1;
+        return _allocations.Count - 1;
     }
 
     public void Release(int id)
@@ -142,7 +142,7 @@ internal struct Memory
         if (!_handles.TryGetValue(key, out int handle))
         {
             _pointers.Add(value);
-            handle = _pointers.Count();
+            handle = _pointers.Count;
             _ = _handles.TryAdd(key, handle);
         }
 
@@ -165,7 +165,7 @@ internal struct Memory
             return nothing;
         }
 
-        if (index < 0 || index > _pointers.Count())
+        if (index < 0 || index > _pointers.Count)
         {
             return Raise(ref fault, DiagnosticCode.CD4007, BadPointer, span);
         }
@@ -179,7 +179,7 @@ internal struct Memory
         if (!_typeHandles.TryGetValue(type, out int handle))
         {
             _types.Add(type);
-            handle = _types.Count();
+            handle = _types.Count;
             _ = _typeHandles.TryAdd(type, handle);
         }
 
@@ -192,7 +192,7 @@ internal struct Memory
         int index = handle.IsFullyDefined()
             ? Integer.Decode(handle, 0, PointerSize, false).ToInt()
             : 0;
-        if (index > 0 && index <= _types.Count())
+        if (index > 0 && index <= _types.Count)
         {
             return _types[index - 1];
         }
@@ -213,7 +213,7 @@ internal struct Memory
         }
 
         int index = Integer.Decode(handle, 0, PointerSize, false).ToInt();
-        return index > 0 && index <= _pointers.Count() && IsConstant(_pointers[index - 1]);
+        return index > 0 && index <= _pointers.Count && IsConstant(_pointers[index - 1]);
     }
 
     public Result<Value, Trap> Read(

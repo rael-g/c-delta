@@ -11,7 +11,7 @@ public static class ProviderRecordWriter
         var output = new List<byte>(allocator);
         Entry(ref output, Facts(allocator, record.Facts));
         Entry(ref output, IrBinaryWriter.Write(allocator, ref record.Module));
-        for (int i = 0; i < record.Exchanges.Count(); i++)
+        for (int i = 0; i < record.Exchanges.Count; i++)
         {
             ProviderExchange exchange = record.Exchanges[i];
             Entry(ref output, Request(allocator, exchange.Request));

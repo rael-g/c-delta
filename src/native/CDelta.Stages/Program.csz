@@ -48,7 +48,7 @@ static class Program
             return UsageFailure;
         }
 
-        using IArena arena = Heap.Arena(Heap.Page());
+        using IArena arena = Heap.Arena(Heap.Page);
         if (listing)
         {
             return Registry.Run(arena);

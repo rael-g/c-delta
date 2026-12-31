@@ -19,7 +19,7 @@ static class Program
             numbers.Dispose();
         }
 
-        if (ages.TryAdd("cid", 4) != true || ages.Count() != 3) return 4;
+        if (ages.TryAdd("cid", 4) != true || ages.Count != 3) return 4;
         ages.GetValueRefOrAddDefault("bob", out bool known) += 10;
         if (!known || ages["bob"] != 12 || ages.GetValueOrDefault("zed") != 0) return 5;
         if (!ages.Remove("ann", out int removed) || removed != 1 || ages.ContainsKey("ann")) return 6;
@@ -42,7 +42,7 @@ static class Program
         set.Dispose();
         squares.Dispose();
         ages.Dispose();
-        if (debug.LiveCount() != 0) return 10;
+        if (debug.LiveCount != 0) return 10;
         debug.Dispose();
         return left;
     }

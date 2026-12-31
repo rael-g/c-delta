@@ -21,7 +21,7 @@ public static class RootsPass
     public static List<FunctionId> Find(ref Module module)
     {
         var roots = new List<FunctionId>(module.Allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             if (HasAnyRootAttribute(ref module, module.Functions[i]))
             {

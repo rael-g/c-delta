@@ -34,7 +34,7 @@ public static class RegistryHook
                     "REG001"u8, Severity.Error, location, problem.Message.AsSpan());
             }
 
-            if (table.Problems.Count() == 0)
+            if (table.Problems.Count == 0)
             {
                 sources.Add("DiagnosticCode"u8, RegistrySource.Codes(table).AsSpan());
                 sources.Add("DiagnosticRegistry"u8, RegistrySource.Registry(table).AsSpan());

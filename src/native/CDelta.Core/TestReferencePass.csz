@@ -16,7 +16,7 @@ public static class TestReferencePass
         }
 
         var reported = new HashSet<Location>(module.Allocator);
-        for (int i = 0; i < module.Functions.Count(); i++)
+        for (int i = 0; i < module.Functions.Count; i++)
         {
             SourceSpan span = module.Functions[i].Span;
             if (module.Bodies[i].HasValue && !Declared(ref module, directories, span))
@@ -55,7 +55,7 @@ public static class TestReferencePass
         ref HashSet<Location> reported,
         ref DiagnosticBag diagnostics)
     {
-        for (int b = 0; b < body.Blocks.Count(); b++)
+        for (int b = 0; b < body.Blocks.Count; b++)
         {
             Block block = body.Blocks[b];
             foreach (StatementId id in block.Statements.AsSpan())

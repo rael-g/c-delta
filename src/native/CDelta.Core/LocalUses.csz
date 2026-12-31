@@ -136,7 +136,7 @@ static class LocalUsesTests
     [Test]
     static Result AnAssignedLocalIsUsedButNotRead()
     {
-        var arena = Heap.Arena(Testing.Allocator());
+        var arena = Heap.Arena(Testing.Allocator);
         Defer(() => arena.Dispose());
         Module module = Parsed.Module(arena, Source);
         Body body = module.Bodies[0].Value;
