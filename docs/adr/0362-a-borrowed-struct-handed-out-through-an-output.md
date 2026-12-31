@@ -8,6 +8,8 @@ Accepted
 
 Amends [352. Pointers of returns, outputs and sequences of tables](0352-pointers-of-returns-outputs-and-sequences-of-tables.md)
 
+Amended by [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
+
 ## Context
 
 A C function or slot can hand out the address of a struct it keeps through an output, a pointer to

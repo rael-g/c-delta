@@ -45,7 +45,7 @@ public interface IAllocator
 }
 ```
 
-The std provides generic helpers on top (`Create<T>`, `Destroy<T>`, `AllocSpan<T>`, `FreeSpan<T>`)
+The std provides generic helpers on top (`AllocSpan<T>`, `FreeSpan<T>`, `Dupe<T>`)
 and the allocators listed in [std.md](../std.md). An allocator is passed as an interface value
 (`Interface<IAllocator>.Of(ref arena)`), so allocating code is not generic over it; code that wants
 static dispatch takes a type parameter `TAlloc : IAllocator` instead.

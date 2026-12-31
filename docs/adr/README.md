@@ -261,3 +261,4 @@
 * [383. Append refuses a seek before the end](0383-append-refuses-a-seek-before-the-end.md)
 * [384. Callbacks of a struct are delegate properties](0384-callbacks-of-a-struct-are-delegate-properties.md)
 * [385. Record structs as in C#](0385-record-structs-as-in-c.md)
+* [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)

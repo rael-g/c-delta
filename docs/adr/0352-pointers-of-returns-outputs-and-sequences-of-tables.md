@@ -10,6 +10,8 @@ Amends [267. Annotation vocabulary](0267-annotation-vocabulary.md)
 
 Amended by [362. A borrowed struct handed out through an output](0362-a-borrowed-struct-handed-out-through-an-output.md)
 
+Amended by [386. Pointers out of the public std](0386-pointers-out-of-the-public-std.md)
+
 ## Context
 
 Tables of function pointers that a host and its plugins implement on both sides hand out values
