@@ -259,3 +259,4 @@
 * [381. Fields a projection reaches through properties](0381-fields-a-projection-reaches-through-properties.md)
 * [382. Debug.Assert as in .NET](0382-debug-assert-as-in-net.md)
 * [383. Append refuses a seek before the end](0383-append-refuses-a-seek-before-the-end.md)
+* [384. Callbacks of a struct are delegate properties](0384-callbacks-of-a-struct-are-delegate-properties.md)

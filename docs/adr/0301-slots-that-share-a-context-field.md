@@ -8,6 +8,8 @@ Accepted
 
 Amended by [347. Tables chosen at run time and contexts kept past the call](0347-tables-chosen-at-run-time-and-contexts-kept-past-the-call.md)
 
+Amended by [384. Callbacks of a struct are delegate properties](0384-callbacks-of-a-struct-are-delegate-properties.md)
+
 ## Context
 
 A struct may carry function pointers that C calls back with one `void` pointer field the caller set,

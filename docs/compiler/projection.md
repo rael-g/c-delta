@@ -147,22 +147,23 @@ parameter and projects its other parameters and its return by [Parameters](#para
 [Status](#status); one it would refuse is listed as refused, and the field stays.
 
 The function pointer fields that a `void` pointer field with `ann.context` names as its callbacks
-are `public interface I<Name>`, `<Name>` the struct's, a method per field without the parameter
-that receives the context, projected as a slot of a table of the `context` form, an `ann.optional`
-field a method with a default body. The fields and the context field are private, and the struct
-has `With<Context>(Interface<I<Name>> value)`, named after the context field, which returns a copy
-with every slot set from the value's table, a slot the value's type does not implement null, and
-the context field set to the value's context. The value must outlive the scope of the
-`ann.context`, as any value C keeps.
+are properties of the `[CCallback]` delegates of their callbacks ([Parameters](#parameters)), named
+after the fields, nullable for an `ann.optional` field, and the context field is private (D384). The
+context field points to the struct's cell, which holds the delegate of each such field: the struct
+has a constructor that takes `IAllocator allocator` and allocates the cell, and `Dispose`, which
+frees it. A setter writes the delegate into the cell and the field's trampoline, which reads the
+delegate from the cell C hands it, into the field; a setter on a struct without a cell, as
+`default`, panics with `no callback cell`. A getter gives the delegate of the cell, or, on a struct
+C filled, the function pointer and the context C holds. The cell must outlive the scope of the
+`ann.context`, as any memory C keeps, and where that scope is past the call a lambda assigned to a
+property captures nothing or one `Handle<T>`.
 
 ```csharp
-public interface INodeTypeDesc
+using var desc = new NodeTypeDesc(allocator)
 {
-    Result<Void, ResultError> Update(ref NodeCtx ctx, float dt) => default;
-}
-
-var desc = new NodeTypeDesc { Name = "paddle" }
-    .WithUserData(Interface<INodeTypeDesc>.Of(ref paddle));
+    Name = "paddle",
+    Update = (ref NodeCtx ctx, float dt) => paddle.Update(ref ctx, dt),
+};
 ```
 
 ```csharp
@@ -170,21 +171,19 @@ public static Result<long, StreamError> Seek(this ref Stream stream, long offset
 ```
 
 When `callback` of the `ann.context` names a function pointer field of the element of a sequence
-field, as `handlers.on`, the element's function receives the struct's context (D372). The element
-is also projected as `<Element><T>`, generic over `T : struct`, of the same layout, its function
-field `delegate*<ref T, ...>`, since a CΔ function taking `ref T` has the C ABI of one taking the
-context pointer; and the struct's `With<Context>` becomes
-`With<Context><T>(ref T value, ReadOnlySpan<<Element><T>> <field>)` where `T : struct, I<Name>`,
-which sets the context, the slots and the sequence at once, so the items and the context are of
-one type. In C# the element's function field is `delegate* unmanaged[Cdecl]` taking the context as
-`nint`, and `With<Context>` takes the `<Name>Base` and the items; in Zig the element is
-`<Element>Of(T)`, taken by `with<Context>(comptime T: type, value: *T, items: []const <Element>Of(T))`.
+field, as `handlers.on`, the element's function receives the struct's context (D372). The element's
+field is a property of its delegate too. The cell holds the struct's delegates and not one per item,
+so a delegate assigned to it captures nothing, and its function is written into the field as it is,
+called by C with the struct's context, which it does not read (D384).
 
-In C#, the extension methods are the same, and `With<Context>` takes a `<Name>Base`, the class of
-[Tables](#tables) for the interface, whose `GCHandle` is the context. In Zig, they are methods of
-the struct taking `self: *<Name>`, and `with<Context>(comptime T: type, value: *T)` returns a copy
-with every slot set to a trampoline of the method of `T` of the slot's name, a slot `T` has no
-method for null, and the context field set to `value`.
+In C#, the extension methods are the same, the fields are properties of the delegate type, and the
+context field holds a `GCHandle` of the struct's delegates, made by the first setter and freed by
+`Dispose`; an element's function field is `delegate* unmanaged[Cdecl]` taking the context as
+`nint`. In Zig, the extension methods are methods of the struct taking `self: *<Name>`, and
+`with<Context>(comptime T: type, value: *T)` returns a copy with every slot set to a trampoline of
+the method of `T` of the slot's name, a slot `T` has no method for null, and the context field set
+to `value`; the element is `<Element>Of(T)`, taken by
+`with<Context>(comptime T: type, value: *T, items: []const <Element>Of(T))`.
 
 ### Status
 

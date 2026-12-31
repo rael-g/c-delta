@@ -6,6 +6,8 @@ Date: 2026-12-30
 
 Accepted
 
+Amended by [384. Callbacks of a struct are delegate properties](0384-callbacks-of-a-struct-are-delegate-properties.md)
+
 ## Context
 
 A descriptor may carry a context and a list of items, each with a function pointer that takes that
