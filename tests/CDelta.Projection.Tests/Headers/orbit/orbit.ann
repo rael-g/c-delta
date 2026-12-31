@@ -1,0 +1,47 @@
+# statuses and enumerations
+orbit_status ann.status(type: orbit_status, success: ORBIT_OK)
+orbit_status_name ann.text ann.borrowed(scope: static)
+orbit_channel ann.flags(type: orbit_channel)
+
+# journal
+orbit_sink_fn.2 ann.text
+orbit_journal ann.table(context: ctx)
+orbit_journal.ctx ann.context(callback: append, index: 0, scope: owner)
+orbit_journal.append.line ann.text
+orbit_journal.sync ann.optional
+
+# tuning
+orbit_option.key ann.text
+orbit_options.entries ann.sequence(count: count)
+orbit_limits.strict ann.bool
+orbit_limits.channels ann.flags(type: orbit_channel)
+orbit_limits.slack_ratio ann.default(value: 0.25)
+orbit_limits.reserved ann.hidden
+
+# tickets
+orbit_ticket ann.table(self: self)
+orbit_ticket.on_done.ctx ann.context(callback: done, index: 0, scope: once)
+orbit_ticket.cancel ann.optional ann.bool
+
+# modules
+orbit_port.name ann.text
+orbit_port.protocol ann.text
+orbit_port.required ann.bool
+orbit_module.kind ann.text
+orbit_module.protocols ann.sequence(count: protocol_count) ann.text(depth: 1)
+orbit_module.ports ann.sequence(count: port_count)
+orbit_module.state ann.context(callback: boot, callback: halt, index: 0, scope: owner)
+orbit_module.halt ann.optional
+orbit_probe_table ann.table(object: probe)
+
+# schedule
+orbit_finding_fn.2 ann.text
+orbit_finding_fn.3 ann.text ann.optional
+orbit_unit_fn ann.stop(when: nonzero)
+orbit_unit_fn.1 ann.text
+orbit_schedule ann.table(self: self, size: struct_size)
+orbit_schedule_owner ann.owner(value: ref, release: destroy)
+orbit_schedule_create.limits ann.optional
+orbit_schedule_create.journal ann.optional
+orbit_schedule_create.out_owner ann.out
+orbit_schedule_register.modules ann.sequence(count: count)
