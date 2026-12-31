@@ -224,35 +224,40 @@ internal static class Fixtures
         """,
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture KernelEngine = new(
-        "kernel_engine",
-        "KernelEngine",
-        ["kernel_engine/assembly/assembly.h", "kernel_engine/assembly/part.h"],
+    public static readonly Fixture Orbit = new(
+        "orbit",
+        "Orbit",
+        ["orbit/schedule/schedule.h", "orbit/schedule/module.h"],
         [],
-        File.ReadAllText(Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers", "kernel_engine", "engine.ann")) + """
-        ke_assembly.add_instance.name ann.text
-        ke_assembly.add_instance.part ann.text
-        ke_assembly.add_instance.section ann.text ann.optional
-        ke_assembly.add_external.name ann.text
-        ke_assembly.add_external.contract ann.text
-        ke_assembly.bind.instance ann.text
-        ke_assembly.bind.slot ann.text
-        ke_assembly.bind.target ann.text
-        ke_assembly.order.instance ann.text
-        ke_assembly.order.slot ann.text
-        ke_assembly.order.first ann.text
-        ke_assembly.order.then ann.text
-        ke_assembly.set_default.contract ann.text
-        ke_assembly.set_default.instance ann.text
-        ke_assembly.get.name ann.text
-        ke_assembly.get.contract ann.text
-        ke_assembly.get.out_instance ann.out
-        ke_assembly.route_log.log_ctx ann.context(callback: log, index: 0, scope: owner)
-        ke_assembly.resolve.ctx ann.context(callback: report, index: 0, scope: call)
-        ke_completion.poll.out_result ann.out
+        File.ReadAllText(Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers", "orbit", "orbit.ann")) + """
+        orbit_schedule.add_unit.name ann.text
+        orbit_schedule.add_unit.kind ann.text
+        orbit_schedule.add_unit.group ann.text ann.optional
+        orbit_schedule.add_unit.options ann.optional
+        orbit_schedule.add_remote.name ann.text
+        orbit_schedule.add_remote.protocol ann.text
+        orbit_schedule.connect.unit ann.text
+        orbit_schedule.connect.port ann.text
+        orbit_schedule.connect.provider ann.text
+        orbit_schedule.precede.unit ann.text
+        orbit_schedule.precede.port ann.text
+        orbit_schedule.precede.earlier ann.text
+        orbit_schedule.precede.later ann.text
+        orbit_schedule.prefer.protocol ann.text
+        orbit_schedule.prefer.unit ann.text
+        orbit_schedule.find.name ann.text
+        orbit_schedule.find.protocol ann.text
+        orbit_schedule.find.out_unit ann.out ann.typed
+        orbit_schedule.watch.sink_ctx ann.context(callback: sink, index: 0, scope: owner)
+        orbit_schedule.audit.ctx ann.context(callback: report, index: 0, scope: call)
+        orbit_schedule.each_unit.ctx ann.context(callback: visit, index: 0, scope: call)
+        orbit_schedule.capture.out_snapshot ann.out ann.owned(release: discard)
+        orbit_schedule.launch.out_ticket ann.out
+        orbit_schedule.clock ann.borrowed(scope: static)
+        orbit_ticket.poll.out_outcome ann.out
         """,
         """
-        prefix ke_ KE_
+        prefix orbit_ ORBIT_
         """,
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
@@ -497,5 +502,5 @@ internal static class Fixtures
         "prefix pt_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
 
-    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, KernelEngine, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers];
+    public static readonly Fixture[] All = [Zlib, Sqlite, Vulkan, Forms, Mapped, Tables, Slots, Orbit, Stores, Scopes, Blends, Regions, Streams, Texts, Typed, Registry, Kept, Structs, Contexts, Pointers];
 }

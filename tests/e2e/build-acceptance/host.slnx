@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="host/host.csproj" />
+  <Project Path="plugin/plugin.csproj" />
+</Solution>

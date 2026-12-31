@@ -1,4 +1,0 @@
-skip ke_assembly.add_external: raw pointer
-skip ke_assembly.add_part: raw pointer
-skip ke_assembly.get: raw pointer
-skip ke_part: ann.table

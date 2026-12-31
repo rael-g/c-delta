@@ -1,0 +1,162 @@
+class Api
+  Int16Max = 32767
+  Int16Min = -32768
+  Int32Max = 2147483647
+  Int32Min = -2147483648
+  Int64Max = 9223372036854775807
+  Int64Min = -9223372036854775808
+  Int8Max = 127
+  Int8Min = -128
+  IntmaxMax = 9223372036854775807
+  IntmaxMin = -9223372036854775808
+  IntptrMax = 9223372036854775807
+  IntptrMin = -9223372036854775808
+  IntFast16Max = 9223372036854775807
+  IntFast16Min = -9223372036854775808
+  IntFast32Max = 9223372036854775807
+  IntFast32Min = -9223372036854775808
+  IntFast64Max = 9223372036854775807
+  IntFast64Min = -9223372036854775808
+  IntFast8Max = 127
+  IntFast8Min = -128
+  IntLeast16Max = 32767
+  IntLeast16Min = -32768
+  IntLeast32Max = 2147483647
+  IntLeast32Min = -2147483648
+  IntLeast64Max = 9223372036854775807
+  IntLeast64Min = -9223372036854775808
+  IntLeast8Max = 127
+  IntLeast8Min = -128
+  PtrdiffMax = 9223372036854775807
+  PtrdiffMin = -9223372036854775808
+  SigAtomicMax = 2147483647
+  SigAtomicMin = -2147483648
+  SizeMax = 18446744073709551615
+  Uint16Max = 65535
+  Uint32Max = 4294967295
+  Uint64Max = 18446744073709551615
+  Uint8Max = 255
+  UintmaxMax = 18446744073709551615
+  UintptrMax = 18446744073709551615
+  UintFast16Max = 18446744073709551615
+  UintFast32Max = 18446744073709551615
+  UintFast64Max = 18446744073709551615
+  UintFast8Max = 255
+  UintLeast16Max = 65535
+  UintLeast32Max = 4294967295
+  UintLeast64Max = 18446744073709551615
+  UintLeast8Max = 255
+  WcharMax = 2147483647
+  WcharMin = -2147483648
+  WintMax = 4294967295
+  WintMin = 0
+  LimitsDefault() -> Limits
+  ModuleBuiltin(CString kind, out Module* outModule) -> Result<Void, StatusError>
+  ProbeAverage(IProbeTable probe, int rounds) -> int
+  ScheduleCreate(Limits? limits, IJournal journal) -> Result<Imports.C.orbit_schedule_owner, StatusError>
+  Dispose(this Imports.C.orbit_schedule_owner value) -> void
+  Ref(this Imports.C.orbit_schedule_owner value) -> ISchedule
+  WithRef(this Imports.C.orbit_schedule_owner value, ISchedule value) -> Imports.C.orbit_schedule_owner
+  ScheduleRegister(ISchedule schedule, ReadOnlySpan<Module> modules) -> Result<Void, StatusError>
+  StatusName(Status status) -> string
+  TicketClose(ITicket ticket) -> void
+enum Channel
+  Console = 1
+  Archive = 2
+  Downlink = 4
+struct Clock
+  ClockTicks() -> ulong
+delegate FindingFn
+  Invoke(Severity severity, string subject, string? detail) -> void
+interface IDoneFn
+  Invoke(Status outcome) -> void
+interface IJournal
+  Append(Severity severity, CString line) -> void
+  Sync() -> int
+interface IModule
+  Boot(in Options options) -> Result<Void, StatusError>
+  Halt() -> void
+interface IProbeTable
+  Sample() -> int
+  Calibrate(float offset) -> void
+interface ISchedule
+  AddUnit(CString name, CString kind, CString? group, Options? options) -> Result<Void, StatusError>
+  AddRemote(CString name, CString protocol) -> Result<Void, StatusError>
+  Connect(CString unit, CString port, CString provider) -> Result<Void, StatusError>
+  Precede(CString unit, CString port, CString earlier, CString later) -> Result<Void, StatusError>
+  Prefer(CString protocol, CString unit) -> Result<Void, StatusError>
+  Find(CString name, CString protocol, out byte* outUnit) -> Result<Void, StatusError>
+  Watch(ISinkFn sink) -> void
+  Audit(FindingFn report) -> Result<Void, StatusError>
+  EachUnit(UnitFn visit) -> void
+  Capture() -> Result<Snapshot, StatusError>
+  Discard(Snapshot snapshot) -> void
+  Launch() -> Result<ITicket, StatusError>
+  Clock() -> Clock
+interface ISinkFn
+  Invoke(Severity severity, string line) -> void
+interface ITicket
+  Poll() -> Result<Status, StatusError>
+  Await(uint timeoutMs) -> Result<Void, StatusError>
+  OnDone(IDoneFn done) -> void
+  Cancel() -> bool
+struct Limits
+  Channels -> Channel
+  SlackRatio -> float
+  Strict() -> bool
+  WithStrict(bool value) -> Limits
+  StructSize -> nuint
+  UnitCapacity -> uint
+struct Module
+  WithState(IModule value) -> Module
+  Kind -> CString
+  Ports() -> ReadOnlySpan<Port>
+  WithPorts(ReadOnlySpan<Port> value) -> Module
+  Protocols() -> ReadOnlySpan<CString>
+  WithProtocols(ReadOnlySpan<CString> value) -> Module
+struct Option
+  Key -> CString
+  Kind -> ValueKind
+  Value -> Imports.C.orbit_value
+struct Options
+  Entries() -> ReadOnlySpan<Option>
+  WithEntries(ReadOnlySpan<Option> value) -> Options
+struct Port
+  Name -> CString
+  Protocol -> CString
+  Required() -> bool
+  WithRequired(bool value) -> Port
+enum Severity
+  Trace = 0
+  Notice = 1
+  Alert = 2
+struct Snapshot
+  Dispose() -> void
+enum Status
+  Ok = 0
+  Pending = 1
+  ErrArgument = -1
+  ErrMissing = -2
+  ErrDuplicate = -3
+  ErrCycle = -4
+  ErrExhausted = -5
+enum StatusError
+  ErrExhausted = -5
+  ErrCycle = -4
+  ErrDuplicate = -3
+  ErrMissing = -2
+  ErrArgument = -1
+  Pending = 1
+  Unknown = 2
+delegate UnitFn
+  Invoke(string name) -> bool
+enum ValueKind
+  Switch = 0
+  Count = 1
+  Ratio = 2
+  Label = 3
+skip orbit_probe: raw pointer
+no implementation orbit_schedule.watch: callback
+no implementation orbit_schedule.audit: callback
+no implementation orbit_schedule.each_unit: callback
+no implementation orbit_ticket.on_done: callback

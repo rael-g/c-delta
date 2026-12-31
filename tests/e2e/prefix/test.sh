@@ -6,30 +6,30 @@ rm -rf "$prefix"
 
 $CDC build dep/dep.csproj
 $CDC build plugin/plugin.csproj
-$CDC build engine/engine.csproj
+$CDC build host/host.csproj
 
-test -f "$prefix/bin/engine"
+test -f "$prefix/bin/host"
 test -f "$prefix/lib/libplugin.so.1.0.0"
 test -f "$prefix/include/plugin.h"
 test -f "$prefix/lib/pkgconfig/plugin.pc"
-test "$(cat "$prefix/share/engine/data.txt")" = engine-data
+test "$(cat "$prefix/share/host/data.txt")" = host-data
 test "$(find "$prefix" -name 'libdep.so*' | wc -l)" = 1
 test -f "$prefix/lib/libdep.so"
 test ! -e "$prefix/bin/libdep.so"
-test ! -d engine/bin
+test ! -d host/bin
 
 runpath() { readelf -d "$1" | sed -n 's/.*\(RUNPATH\|RPATH\).*\[\(.*\)\]/\2/p'; }
-test "$(runpath "$prefix/bin/engine")" = '$ORIGIN/../lib'
+test "$(runpath "$prefix/bin/host")" = '$ORIGIN/../lib'
 test "$(runpath "$prefix/lib/libplugin.so.1.0.0")" = '$ORIGIN'
 
 set +e
-(cd / && "$prefix/bin/engine")
+(cd / && "$prefix/bin/host")
 status=$?
 set -e
 test "$status" = 42
 
 $CDC build plugin/plugin.csproj
-$CDC build engine/engine.csproj
+$CDC build host/host.csproj
 test "$(find "$prefix" -name 'libdep.so*' | wc -l)" = 1
 
 set +e
