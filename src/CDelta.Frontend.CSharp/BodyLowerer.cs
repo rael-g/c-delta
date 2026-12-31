@@ -819,7 +819,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (AssignedCaptures().Contains(capture.Id) && IsStorage(capture.Value))
         {
             int mark = _checked.Count;
-            _captureAliases[(_cfg, capture.Id)] = PlaceOf(capture.Value);
+            _captureAliases[(_cfg, capture.Id)] = Pinned(PlaceOf(capture.Value), SpanOf(capture));
             _captureChecks[(_cfg, capture.Id)] = [.. _checked.Skip(mark)];
             return;
         }
@@ -1152,7 +1152,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case ISimpleAssignmentOperation assignment when IsAccessorTarget(assignment.Target):
                 return LowerAccessorAssignment(assignment);
             case ISimpleAssignmentOperation assignment:
-                return LowerAssignment(assignment.Target, LowerValue(assignment.Value), assignment);
+                return LowerSimpleAssignment(assignment);
             case ICompoundAssignmentOperation compound:
                 return LowerCompound(compound);
             case IIncrementOrDecrementOperation increment:
@@ -1902,10 +1902,32 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         return Emit(targetType, _f.Cast(CastKind.PtrPtr, ArithMode.Default, constant, targetType), SpanOf(conversion));
     }
 
-    private OperandId LowerAssignment(IOperation target, OperandId value, IOperation origin)
+    private static bool MayWrite(IOperation value) =>
+        value.DescendantsAndSelf().Any(part => part is IInvocationOperation or IFunctionPointerInvocationOperation or IObjectCreationOperation
+            or IPropertyReferenceOperation or IAssignmentOperation or IIncrementOrDecrementOperation
+            or IBinaryOperation { OperatorMethod: not null } or IUnaryOperation { OperatorMethod: not null } or IConversionOperation { OperatorMethod: not null });
+
+    private OperandId LowerSimpleAssignment(ISimpleAssignmentOperation assignment)
+    {
+        if (!MayWrite(assignment.Value) || assignment.Target is ILocalReferenceOperation or IParameterReferenceOperation or IDiscardOperation or IDeclarationExpressionOperation)
+        {
+            return LowerAssignment(assignment.Target, LowerValue(assignment.Value), assignment);
+        }
+
+        int mark = _checked.Count;
+        PlaceId place = Pinned(PlaceOf(assignment.Target), SpanOf(assignment.Target));
+        PlaceId[] handles = [.. _checked.Skip(mark)];
+        OperandId value = LowerValue(assignment.Value);
+        Recheck(handles, SpanOf(assignment));
+        return Store(assignment.Target, place, value, assignment);
+    }
+
+    private OperandId LowerAssignment(IOperation target, OperandId value, IOperation origin) =>
+        Store(target, PlaceOf(target), value, origin);
+
+    private OperandId Store(IOperation target, PlaceId place, OperandId value, IOperation origin)
     {
         RequireWritable(target);
-        PlaceId place = PlaceOf(target);
         SourceSpan span = SpanOf(origin);
         _f.Assign(place, _f.Use(Reconciled(value, IrTyper.OfPlace(_module, _body, place), span)), span);
         return IsDeclaredByHeader(target) ? ReadPlace(target, place) : _f.Copy(place);
@@ -4020,9 +4042,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     {
         SourceSpan span = SpanOf(deconstruction);
         var accessed = new Dictionary<IOperation, Target>();
-        foreach (IOperation element in deconstruction.Target.DescendantsAndSelf().Where(IsAccessorTarget))
+        foreach (IOperation element in LeavesOf(deconstruction.Target))
         {
-            accessed[element] = TargetOf(element);
+            if (IsAccessorTarget(element))
+            {
+                accessed[element] = TargetOf(element);
+            }
+            else if (element is not (ILocalReferenceOperation or IParameterReferenceOperation or IDiscardOperation or IDeclarationExpressionOperation))
+            {
+                Target placed = TargetOf(element);
+                accessed[element] = placed with { Place = Pinned(placed.Place, SpanOf(element)) };
+            }
         }
 
         OperandId value = LowerValue(deconstruction.Value);
@@ -4031,6 +4061,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         OperandId parts = Split(_f.LocalPlace(held), TargetsOf(deconstruction.Target), DeconstructionOf(deconstruction), accessed, deconstruction.Type, span, out bool through);
         return through ? parts : _f.Copy(_f.LocalPlace(held));
     }
+
+    private static IEnumerable<IOperation> LeavesOf(IOperation target) => target switch
+    {
+        ITupleOperation tuple => tuple.Elements.SelectMany(LeavesOf),
+        IDeclarationExpressionOperation { Expression: ITupleOperation tuple } => LeavesOf(tuple),
+        _ => [target],
+    };
 
     private static ITupleOperation TargetsOf(IOperation target) => target switch
     {
