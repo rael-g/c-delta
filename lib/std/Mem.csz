@@ -140,41 +140,6 @@ public static class Mem
         b = held;
     }
 
-    /// <summary>Allocates one <c>T</c> from <c>allocator</c>; panics when memory runs out.</summary>
-    [AllocationPanic]
-    public static unsafe T* Create<T>(IAllocator allocator) where T : unmanaged
-    {
-        if (TryCreate(allocator, out T* value).IsError)
-        {
-            Storage.OutOfMemory();
-        }
-
-        return value;
-    }
-
-    /// <summary>Allocates one <c>T</c> from <c>allocator</c> and gives its address in <c>value</c>, or returns <c>OutOfMemory</c>.</summary>
-    public static unsafe Result<CDelta.Void, AllocError> TryCreate<T>(IAllocator allocator, out T* value) where T : unmanaged
-    {
-        value = null;
-        if (!allocator.Alloc(SizeOf<T>(), AlignmentOf<T>()).TryGet(out Span<byte> bytes, out _))
-        {
-            return AllocError.OutOfMemory;
-        }
-
-        fixed (byte* start = bytes)
-        {
-            value = (T*)start;
-        }
-
-        return default;
-    }
-
-    /// <summary>Gives <c>value</c>, made by <c>Create</c>, back to <c>allocator</c>.</summary>
-    public static unsafe void Destroy<T>(IAllocator allocator, T* value) where T : unmanaged
-    {
-        allocator.Free(new Span<byte>((byte*)value, (int)SizeOf<T>()));
-    }
-
     /// <summary>Allocates <c>length</c> elements from <c>allocator</c>; panics when memory runs out.</summary>
     [AllocationPanic]
     public static Span<T> AllocSpan<T>(IAllocator allocator, int length)
@@ -298,8 +263,7 @@ static unsafe class MemTests
     [Test]
     static Result SpanOverloadsMatchReadOnlySpanOnes()
     {
-        int* items = stackalloc int[] { 1, 2, 3, 2 };
-        var span = new Span<int>(items, 4);
+        Span<int> span = [1, 2, 3, 2];
         Assert.Equal(1, span.IndexOf(2)).Try();
         Assert.Equal(1, span.IndexOf([2, 3])).Try();
         Assert.Equal(3, span.LastIndexOf(2)).Try();
@@ -311,8 +275,7 @@ static unsafe class MemTests
     [Test]
     static Result CopyWritesTheSourceIntoTheStartOfTheDestination()
     {
-        int* items = stackalloc int[] { 9, 9, 9, 9 };
-        var destination = new Span<int>(items, 4);
+        Span<int> destination = [9, 9, 9, 9];
         Mem.Copy<int>([1, 2], destination);
         return Assert.True(Mem.Eql<int>(destination, [1, 2, 9, 9]));
     }
@@ -320,8 +283,7 @@ static unsafe class MemTests
     [Test]
     static Result SetFillsEveryElement()
     {
-        int* items = stackalloc int[3];
-        var destination = new Span<int>(items, 3);
+        Span<int> destination = new int[3];
         Mem.Set(destination, 7);
         Assert.True(Mem.Eql<int>(destination, [7, 7, 7])).Try();
         Mem.Set(default(Span<int>), 1);
@@ -336,43 +298,6 @@ static unsafe class MemTests
         Mem.Swap(ref a, ref b);
         Assert.Equal(2, a).Try();
         return Assert.Equal(1, b);
-    }
-
-    [Test]
-    static Result CreateAndDestroyGiveAWritableValue()
-    {
-        IAllocator allocator = Testing.Allocator;
-        long* value = Mem.Create<long>(allocator);
-        *value = 123456789012;
-        Assert.Equal(123456789012, *value).Try();
-        Mem.Destroy(allocator, value);
-        return default;
-    }
-
-    [Test]
-    static Result TryCreateGivesAWritableValue()
-    {
-        IAllocator allocator = Testing.Allocator;
-        Mem.TryCreate(allocator, out long* value).Try();
-        *value = 42;
-        Assert.Equal(42, *value).Try();
-        Mem.Destroy(allocator, value);
-        return default;
-    }
-
-    [Test]
-    static Result TryCreateReportsOutOfMemory()
-    {
-        var failing = new FailingAllocator(Testing.Allocator, 0);
-        IAllocator allocator = Interface<IAllocator>.Of(ref failing);
-        return Assert.Error(AllocError.OutOfMemory, Mem.TryCreate(allocator, out long* _));
-    }
-
-    [Test(Panics = "out of memory")]
-    static void CreatePanicsWhenMemoryRunsOut()
-    {
-        var failing = new FailingAllocator(Testing.Allocator, 0);
-        _ = Mem.Create<long>(Interface<IAllocator>.Of(ref failing));
     }
 
     [Test]
@@ -461,8 +386,7 @@ static unsafe class MemTests
     [Test(Panics = "overlapping copy")]
     static void CopyOfOverlappingSpansPanics()
     {
-        int* storage = stackalloc int[8];
-        var whole = new Span<int>(storage, 8);
+        Span<int> whole = new int[8];
         Mem.Copy(whole.Slice(0, 5), whole.Slice(3, 5));
     }
 
