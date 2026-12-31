@@ -18,7 +18,6 @@
 | `cdc cimport [project]` | generate the import stubs only; the SDK runs it before every compile, including the IDE's design-time builds |
 | `cdc refasm [project] [-o file]` | write the Roslyn reference assembly of a package, for packing; by default `obj/cdelta/ref/<PackageName>.dll` |
 | `cdc host [project]` | build the [host references](../language/modules-build.md#host-references) of the project for the host in `ReleaseFast` and write `obj/cdelta/host-tools.proj`, whose `HostTool` items the SDK reads |
-| `cdc fetch [project]` | download into the cache every `SourceReference` of the build whose hash is not there, verifying it; `cdc build` fetches what is missing too |
 | `cdc ir [project] --stage lowered or instantiated or final` | print the IR |
 | `cdc cache [clean]` | print one line per cache, `<user or project> <cache>: <size>`, with `(kept)` after fetched sources, or empty every cache but fetched sources and print them again; the project caches are those of the project file in the current directory, wherever D320 puts them (D319) |
 | `cdc fmt [paths] [--check]` | format the `.csz` files of the paths, and the `.cs` files still accepted, the current directory by default, with the formatter of `cdelta-editor` under the `.editorconfig` of each file, the text `cdc lsp` formats a whole document to; print each file it changes, or with `--check` change none and exit `1` when any would change |
@@ -270,7 +269,7 @@ C# IDE parse.
 - **Project model.** A `BuildPlan` is built from a `.csproj` read by `cdc` itself
   ([../language/modules-build.md](../language/modules-build.md#the-project-file)), from the
   evaluation MSBuild hands it through `dotnet build` ([below](#running-cdc)), or from the command
-  line for single files. Package references are resolved by `cdc fetch`, or from
+  line for single files. Package references are resolved by `cdc`, or from
   `project.assets.json` when restore wrote it ([below](#package-format)).
 - **Packages.** Each package in the plan has its sources, C items, properties and references. The
   plan is ordered topologically; a cycle is `CD0001`.
@@ -419,7 +418,7 @@ time may share a cache.
   recipe nor compiled.
   - A directory is a `SourceReference` named after it, with `Path` set, that the provider adds. A
     `SourceReference` named by `Include` keeps its own `Path`, or its `Url` and `Hash`, which the
-    provider fetches with `cdc fetch` before configuring. The provider sets its `Recipe`, so a
+    provider downloads with `cdc deps` before configuring. The provider sets its `Recipe`, so a
     `Recipe` of its own is replaced.
   - The tool is the CMake the provider's release pins: `build/CDelta.CMake.props` holds, for each
     host (`linux-x86_64`, `linux-aarch64`, `macos-universal`, `windows-x86_64`, `windows-arm64`),
@@ -558,7 +557,7 @@ produces no native output; `cdc build` produces it.
 | `VSTest` | replaced | runs `cdc test`, so `dotnet test` works |
 | `Pack` | extended | packs a CΔ package, with `PackageType` `CDelta` |
 | `CDeltaHostTools` | an initial target, so before every provider's targets, also in design-time builds | runs `cdc host`, reads `HostTool` from `obj/cdelta/host-tools.proj` and removes the host `ProjectReference` items from the references MSBuild builds |
-| `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc fetch` |
+| `CDeltaSources` | before restore and before `CDeltaImports`, also in design-time builds | runs `cdc deps`, which downloads the source references while it resolves the graph |
 | `CDeltaPrepare` | run by `cdc` (D332) | depends on `CDeltaHostTools` and `CDeltaSources`, so every provider that hooks before them runs |
 
 Outputs go to `bin/<Configuration>/<Target>/`, or where `UseArtifactsOutput` puts them
@@ -615,7 +614,7 @@ by a `PackageReference` to that package id and version, with the same `Linkage`,
 project file stays the one description of its references. Through MSBuild, the consumer's `cdc`
 reads the `CDeltaPackage` items of MSBuild's evaluation, matches each to its `PackageReference` by
 package id through `project.assets.json`, which gives its `Linkage`, and evaluates the project file
-as for a `ProjectReference`. Building alone, `cdc fetch` resolves the `PackageReference` items
+as for a `ProjectReference`. Building alone, `cdc` resolves the `PackageReference` items
 itself and reads each package's `cdelta/` directory directly, with no `.props` and no
 `project.assets.json`, over a subset of NuGet:
 

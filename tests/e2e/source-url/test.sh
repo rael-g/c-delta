@@ -79,7 +79,7 @@ project unspelled "file://$work/shapes.tar.gz" "sha256-abc"
 rejected unspelled CD0001
 
 project fetched "file://$work/shapes.tar.gz" "$hash"
-(cd "$work/fetched" && XDG_CACHE_HOME="$work/fetched/cache" $CDC fetch)
+(cd "$work/fetched" && XDG_CACHE_HOME="$work/fetched/cache" $CDC restore)
 test -d "$work/fetched/cache/cdelta/sources/$hash"
 project restored "file://$work/shapes.tar.gz" "$hash"
 XDG_CACHE_HOME="$work/restored/cache" dotnet restore "$work/restored/app.csproj" > /dev/null

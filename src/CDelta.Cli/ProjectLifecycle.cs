@@ -7,6 +7,7 @@ namespace CDelta.Cli;
 internal static class ProjectLifecycle
 {
     private const int Success = 0;
+    private const int CompileErrors = 1;
     private const string CleanName = "clean";
     private const string ProjectExtension = ".csproj";
     private const string ProjectPattern = "*" + ProjectExtension;
@@ -30,11 +31,23 @@ internal static class ProjectLifecycle
                 return reference != Success ? reference : dotnet.Run([.. args, .. _isolation]);
             case "restore":
                 int restored = dotnet.Run([.. args, .. _isolation]);
-                return restored != Success ? restored : Program.Dispatch(["fetch", .. target], runner, dotnet);
+                return restored != Success || project is null ? restored : DownloadSources(runner, project);
             default:
                 RemoveProjectCaches(runner, project);
                 return dotnet.Run([.. args, .. _isolation]);
         }
+    }
+
+    private static int DownloadSources(IProcessRunner runner, string project)
+    {
+        var diagnostics = new DiagnosticBag();
+        if (PackageGraph.Load(runner, project, diagnostics) is not null)
+        {
+            return Success;
+        }
+
+        DiagnosticStream.Write(diagnostics.Items.Select(DiagnosticFormatter.Format));
+        return CompileErrors;
     }
 
     private static int Clean(string[] args, IProcessRunner runner, IDotnetHost dotnet)

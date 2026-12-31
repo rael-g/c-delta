@@ -28,7 +28,7 @@ for something CΔ does not have is refused with the reason.
 | `dotnet publish` | `cdc publish` | own | an archive per target ([publishing](driver-toolchain-sdk.md#publishing)); a solution or several projects |
 | `dotnet pack` | `cdc pack` | own + wraps | `cdc refasm` writes the reference assembly, `dotnet pack` the package |
 | `dotnet clean` | `cdc clean` | own + wraps | the outputs and the project caches of D319, then `dotnet clean`; a solution or several projects |
-| `dotnet restore` | `cdc restore` | own + wraps | `dotnet restore`, then `cdc fetch` for the sources of C |
+| `dotnet restore` | `cdc restore` | own + wraps | `dotnet restore`, then `cdc` downloads the sources of C |
 | `dotnet format` | `cdc fmt`, `cdc format` | own | whitespace and style through `cdelta-editor`; analyzers' fixes are the code actions of the editor |
 | `dotnet add package`, `add reference` | `cdc add` | own + wraps | `dotnet add package` for a NuGet package; C libraries and sources are `cdc`'s own |
 | `dotnet remove package`, `remove reference` | `cdc remove` | own + wraps | |
@@ -49,7 +49,7 @@ for something CΔ does not have is refused with the reason.
 
 ## Only in `cdc`
 
-`cdc lsp`, `cdc dap`, `cdc toolchain`, `cdc targets`, `cdc cimport`, `cdc refasm`, `cdc fetch`,
+`cdc lsp`, `cdc dap`, `cdc toolchain`, `cdc targets`, `cdc cimport`, `cdc refasm`,
 `cdc recipe`, `cdc generate`, `cdc project`, `cdc ir`, `cdc symbolize`, `cdc fix`, `cdc cache` and
 `cdc cmake` have no `dotnet` command; [driver-toolchain-sdk.md](driver-toolchain-sdk.md)
 describes them.

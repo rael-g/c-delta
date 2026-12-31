@@ -13,7 +13,17 @@ public sealed class CommandTests
         CliResult result = Cli.Run();
 
         Assert.Equal(InvalidInvocation, result.Status);
-        Assert.All(["build", "ir", "cache", "targets", "run", "test", "symbolize", "generate", "project", "lsp", "cimport", "refasm", "fetch", "init", "toolchain", "version", "add", "remove", "recipe", "publish"], command => Assert.Contains("cdc " + command, result.Error, StringComparison.Ordinal));
+        Assert.All(["build", "ir", "cache", "targets", "run", "test", "symbolize", "generate", "project", "lsp", "cimport", "refasm", "init", "toolchain", "version", "add", "remove", "recipe", "publish"], command => Assert.Contains("cdc " + command, result.Error, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void FetchIsAnUnknownCommand()
+    {
+        CliResult result = Cli.Run("fetch");
+
+        Assert.Equal(Route.Unknown, CommandRoutes.Of(["fetch"]));
+        Assert.Equal(InvalidInvocation, result.Status);
+        Assert.DoesNotContain("cdc fetch", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]

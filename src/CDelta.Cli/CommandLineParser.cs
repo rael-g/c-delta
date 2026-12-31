@@ -13,7 +13,7 @@ internal static class CommandLineParser
 
     public static CommandLine? Parse(string[] args)
     {
-        if (args.Length == 0 || args[0] is not ("build" or "ir" or "run" or "cimport" or "test" or "init" or "symbolize" or "fetch" or "host" or "refasm" or "publish" or "generate" or "project"))
+        if (args.Length == 0 || args[0] is not ("build" or "ir" or "run" or "cimport" or "test" or "init" or "symbolize" or "host" or "refasm" or "publish" or "generate" or "project"))
         {
             return null;
         }
@@ -228,7 +228,7 @@ internal static class CommandLineParser
             return null;
         }
 
-        bool fetching = args[0] is "fetch" or "host";
+        bool hosting = args[0] == "host";
         bool referencing = args[0] == "refasm";
         bool publishing = args[0] == "publish";
         if (publishing && target == DefaultTarget)
@@ -237,7 +237,7 @@ internal static class CommandLineParser
         }
 
         bool generating = args[0] == "generate";
-        if ((testing || fetching || referencing || publishing || generating || projecting) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
+        if ((testing || hosting || referencing || publishing || generating || projecting) && files.Count == 0 && Directory.GetFiles(Directory.GetCurrentDirectory(), "*.csproj") is [var only])
         {
             files.Add(only);
         }
@@ -247,7 +247,7 @@ internal static class CommandLineParser
             return null;
         }
 
-        if ((fetching || referencing || generating || projecting) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
+        if ((hosting || referencing || generating || projecting) && (files.Count > 1 || files.Any(file => !file.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))))
         {
             return null;
         }

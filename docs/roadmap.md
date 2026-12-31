@@ -371,7 +371,7 @@ whose stage answers its provider from the exchange the C# pipeline recorded (D34
   runner of each host OS, since NativeAOT compiles only for the OS it runs on.
 - The project file read by `cdc` itself
   ([language/modules-build.md](language/modules-build.md#the-project-file)), with `--evaluation`
-  from the SDK, and `cdc fetch` resolving `PackageReference` from the feeds without restore.
+  from the SDK, and `cdc` resolving `PackageReference` from the feeds without restore.
 - The archives of `cdc` per host OS of
   [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#distribution).
 - The bootstrap of [compiler/driver-toolchain-sdk.md](compiler/driver-toolchain-sdk.md#bootstrap):

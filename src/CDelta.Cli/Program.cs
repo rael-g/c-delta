@@ -161,11 +161,6 @@ internal static class Program
             }
         }
 
-        if (command.Command == "fetch")
-        {
-            return Success;
-        }
-
         if (plan is not null && command.Command is "host" or "build" or "run" or "test" or "publish")
         {
             var hostMessages = new List<string>();

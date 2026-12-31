@@ -51,8 +51,9 @@
     </ItemGroup>
     <RemoveDir Condition="'@(_CDeltaStdSourceMissing)' != ''" Directories="$(TargetDir)lib/sources" />
     <Exec Condition="'@(_CDeltaStdSourceMissing)' != ''"
-          Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(TargetPath)&quot; fetch &quot;$(MSBuildThisFileDirectory)../../lib/std/CDelta.Std.csproj&quot;"
-          EnvironmentVariables="CDELTA_CACHE_DIR=$(CDeltaStdSourceCache);CDELTA_LIB=$(TargetDir)lib" />
+          Command="&quot;$(DOTNET_HOST_PATH)&quot; &quot;$(TargetPath)&quot; deps &quot;$(MSBuildThisFileDirectory)../../lib/std/CDelta.Std.csproj&quot;"
+          EnvironmentVariables="CDELTA_CACHE_DIR=$(CDeltaStdSourceCache);CDELTA_LIB=$(TargetDir)lib"
+          StandardOutputImportance="low" />
     <ItemGroup>
       <_CDeltaStdSourceFile Include="%(_CDeltaStdSource.Identity)/**/*" Hash="%(_CDeltaStdSource.Hash)" />
     </ItemGroup>

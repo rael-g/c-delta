@@ -45,7 +45,6 @@ internal sealed record CommandLine(
         + "       cdc dap\n"
         + "       cdc cimport [project]\n"
         + "       cdc refasm [project] [-o file]\n"
-        + "       cdc fetch [project]\n"
         + "       cdc host [project]\n"
         + "       cdc init [--lib]\n"
         + "       cdc toolchain [--target t] [--json] [--cmake]\n"

@@ -385,7 +385,7 @@ endif()
         System.IO.Directory.CreateDirectory(fetch);
         string project = Path.Combine(fetch, "fetch-" + Name + ".csproj");
         File.WriteAllText(project, "<Project>\n  <ItemGroup>\n    <SourceReference Include=\"" + Escape(Name) + "\" Url=\"" + Escape(url) + "\" Hash=\"" + Escape(hash) + "\" />\n  </ItemGroup>\n</Project>\n");
-        var arguments = new List<string> { Cdc, "fetch", project };
+        var arguments = new List<string> { Cdc, "deps", project };
         if (!Invoke("dotnet", arguments, Path.Combine(fetch, Name + ".log"), "fetching"))
         {
             return null;
