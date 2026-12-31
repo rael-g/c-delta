@@ -148,6 +148,7 @@ public Std.HashSet<T, TComparer>.Enumerator Std.HashSet<T, TComparer>.GetEnumera
 public Std.HashSet<T, TComparer>.HashSet(CDelta.IAllocator allocator, TComparer comparer)
 public Std.HashSet<T>.Enumerator Std.HashSet<T>.GetEnumerator()
 public Std.HashSet<T>.HashSet(CDelta.IAllocator allocator)
+public Std.KeyValuePair<TKey, TValue>.KeyValuePair(TKey key, TValue value)
 public Std.List<T>.Enumerator Std.List<T>.GetEnumerator()
 public Std.List<T>.List(CDelta.IAllocator allocator)
 public Std.Sorting.extension<T>(System.ReadOnlySpan<T>)
@@ -171,10 +172,12 @@ public Std._FmtSink._FmtSink()
 public System.ReadOnlySpan<byte> Std.CString.AsSpan()
 public T Std.BufferedReader<T>.Inner
 public T Std.BufferedWriter<T>.Inner
+public TKey Std.KeyValuePair<TKey, TValue>.Key { get; }
 public TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueOrDefault(TKey key)
 public TValue Std.Dictionary<TKey, TValue, TComparer>.this[TKey key] { get; }
 public TValue Std.Dictionary<TKey, TValue>.GetValueOrDefault(TKey key)
 public TValue Std.Dictionary<TKey, TValue>.this[TKey key] { get; }
+public TValue Std.KeyValuePair<TKey, TValue>.Value { get; }
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value)
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value, System.ReadOnlySpan<byte> format)
 public bool Std.AllocatorHandler.AppendFormatted<T>(T value, int alignment)
@@ -297,6 +300,7 @@ public readonly int Std.List<T>.Count { get; }
 public readonly int Std.List<T>.IndexOf(T item)
 public readonly int Std.StringBuilder.Capacity { get; }
 public readonly int Std.StringBuilder.Length { get; }
+public readonly readonly struct Std.KeyValuePair<TKey, TValue>
 public readonly string Std.StringBuilder.AsString()
 public readonly string Std.StringLineEnumerator.Current { get; }
 public readonly string Std.StringSplitEnumerator.Current { get; }
