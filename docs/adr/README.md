@@ -308,3 +308,4 @@
 * [371. A C callback is a delegate with the C ABI](0371-a-c-callback-is-a-delegate-with-the-c-abi.md)
 * [372. A context reaches the callbacks of the items of a list](0372-a-context-reaches-the-callbacks-of-the-items-of-a-list.md)
 * [373. Contexts C copies, and callbacks a later call replaces](0373-contexts-c-copies-and-callbacks-a-later-call-replaces.md)
+* [374. Memory lent to C until a callback](0374-memory-lent-to-c-until-a-callback.md)
