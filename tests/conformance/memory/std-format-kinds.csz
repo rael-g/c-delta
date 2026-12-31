@@ -18,18 +18,18 @@ struct Circle : IShape
     public int Radius;
 }
 
-struct Rect : IShape
+record struct Rect : IShape
 {
     public int Width;
     public int Height;
 }
 
-struct Triple
+record struct Triple
 {
     public int[] Items = new int[3];
 }
 
-struct Held
+record struct Held
 {
     public byte[] Data = new byte[2];
 }

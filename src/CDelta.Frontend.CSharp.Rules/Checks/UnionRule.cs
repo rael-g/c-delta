@@ -18,7 +18,7 @@ internal sealed class UnionRule : SubsetRule
         context.RegisterSyntaxNodeAction(
             node =>
             {
-                var declaration = (StructDeclarationSyntax)node.Node;
+                var declaration = (TypeDeclarationSyntax)node.Node;
                 if (node.SemanticModel.GetDeclaredSymbol(declaration) is not INamedTypeSymbol symbol)
                 {
                     return;
@@ -29,7 +29,8 @@ internal sealed class UnionRule : SubsetRule
                     node.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(Descriptors.For(DiagnosticCode.CD5002), declaration.Identifier.GetLocation()));
                 }
             },
-            SyntaxKind.StructDeclaration);
+            SyntaxKind.StructDeclaration,
+            SyntaxKind.RecordStructDeclaration);
         context.RegisterOperationAction(
             operation =>
             {

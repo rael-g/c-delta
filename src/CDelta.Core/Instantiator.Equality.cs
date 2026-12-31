@@ -59,7 +59,7 @@ public sealed partial class Instantiator
         foreach (ImplDecl impl in _source.Impls)
         {
             TypeNode contract = _source.Types[impl.Interface.Index];
-            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey)
+            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey || IsGenerated(impl))
             {
                 continue;
             }
@@ -89,6 +89,11 @@ public sealed partial class Instantiator
 
         return null;
     }
+
+    private bool IsGenerated(ImplDecl impl) =>
+        Enumerable.Range(impl.Methods.Start, impl.Methods.Count)
+            .Select(index => _source.ImplMethods[index])
+            .Any(method => _source.Text(method.Name) == EqualsMethod && _source.Functions[method.Function.Index].Origin.Kind == OriginKind.Synthetic);
 
     private void RefuseOverlap(StructId id, SourceSpan span)
     {

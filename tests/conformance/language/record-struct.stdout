@@ -1,0 +1,26 @@
+True False False True True False True False
+True False True
+True True
+True True False
+True False True True True
+20 False
+Point { X = 1, Y = 2 }
+Named { Id = 3, Name = three, Twice = 6 }
+Nominal { A = 1, B = 2 }
+Empty { }
+Scaled { X = 20 }
+Box { Value = 5 }
+Box { Value = Point { X = 1, Y = 2 } }
+Line { From = Point { X = 1, Y = 2 }, To = Point { X = 7, Y = 2 } }
+[Point { X = 1, Y = 2 }] (Point { X = 1, Y = 2 }, 1)
+Shapes.Plain
+Shapes.Pair`2[System.Int32,System.String]
+Shapes.Pair`2[Shapes.Pair`2[System.Byte,System.Int64],System.Boolean]
+Shapes.Outer+Inner
+Point { X = 1, Y = 2 } Point { X = 3, Y = 4 } 1234 1 2 one
+30 30 1 2
+2 3
+four
+5,6
+7,8
+Point { X = 5, Y = 4 } Point { X = 6, Y = 4 }

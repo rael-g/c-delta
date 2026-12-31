@@ -1,0 +1,110 @@
+using Std;
+using System;
+
+struct Counter
+{
+    public int X;
+    public static int Shared;
+
+    public int Bump(bool take)
+    {
+        X += take ? Touch() : 2;
+        return X;
+    }
+
+    private int Touch()
+    {
+        X = 100;
+        return 1;
+    }
+}
+
+static class Program
+{
+    static int Overwrite(ref int target)
+    {
+        target = 100;
+        return 1;
+    }
+
+    static int Advance(ref int index)
+    {
+        index++;
+        return 1;
+    }
+
+    static int Field(bool take)
+    {
+        Counter counter = default;
+        counter.X = 10;
+        counter.X += take ? Overwrite(ref counter.X) : 2;
+        return counter.X;
+    }
+
+    static int Static(bool take)
+    {
+        Counter.Shared = 10;
+        Counter.Shared += take ? Overwrite(ref Counter.Shared) : 2;
+        return Counter.Shared;
+    }
+
+    static unsafe int Element(bool take)
+    {
+        int* storage = stackalloc int[2];
+        storage[0] = 10;
+        storage[1] = 20;
+        var values = new Span<int>(storage, 2);
+        values[0] += take ? Overwrite(ref values[0]) : 2;
+        return values[0];
+    }
+
+    static int Local(bool take)
+    {
+        int value = 10;
+        value += take ? Overwrite(ref value) : 2;
+        return value;
+    }
+
+    static int Reference(bool take)
+    {
+        int value = 10;
+        ref int alias = ref value;
+        alias += take ? Overwrite(ref value) : 2;
+        return value;
+    }
+
+    static unsafe int Index(bool take)
+    {
+        int* storage = stackalloc int[2];
+        storage[0] = 10;
+        storage[1] = 20;
+        var values = new Span<int>(storage, 2);
+        int i = 0;
+        values[i] += take ? Advance(ref i) : 2;
+        values[i] += Advance(ref i);
+        return values[0] * 100 + values[1];
+    }
+
+    static int Coalesce(int? given)
+    {
+        Counter counter = default;
+        counter.X = 10;
+        counter.X += given ?? Overwrite(ref counter.X);
+        return counter.X;
+    }
+
+    static int Main()
+    {
+        Counter counter = default;
+        counter.X = 10;
+        Console.WriteLine($"{Field(true)} {Field(false)}");
+        Console.WriteLine($"{Static(true)} {Static(false)}");
+        Console.WriteLine($"{Element(true)} {Element(false)}");
+        Console.WriteLine($"{Local(true)} {Local(false)}");
+        Console.WriteLine($"{Reference(true)} {Reference(false)}");
+        Console.WriteLine($"{Index(true)} {Index(false)}");
+        Console.WriteLine($"{Coalesce(null)} {Coalesce(5)}");
+        Console.WriteLine($"{counter.Bump(true)}");
+        return 0;
+    }
+}

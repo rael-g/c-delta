@@ -7,4 +7,13 @@ public class Object
     public Object()
     {
     }
+
+    /// <summary>Declared so that a record struct binds; CΔ has no call to it.</summary>
+    public virtual bool Equals(object obj) => throw null;
+
+    /// <summary>Declared so that a record struct binds; CΔ has no call to it.</summary>
+    public virtual int GetHashCode() => throw null;
+
+    /// <summary>Declared so that a record struct binds; CΔ has no call to it.</summary>
+    public virtual string ToString() => throw null;
 }

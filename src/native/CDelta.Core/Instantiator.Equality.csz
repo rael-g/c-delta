@@ -90,6 +90,20 @@ public partial struct Instantiator<TProvider>
         return id;
     }
 
+    private bool IsGenerated(ImplDecl impl)
+    {
+        for (int i = 0; i < impl.Methods.Count; i++)
+        {
+            ImplMethod method = _source.ImplMethods[impl.Methods.Start + i];
+            if (_source.Text(method.Name) == EqualsMethod && _source.Functions[method.Function.Index].Origin.Kind == OriginKind.Synthetic)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private FoundImpl? FindEquatable(TypeId type)
     {
         if (_destination.Types[type.Index].Kind != TypeKind.Struct)
@@ -102,7 +116,7 @@ public partial struct Instantiator<TProvider>
         {
             ImplDecl impl = _source.Impls[i];
             TypeNode contract = _source.Types[impl.Interface.Index];
-            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey)
+            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey || IsGenerated(impl))
             {
                 continue;
             }

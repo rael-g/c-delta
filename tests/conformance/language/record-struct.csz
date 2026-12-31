@@ -1,0 +1,165 @@
+using CDelta;
+using Std;
+using System;
+using System.Collections.Generic;
+
+namespace Shapes;
+
+record struct Point(int X, int Y);
+
+readonly record struct Named(int Id, string Name)
+{
+    public int Twice => Id * 2;
+}
+
+record struct Nominal
+{
+    public int A;
+    public int B { get; set; }
+    private int _secret;
+    internal int Hidden;
+
+    public int Secret
+    {
+        set => _secret = value;
+    }
+}
+
+record struct Empty;
+
+record struct Scaled(int X)
+{
+    public int X { get; set; } = X * 10;
+}
+
+record struct Loose(int Value)
+{
+    public bool Equals(Loose other) => Value % 10 == other.Value % 10;
+}
+
+record struct Box<T>(T Value);
+
+record struct Line(Point From, Point To);
+
+struct Plain
+{
+    public int Value;
+}
+
+struct Pair<TFirst, TSecond>
+{
+    public TFirst First;
+    public TSecond Second;
+}
+
+struct Outer
+{
+    public struct Inner
+    {
+    }
+}
+
+static class Program
+{
+    static bool Same<T>(T left, T right) where T : IEquatable<T> => left.Equals(right);
+
+    static void Equality()
+    {
+        var a = new Point(1, 2);
+        var b = new Point(1, 2);
+        var c = a with { Y = 3 };
+        Console.WriteLine($"{a == b} {a != b} {a == c} {a != c} {a.Equals(b)} {a.Equals(c)} {Same(a, b)} {Same(a, c)}");
+        Console.WriteLine($"{a.GetHashCode() == b.GetHashCode()} {a.GetHashCode() == c.GetHashCode()} {a.GetHashCode() == EqualityComparer<Point>.Default.GetHashCode(b)}");
+        Console.WriteLine($"{(a, 1) == (b, 1)} {(a, 1) != (c, 1)}");
+        Point? maybe = a;
+        Point? none = null;
+        Console.WriteLine($"{maybe == b} {maybe != c} {none == b}");
+        var x = new Loose(1);
+        var y = new Loose(11);
+        Console.WriteLine($"{x == y} {x != y} {x.Equals(y)} {Same(x, y)} {EqualityComparer<Loose>.Default.Equals(x, y)}");
+    }
+
+    static unsafe void Keys()
+    {
+        var heap = new CAllocator();
+        var ids = new Dictionary<Named, int>(Interface<IAllocator>.Of(ref heap));
+        _ = ids.Add(new Named(1, "one"), 10);
+        _ = ids.Add(new Named(2, "two"), 20);
+        Console.WriteLine($"{ids[new Named(2, "two")]} {ids.ContainsKey(new Named(1, "uno"))}");
+        ids.Dispose();
+    }
+
+    static void Text()
+    {
+        var point = new Point(1, 2);
+        Console.WriteLine($"{point}");
+        Console.WriteLine($"{new Named(3, "three")}");
+        var nominal = new Nominal { A = 1, B = 2, Secret = 3, Hidden = 4 };
+        Console.WriteLine($"{nominal}");
+        Console.WriteLine($"{new Empty()}");
+        Console.WriteLine($"{new Scaled(2)}");
+        Console.WriteLine($"{new Box<int>(5)}");
+        Console.WriteLine($"{new Box<Point>(point)}");
+        Console.WriteLine($"{new Line(point, point with { X = 7 })}");
+        Console.WriteLine($"[{point,22}] ({point}, 1)");
+        Console.WriteLine($"{new Plain()}");
+        Console.WriteLine($"{new Pair<int, string>()}");
+        Console.WriteLine($"{new Pair<Pair<byte, long>, bool>()}");
+        Console.WriteLine($"{new Outer.Inner()}");
+    }
+
+    static unsafe void Deconstruction()
+    {
+        var line = new Line(new Point(1, 2), new Point(3, 4));
+        var (from, to) = line;
+        var ((a, b), (c, d)) = line;
+        int e;
+        long f;
+        (e, f) = from;
+        var (_, name) = new Named(1, "one");
+        Console.WriteLine($"{from} {to} {a}{b}{c}{d} {e} {f} {name}");
+        var scaled = new Scaled(3);
+        scaled.Deconstruct(out int ten);
+        (var first, (var second, var third)) = (scaled, from);
+        Console.WriteLine($"{ten} {first.X} {second} {third}");
+        if (line is ((1, var y), (3, 4) end) && end is (var p, _))
+        {
+            Console.WriteLine($"{y} {p}");
+        }
+
+        Console.WriteLine(line switch
+        {
+            ((0, _), _) => "zero",
+            (_, (_, 4)) => "four",
+            _ => "other",
+        });
+        Point* storage = stackalloc Point[2];
+        var points = new Span<Point>(storage, 2);
+        points[0] = new Point(5, 6);
+        points[1] = new Point(7, 8);
+        foreach (var (x, y2) in points)
+        {
+            Console.WriteLine($"{x},{y2}");
+        }
+    }
+
+    static void Mutation()
+    {
+        var point = new Point(1, 2);
+        point.X = 5;
+        point.Y += 2;
+        var other = point with { };
+        other.X++;
+        Console.WriteLine($"{point} {other}");
+    }
+
+    static int Main()
+    {
+        Equality();
+        Keys();
+        Text();
+        Deconstruction();
+        Mutation();
+        return 0;
+    }
+}

@@ -63,6 +63,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         Builder = builder;
         _diagnostics = diagnostics;
         Primitives = new PrimitiveImpls(this);
+        Records = new RecordMembers(this);
         Closures = new ClosureFunctions(this);
         _types = new TypeMapper(builder, location => SpanOf(location)) { KeyFor = KeyFor, ImportIdOf = ImportIdOf, ImportedOf = ImportedOf, StructDefined = QueueImpls, ImplementersOf = ImplementersOf, DefaultOf = Declare, ModelOf = ModelOf, Primary = new PrimaryConstructors(ModelOf) };
     }
@@ -258,6 +259,8 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     internal PrimitiveImpls Primitives { get; }
 
+    private RecordMembers Records { get; }
+
     internal ClosureFunctions Closures { get; }
 
     internal string KeyOf(IMethodSymbol method) =>
@@ -321,6 +324,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             return Primitives.Lower(function);
         }
 
+        if (Records.Owns(function))
+        {
+            return Records.LowerText(function);
+        }
+
         if (Closures.IsThunk(function))
         {
             return Closures.ThunkBody(function);
@@ -339,6 +347,17 @@ public sealed partial class CSharpFrontend : IBodyProvider
         if (_symbols[function.Index] is { } member && BodyLowerer.IsEqualityComparer(member.ContainingType))
         {
             return ComparerBodies.Lower(Module, function, member);
+        }
+
+        if (_symbols[function.Index] is { } generated && RecordMembers.IsGenerated(generated))
+        {
+            Body? body = Records.Lower(function, generated);
+            if (body is null)
+            {
+                ReportConstruct(_bodilessReferences.GetValueOrDefault(generated) ?? generated.Locations.FirstOrDefault() ?? Location.None, "the member " + generated.ToDisplayString());
+            }
+
+            return body;
         }
 
         _initializers.TryGetValue(function.Index, out IFieldSymbol? initialized);
@@ -1111,6 +1130,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             ? Module.TypeList([.. TypeMapper.AllTypeArguments(type).Select(argument => _types.Map(argument, location).Index)])
             : TypeListId.None;
         DeclareParameterlessConstructor(type);
+        if (RecordMembers.IsRecordStruct(type) && type.Locations.Any(found => found.IsInSource))
+        {
+            Records.DeclareText(type, concrete, typeArgs);
+        }
+
         foreach (INamedTypeSymbol contract in type.AllInterfaces)
         {
             var methods = new List<ImplMethod>();
@@ -1293,7 +1317,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
             attributes = [.. attributes, IrTypes.InterruptAttribute];
         }
 
-        if (BodyLowerer.IsEqualityComparer(method.ContainingType))
+        if (BodyLowerer.IsEqualityComparer(method.ContainingType) || RecordMembers.IsGenerated(method) && method.Name == WellKnownMemberNames.ObjectEquals)
         {
             origin = Origin.Synthetic;
         }

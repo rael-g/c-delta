@@ -29,7 +29,7 @@ public static class StoredArrayDiagnostics
     private static bool OnlyStoredArrayInitializers(CSharpCompilation compilation, SyntaxTree tree, Diagnostic diagnostic)
     {
         SemanticModel model = compilation.GetSemanticModel(tree);
-        if (tree.GetRoot().FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<StructDeclarationSyntax>() is not { } declaration
+        if (tree.GetRoot().FindNode(diagnostic.Location.SourceSpan).FirstAncestorOrSelf<TypeDeclarationSyntax>() is not { } declaration
             || model.GetDeclaredSymbol(declaration) is not INamedTypeSymbol type)
         {
             return false;

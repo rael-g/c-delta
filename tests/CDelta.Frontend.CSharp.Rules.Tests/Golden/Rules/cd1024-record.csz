@@ -1,0 +1,4 @@
+record struct S(int A)
+{
+    public void Deconstruct(out int a, out int b) { a = A; b = A; }
+}
