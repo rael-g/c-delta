@@ -86,7 +86,7 @@ public static unsafe partial class Directory
 
     private static Result<Void, IoError> DeleteTree(byte* path, int length)
     {
-        Enumerator entries = Enumerator.Open(path).Try();
+        Enumerator entries = Enumerator.OpenTerminated(path).Try();
         Result<Void, IoError> emptied = DeleteEntries(ref entries, path, length);
         entries.Dispose();
         path[length] = 0;

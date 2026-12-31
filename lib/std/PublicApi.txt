@@ -329,6 +329,7 @@ public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.Move(string sourc
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllBytes(string path, System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<CDelta.Void, Std.IoError> Std.File.WriteAllText(string path, string contents)
 public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.EnumerateFileSystemEntries(string path)
+public static CDelta.Result<Std.Directory.Enumerator, Std.IoError> Std.Directory.Enumerator.Open(string path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Create(string path)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.Open(string path, Std.FileMode mode, Std.FileAccess access)
 public static CDelta.Result<Std.File, Std.IoError> Std.File.OpenRead(string path)

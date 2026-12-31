@@ -6,9 +6,7 @@ public static unsafe partial class Directory
     /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
     public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path)
     {
-        byte* terminated = stackalloc byte[NativePath.Capacity];
-        NativePath.Terminate(path, terminated).Try();
-        return Enumerator.Open(terminated);
+        return Enumerator.Open(path);
     }
 
     /// <summary>The entries of a directory, read one by one with <c>Next</c>; it is not a <c>foreach</c> enumerator.</summary>
@@ -46,8 +44,15 @@ public static unsafe partial class Directory
         [DllImport("c")]
         private static extern int dirfd(void* stream);
 
-        /// <summary>Opens the entries of the directory at the NUL-terminated <c>path</c>.</summary>
-        public static Result<Enumerator, IoError> Open(byte* path)
+        /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
+        public static Result<Enumerator, IoError> Open(string path)
+        {
+            byte* terminated = stackalloc byte[NativePath.Capacity];
+            NativePath.Terminate(path, terminated).Try();
+            return OpenTerminated(terminated);
+        }
+
+        internal static Result<Enumerator, IoError> OpenTerminated(byte* path)
         {
             void* stream = opendir(path);
             if (stream == null)
@@ -121,6 +126,13 @@ public static unsafe partial class Directory
     /// <summary>The entries of a directory, read one by one with <c>Next</c>; it is not a <c>foreach</c> enumerator.</summary>
     public unsafe struct Enumerator : IDisposable
     {
+        /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
+        public static Result<Enumerator, IoError> Open(string path)
+        {
+            CompileError("Directory enumeration needs Linux, macOS or Windows"u8);
+            return default;
+        }
+
         /// <summary>Returns the next entry, or null at the end, skipping <c>.</c> and <c>..</c>; the name is valid until the next call.</summary>
         public Result<DirectoryEntry?, IoError> Next()
         {

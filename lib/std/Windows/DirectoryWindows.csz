@@ -75,35 +75,7 @@ public static unsafe partial class Directory
     public static bool Exists(string path) => File.GetStatus(path).TryGet(out FileStatus status, out _) && status.Kind == FileKind.Directory;
 
     /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
-    public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path)
-    {
-        ushort* name = stackalloc ushort[WideText.Capacity];
-        int length = WideText.Terminate(path, name).Try();
-        if (length + PatternLength >= WideText.Capacity)
-        {
-            return IoError.NameTooLong;
-        }
-
-        name[length] = Backslash;
-        name[length + 1] = Wildcard;
-        name[length + PatternLength] = 0;
-        Enumerator entries = default;
-        nint search;
-        fixed (uint* found = entries._found)
-        {
-            search = Win32.FindFirstFileW(name, found);
-        }
-
-        if (search == Win32.InvalidHandle)
-        {
-            name[length] = 0;
-            return Win32.PathError(name);
-        }
-
-        entries._search = search;
-        entries._waiting = true;
-        return entries;
-    }
+    public static Result<Enumerator, IoError> EnumerateFileSystemEntries(string path) => Enumerator.Open(path);
 
     /// <summary>Deletes the directory, with its contents when <c>recursive</c>; a link is removed and not followed.</summary>
     public static Result<Void, IoError> Delete(string path, bool recursive)
@@ -251,6 +223,37 @@ public static unsafe partial class Directory
         /// <summary>State of the implementation; not part of the contract.</summary>
         public Enumerator()
         {
+        }
+
+        /// <summary>Opens the entries of the directory at <c>path</c>.</summary>
+        public static Result<Enumerator, IoError> Open(string path)
+        {
+            ushort* name = stackalloc ushort[WideText.Capacity];
+            int length = WideText.Terminate(path, name).Try();
+            if (length + PatternLength >= WideText.Capacity)
+            {
+                return IoError.NameTooLong;
+            }
+
+            name[length] = Backslash;
+            name[length + 1] = Wildcard;
+            name[length + PatternLength] = 0;
+            Enumerator entries = default;
+            nint search;
+            fixed (uint* found = entries._found)
+            {
+                search = Win32.FindFirstFileW(name, found);
+            }
+
+            if (search == Win32.InvalidHandle)
+            {
+                name[length] = 0;
+                return Win32.PathError(name);
+            }
+
+            entries._search = search;
+            entries._waiting = true;
+            return entries;
         }
 
         /// <summary>Returns the next entry, or null at the end, skipping <c>.</c> and <c>..</c>; the name is valid until the next call.</summary>
