@@ -312,3 +312,4 @@
 * [375. An export implements an annotated declaration with its projected signature](0375-an-export-implements-an-annotated-declaration-with-its-projected-signature.md)
 * [376. Align is removed](0376-align-is-removed.md)
 * [377. cdc fetch is removed](0377-cdc-fetch-is-removed.md)
+* [378. cdc is as capable as dotnet](0378-cdc-is-as-capable-as-dotnet.md)

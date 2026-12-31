@@ -1,9 +1,10 @@
 # Parity with the .NET CLI
 
-A C# developer knows `dotnet`; `cdc` answers the same commands, so the habit carries over (D325).
-`cdc` already ships a self-contained .NET, so a command with nothing of CΔ in it wraps `dotnet`
-instead of being written again: `cdc` runs `dotnet` with the same arguments and the CΔ project's
-properties, and prints what it prints. A command whose work differs in CΔ is `cdc`'s own. A command
+`cdc` is as capable as `dotnet` for a CΔ programmer (D378). Each `dotnet` command is decided by
+its use to a CΔ programmer: when they would run it together with the `cdc` one, `cdc` wraps it,
+running `dotnet` with the same arguments and the CΔ project's properties; when the wrap would be
+useless but a capability of its own is useful, `cdc` has the capability without the wrap; when both,
+`cdc` does its part and wraps the rest. For every other command `dotnet` stays the tool. A command
 for something CΔ does not have is refused with the reason.
 
 | Kind | Meaning |
@@ -37,11 +38,8 @@ for something CΔ does not have is refused with the reason.
 | `dotnet list reference` | `cdc deps` | own | |
 | `dotnet sln` | `cdc sln` | wraps | |
 | `dotnet nuget push`, `delete`, `locals`, `sources` | `cdc nuget <same>` | wraps | |
-| `dotnet tool` | `cdc tool` | wraps | |
 | `dotnet watch` | `cdc watch` | missing | rebuild and rerun on change; with the Performance arc (D318) |
-| `dotnet msbuild` | `cdc msbuild` | wraps | |
-| `dotnet --version`, `--info` | `cdc version`, `cdc --info` | own + wraps | `--info` adds the output of `dotnet --info` |
-| `dotnet sdk check` | `cdc sdk check` | wraps | |
+| `dotnet --version`, `--info` | `cdc version`, `cdc --info` | own | |
 | `dotnet help`, `<command> --help` | `cdc help`, `cdc <command> --help` | own | |
 | `dotnet workload` | | refused | CΔ installs toolchains with `cdc toolchain install` |
 | `dotnet dev-certs`, `user-secrets` | | refused | belong to ASP.NET applications |

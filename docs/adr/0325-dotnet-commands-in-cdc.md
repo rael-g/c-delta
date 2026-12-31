@@ -6,6 +6,8 @@ Date: 2026-12-18
 
 Accepted
 
+Amended by [378. cdc is as capable as dotnet](0378-cdc-is-as-capable-as-dotnet.md)
+
 ## Context
 
 A C# developer came to `cdc` knowing `dotnet`, and found some commands with another name, some

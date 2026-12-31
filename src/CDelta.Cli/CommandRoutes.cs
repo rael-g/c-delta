@@ -18,8 +18,6 @@ internal static class CommandRoutes
     private const string PackageName = "package";
     private const string NewName = "new";
     private const string DepsName = "deps";
-    private const string SdkName = "sdk";
-    private const string CheckName = "check";
     private const string SourceExtension = ".csz";
     private const string UnknownTemplateReason = "a template of a .NET application type produces no CΔ project";
 
@@ -29,7 +27,7 @@ internal static class CommandRoutes
         "fmt", "format", "lsp", "dap", "recipe", "toolchain", "cache", "targets", "cmake", "version", "add", "remove", "help", "pack", "clean", "restore",
     ];
 
-    private static readonly HashSet<string> _wrapped = ["sln", "nuget", "tool", "msbuild"];
+    private static readonly HashSet<string> _wrapped = ["sln", "nuget"];
 
     private static readonly HashSet<string> _ownTemplates = ["console", "classlib", "test"];
 
@@ -72,11 +70,6 @@ internal static class CommandRoutes
                 : _wrappedTemplates.Contains(args[1]) ? Route.Wrapped
                 : args[1].StartsWith('-') ? Route.Unknown
                 : Route.Refused;
-        }
-
-        if (first == SdkName)
-        {
-            return args.Count > 1 && args[1] == CheckName ? Route.Wrapped : Route.Unknown;
         }
 
         if (first == DepsName)

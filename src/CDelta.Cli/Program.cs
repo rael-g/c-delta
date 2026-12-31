@@ -35,8 +35,7 @@ internal static class Program
 
         if (args is [InfoOption])
         {
-            int shown = VersionCommand.Run(runner);
-            return shown != Success ? shown : dotnet.Run(args);
+            return VersionCommand.Run(runner);
         }
 
         if (args is ["new", ..])
