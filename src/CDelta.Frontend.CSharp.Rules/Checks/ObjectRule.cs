@@ -43,5 +43,25 @@ internal sealed class ObjectRule : SubsetRule
                 Report(operation, conversion);
             },
             OperationKind.Conversion);
+        context.RegisterOperationAction(
+            operation =>
+            {
+                IMethodSymbol target = operation.Operation switch
+                {
+                    Microsoft.CodeAnalysis.Operations.IInvocationOperation invocation => invocation.TargetMethod,
+                    Microsoft.CodeAnalysis.Operations.IMethodReferenceOperation reference => reference.Method,
+                    _ => null!,
+                };
+                if (IsObjectMember(target))
+                {
+                    Report(operation, operation.Operation);
+                }
+            },
+            OperationKind.Invocation,
+            OperationKind.MethodReference);
     }
+
+    private static bool IsObjectMember(IMethodSymbol method) =>
+        method.ContainingType.SpecialType is SpecialType.System_Object or SpecialType.System_ValueType
+        || method is { Name: "ToString", IsImplicitlyDeclared: true, ContainingType.IsRecord: true };
 }

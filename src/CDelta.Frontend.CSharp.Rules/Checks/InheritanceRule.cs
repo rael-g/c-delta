@@ -47,6 +47,7 @@ internal sealed class InheritanceRule : SubsetRule
             SyntaxKind.FieldDeclaration,
             SyntaxKind.ClassDeclaration,
             SyntaxKind.StructDeclaration,
+            SyntaxKind.RecordStructDeclaration,
             SyntaxKind.InterfaceDeclaration,
             SyntaxKind.EnumDeclaration,
             SyntaxKind.ConstructorDeclaration,

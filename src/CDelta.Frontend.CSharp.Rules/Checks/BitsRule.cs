@@ -55,10 +55,10 @@ internal sealed class BitsRule : SubsetRule
             return false;
         }
 
-        return !(field.Parent is StructDeclarationSyntax declaration && IsExplicitLayout(model, declaration));
+        return !(field.Parent is TypeDeclarationSyntax declaration && IsExplicitLayout(model, declaration));
     }
 
-    private static bool IsExplicitLayout(SemanticModel model, StructDeclarationSyntax declaration)
+    private static bool IsExplicitLayout(SemanticModel model, TypeDeclarationSyntax declaration)
     {
         if (model.GetDeclaredSymbol(declaration) is not INamedTypeSymbol symbol)
         {

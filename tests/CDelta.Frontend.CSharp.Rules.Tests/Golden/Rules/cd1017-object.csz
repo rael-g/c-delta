@@ -6,3 +6,12 @@ static class M
         object o = i;
     }
 }
+record struct R(int A);
+static class N
+{
+    static void G(R r, int i)
+    {
+        r.ToString();
+        i.GetHashCode();
+    }
+}

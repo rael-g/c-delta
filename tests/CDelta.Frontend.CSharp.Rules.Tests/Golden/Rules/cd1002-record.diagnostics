@@ -1,10 +1,4 @@
 cd1002-record.csz(1,1): CD1002
-cd1002-record.csz(1,8): CS0115
-cd1002-record.csz(1,8): CS0115
-cd1002-record.csz(1,8): CS0115
 cd1002-record.csz(1,8): CS0518
 cd1002-record.csz(2,1): CD1002
-cd1002-record.csz(2,15): CS0115
-cd1002-record.csz(2,15): CS0115
-cd1002-record.csz(2,15): CS0115
-cd1002-record.csz(2,15): CS0518
+cd1002-record.csz(2,14): CS0518

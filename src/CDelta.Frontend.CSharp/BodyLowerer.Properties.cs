@@ -261,7 +261,7 @@ internal sealed partial class BodyLowerer
     private IFieldSymbol? AutomaticStorageOf(IMethodSymbol accessor) =>
         accessor is { MethodKind: MethodKind.PropertyGet or MethodKind.PropertySet, AssociatedSymbol: IPropertySymbol property }
         && accessor.DeclaringSyntaxReferences is [{ } reference, ..]
-        && reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }
+        && reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null } or ParameterSyntax
             ? TypeMapper.BackingFieldOf(property)
             : null;
 

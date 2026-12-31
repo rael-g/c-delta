@@ -1,0 +1,20 @@
+using System.Runtime.CompilerServices;
+
+namespace Std;
+
+internal interface IRecordText
+{
+    void Write(ref _FmtSink sink);
+}
+
+internal static class RecordText
+{
+    public static void Literal(ref _FmtSink sink, ReadOnlySpan<byte> text) => sink.Append(text);
+
+    [CompileErrorAtCaller]
+    public static void Member<T>(ref _FmtSink sink, ReadOnlySpan<byte> label, T value)
+    {
+        sink.Append(label);
+        Values.Append(ref sink, value, 0, ""u8);
+    }
+}

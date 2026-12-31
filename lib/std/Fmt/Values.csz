@@ -34,6 +34,8 @@ internal static unsafe class Values
 
     private delegate bool Validator(ReadOnlySpan<byte> format);
 
+    private delegate void RecordWriter(void* self, ref _FmtSink sink);
+
     /// <summary>Formats <c>value</c> into <c>sink</c> with <c>alignment</c> and <c>format</c>; the interpolated string handlers call it.</summary>
     [CompileErrorAtCaller]
     public static void Append<T>(ref _FmtSink sink, T value, int alignment, [Comptime] ReadOnlySpan<byte> format)
@@ -145,6 +147,10 @@ internal static unsafe class Values
             if (Comptime(() => Mem.Eql<byte>(type.Name, "tuple"u8)))
             {
                 WriteTuple(type, ref sink, value);
+            }
+            else if (Comptime(() => type.Implements(typeof(IRecordText))))
+            {
+                WriteRecord(type, ref sink, value);
             }
             else
             {
@@ -416,6 +422,13 @@ internal static unsafe class Values
         byte* encoded = stackalloc byte[LongestRune];
         int length = Utf8.Encode(scalar, encoded);
         sink.Append(new ReadOnlySpan<byte>(encoded, length));
+    }
+
+    [CompileErrorAtCaller]
+    private static void WriteRecord([Comptime] TypeInfo type, ref _FmtSink sink, byte* value)
+    {
+        RecordWriter writer = Comptime(() => type.Implementation(typeof(IRecordText))[FormatMethod].As<RecordWriter>());
+        writer(value, ref sink);
     }
 
     [CompileErrorAtCaller]
