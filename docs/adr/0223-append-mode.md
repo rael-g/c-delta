@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [383. Append refuses a seek before the end](0383-append-refuses-a-seek-before-the-end.md)
+
 ## Context
 
 Append exists for logs and for files that several processes extend, and only the OS knows the end at

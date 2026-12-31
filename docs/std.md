@@ -736,9 +736,8 @@ position before the start of the file is `InvalidSeek`, and on a pipe or a termi
 `Unseekable` (on Windows, when `GetFileType` is not `FILE_TYPE_DISK`). A file opened with `Append`
 writes each `Write` at the end the file has when the write happens, in one step with the other
 processes that append to it (`O_APPEND`, and `FILE_APPEND_DATA` without `FILE_WRITE_DATA` on
-Windows); `Seek` moves and returns the position, which writes do not use. .NET instead writes at the
-position and refuses a seek before the length the file had on open, which another process that
-appends makes stale. `GetStatus(path)` and `Exists` follow symbolic links, as opening the path does:
+Windows); a `Seek` of a file opened with `Append` to a position before its end is
+`InvalidSeek`, as .NET refuses it, so the position a program sees is the one it writes at. `GetStatus(path)` and `Exists` follow symbolic links, as opening the path does:
 they describe the target, and a link whose target is missing is `NotFound`, as opening it would be
 (on Windows by opening the path without `FILE_FLAG_OPEN_REPARSE_POINT` and asking the handle). A
 link itself is seen only as the `Kind` of a directory entry, which never follows it, so a recursive
