@@ -142,11 +142,11 @@ public static unsafe partial class Directory
             return IoError.NameTooLong;
         }
 
-        uint* found = stackalloc uint[FoundWords];
+        Span<uint> found = new uint[FoundWords];
         path[length] = Backslash;
         path[length + 1] = Wildcard;
         path[length + PatternLength] = 0;
-        nint search = Win32.FindFirstFileW(Raw.Start(path), found);
+        nint search = Win32.FindFirstFileW(Raw.Start(path), Raw.Start(found));
         path[length] = 0;
         if (search == Win32.InvalidHandle)
         {
@@ -160,11 +160,11 @@ public static unsafe partial class Directory
         return Remove(path);
     }
 
-    private static Result<Void, IoError> DeleteFound(nint search, uint* found, Span<ushort> path, int length)
+    private static Result<Void, IoError> DeleteFound(nint search, Span<uint> found, Span<ushort> path, int length)
     {
         while (true)
         {
-            ushort* name = (ushort*)((byte*)found + FoundNameOffset);
+            ushort* name = (ushort*)((byte*)Raw.Start(found) + FoundNameOffset);
             bool own = name[0] == Dot && (name[1] == 0 || (name[1] == Dot && name[PatternLength] == 0));
             if (!own)
             {
@@ -199,7 +199,7 @@ public static unsafe partial class Directory
                 }
             }
 
-            if (Win32.FindNextFileW(search, found) == 0)
+            if (Win32.FindNextFileW(search, Raw.Start(found)) == 0)
             {
                 uint code = Win32.GetLastError();
                 if (code == Win32.NoMoreFiles)

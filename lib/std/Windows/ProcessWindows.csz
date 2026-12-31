@@ -184,18 +184,13 @@ public unsafe partial struct Process
         wanted[0] = input;
         wanted[1] = output;
         wanted[2] = error;
-        nint* security = stackalloc nint[SecurityWords];
+        Span<nint> security = new nint[SecurityWords];
         security[0] = SecurityWords * sizeof(nint);
         security[1] = 0;
         security[SecurityInheritWord] = 1;
-        nint* startup = stackalloc nint[StartupWords];
-        for (int i = 0; i < StartupWords; i++)
-        {
-            startup[i] = 0;
-        }
-
-        *(uint*)startup = StartupSize;
-        ((uint*)startup)[FlagsHalfWord] = Win32.UseStandardHandles;
+        Span<nint> startup = new nint[StartupWords];
+        *(uint*)Raw.Start(startup) = StartupSize;
+        ((uint*)Raw.Start(startup))[FlagsHalfWord] = Win32.UseStandardHandles;
         for (int stream = 0; stream < StandardStreams; stream++)
         {
             nint* pair = Raw.Start(ends) + stream * PipeEnds;
@@ -206,7 +201,7 @@ public unsafe partial struct Process
                 continue;
             }
 
-            if (Win32.CreatePipe(pair + ReadEnd, pair + WriteEnd, security, 0) == 0
+            if (Win32.CreatePipe(pair + ReadEnd, pair + WriteEnd, Raw.Start(security), 0) == 0
                 || Win32.SetHandleInformation(pair[PipeEnds - 1 - child], Win32.HandleInherits, 0) == 0)
             {
                 IoError failure = Win32.LastError();
@@ -217,8 +212,8 @@ public unsafe partial struct Process
             startup[FirstHandleWord + stream] = pair[child];
         }
 
-        nint* information = stackalloc nint[InformationWords];
-        if (Win32.CreateProcessW(null, line, null, null, 1, 0, null, directory, startup, information) == 0)
+        Span<nint> information = new nint[InformationWords];
+        if (Win32.CreateProcessW(null, line, null, null, 1, 0, null, directory, Raw.Start(startup), Raw.Start(information)) == 0)
         {
             IoError failure = Win32.LastError();
             CloseAll(ends);
@@ -228,7 +223,7 @@ public unsafe partial struct Process
         _ = Win32.CloseHandle(information[ThreadWord]);
         Process process = default;
         process._handle = information[ProcessWord];
-        process._id = *(int*)(information + IdentifierWord);
+        process._id = *(int*)(Raw.Start(information) + IdentifierWord);
         process._state = Running;
         if (input) process.StandardInput = Keep(ends, 0, WriteEnd);
         if (output) process.StandardOutput = Keep(ends, 1, ReadEnd);
