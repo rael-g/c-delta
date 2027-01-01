@@ -76,10 +76,10 @@ public sealed class FieldFormsTests
         ProjectionAnalysis analysis = Analyze();
         FunctionShape main = Shape(analysis, "fl_cmd_main");
         Assert.Equal(ReturnRole.Owned, main.Return);
-        Assert.Equal("CmdRef", analysis.OwnerName(main.ReturnOwner));
+        Assert.Equal("CmdHandle", analysis.OwnerName(main.ReturnOwner));
         Assert.True(analysis.Owners[main.ReturnOwner].IsHandle);
         Assert.Equal("Cmd", analysis.OwnerName(Shape(analysis, "fl_cmd_one").Params[0].Owner));
-        Assert.Equal("PixRef", analysis.OwnerName(Struct(analysis, "fl_frame").Fields[0].Owner));
+        Assert.Equal("PixHandle", analysis.OwnerName(Struct(analysis, "fl_frame").Fields[0].Owner));
         Assert.Equal(ParamRole.Sequence, Shape(analysis, "fl_cmd_sum").Params[0].Role);
         Assert.Contains(new Refusal("fl_cmd_take", "raw pointer"), analysis.Refusals);
         Assert.Equal(ParamRole.TextInOut, Shape(analysis, "fl_rename").Params[0].Role);

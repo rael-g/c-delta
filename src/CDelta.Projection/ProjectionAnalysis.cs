@@ -4,7 +4,7 @@ namespace CDelta.Projection;
 
 public sealed class ProjectionAnalysis(Module module, ProjectionOptions options, string projectNamespace)
 {
-    private const string LentSuffix = "Ref";
+    private const string LentSuffix = "Handle";
     private const string CallbackRefusal = "callback";
 
     public Module Module { get; } = module;

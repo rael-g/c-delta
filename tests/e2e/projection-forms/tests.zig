@@ -609,19 +609,19 @@ test "a text replaced through a pointer to it" {
 
 var cmd_seen: ?*forms.raw.fm_cmd = null;
 
-fn onCmd(_: *i32, cmd: forms.CmdRef) void {
+fn onCmd(_: *i32, cmd: forms.CmdHandle) void {
     cmd_seen = cmd.handle;
 }
 
 const MyQueue = extern struct {
     table: forms.raw.fm_queue,
-    held: forms.CmdRef,
+    held: forms.CmdHandle,
 
-    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdRef {
+    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdHandle {
         return self.held;
     }
 
-    pub fn submit(self: *MyQueue, cmds: []const forms.CmdRef) i32 {
+    pub fn submit(self: *MyQueue, cmds: []const forms.CmdHandle) i32 {
         return @as(i32, @intCast(cmds.len)) * 100 + @intFromBool(cmds[1].handle == self.held.handle);
     }
 };
@@ -629,7 +629,7 @@ const MyQueue = extern struct {
 test "lent handles of an owned type" {
     var owned = forms.cmdNew(4);
     defer owned.deinit();
-    var cmds = [_]forms.CmdRef{ .{ .handle = owned.handle }, forms.cmdMain() };
+    var cmds = [_]forms.CmdHandle{ .{ .handle = owned.handle }, forms.cmdMain() };
     try expectEqual(49, forms.cmdSum(&cmds));
     var batch: forms.Batch = undefined;
     batch.head = forms.cmdMain();

@@ -24,11 +24,11 @@ sealed class MyPlaces : PlacesBase
 
 sealed unsafe class MyQueue : QueueBase
 {
-    public CmdRef Held;
+    public CmdHandle Held;
 
-    public override CmdRef Current() => Held;
+    public override CmdHandle Current() => Held;
 
-    public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
+    public override int Submit(ReadOnlySpan<CmdHandle> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
 sealed class MyMinter : MinterBase
@@ -379,14 +379,14 @@ static unsafe class Program
     static int Lent()
     {
         using Cmd owned = Api.CmdNew(4);
-        Span<CmdRef> cmds = stackalloc CmdRef[2];
-        cmds[0] = new CmdRef { Handle = owned.Handle };
+        Span<CmdHandle> cmds = stackalloc CmdHandle[2];
+        cmds[0] = new CmdHandle { Handle = owned.Handle };
         cmds[1] = Api.CmdMain();
         Batch batch = default;
         batch.Head = Api.CmdMain();
-        fixed (CmdRef* pinned = cmds)
+        fixed (CmdHandle* pinned = cmds)
         {
-            batch.Items = new ReadOnlySpan<CmdRef>(pinned, 2);
+            batch.Items = new ReadOnlySpan<CmdHandle>(pinned, 2);
             if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items[0].Handle != owned.Handle)
             {
                 return 118;
@@ -394,7 +394,7 @@ static unsafe class Program
         }
 
         int seen = 0;
-        CmdRef main = cmds[1];
+        CmdHandle main = cmds[1];
         Api.CmdEach(cmd => seen = cmd.Handle == main.Handle ? 1 : 0);
         IQueue queue = Api.QueueNew();
         using var mine = new MyQueue { Held = main };
