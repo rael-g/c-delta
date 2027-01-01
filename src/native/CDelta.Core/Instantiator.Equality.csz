@@ -107,7 +107,9 @@ public partial struct Instantiator<TProvider>
         return false;
     }
 
-    private FoundImpl? FindEquatable(TypeId type)
+    private FoundImpl? FindEquatable(TypeId type) => FindImpl(type, EquatableKey);
+
+    private FoundImpl? FindImpl(TypeId type, string contractKey)
     {
         if (_destination.Types[type.Index].Kind != TypeKind.Struct)
         {
@@ -119,7 +121,7 @@ public partial struct Instantiator<TProvider>
         {
             ImplDecl impl = _source.Impls[i];
             TypeNode contract = _source.Types[impl.Interface.Index];
-            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey || IsGenerated(impl))
+            if (_source.Text(_source.Interfaces[contract.A].Key) != contractKey || IsGenerated(impl))
             {
                 continue;
             }
