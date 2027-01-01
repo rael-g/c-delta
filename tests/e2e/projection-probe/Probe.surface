@@ -20,6 +20,8 @@ class Api
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
+  Defer([Stored] Watch watch) -> void
+  DeferRun(int value) -> int
   DepotLent() -> int
   DepotNative() -> IDepot
   DescSize(in Raw.pr_desc desc) -> int
@@ -51,6 +53,7 @@ class Api
   LenderNative() -> ILender
   LenderRead(ILender lender) -> int
   List(ListSink sink) -> void
+  LogValue(int value) -> int
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
   LoggerNativeSum() -> int
@@ -83,6 +86,7 @@ class Api
   RowWritable() -> RowRefs
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
+  SetLog(IAllocator allocator, [Stored] Watch watch) -> void
   ShapeDrive(IShape shape) -> int
   ShapeNative() -> IShape
   SheetSum(in Sheet sheet) -> int
@@ -331,6 +335,8 @@ struct Vec
   Y -> float
 delegate VisitVecVisit
   Invoke(ref Vec vec) -> void
+delegate Watch
+  Invoke(int value) -> int
 skip pr_bits: layout
 skip pr_desc: raw pointer
 skip pr_dup_second: duplicate

@@ -597,6 +597,29 @@ static unsafe class Program
         return live == 0 ? 0 : 48;
     }
 
+    static int Deferred()
+    {
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Api.Defer(value => value * 3);
+        if (Api.DeferRun(14) != 42)
+        {
+            return 54;
+        }
+
+        Api.SetLog(allocator, value => value + 1);
+        Api.SetLog(allocator, value => value + 2);
+        if (Api.LogValue(40) != 42 || debug.LiveCount != 1)
+        {
+            return 55;
+        }
+
+        Api.SetLog(allocator, null);
+        int live = debug.LiveCount;
+        debug.Dispose();
+        return Api.LogValue(1) == -1 && live == 0 ? 0 : 56;
+    }
+
     static void Item(int item)
     {
         if (Volatile.Read(ref Finished) != 0)
@@ -887,6 +910,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Registry();
         failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Once();
+        failed = failed != 0 ? failed : Deferred();
         failed = failed != 0 ? failed : Views();
         failed = failed != 0 ? failed : Sizes();
         failed = failed != 0 ? failed : Refs();
