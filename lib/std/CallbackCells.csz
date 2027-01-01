@@ -295,4 +295,45 @@ static unsafe class CallbackCellsTests
         Action owner = () => _ = owning;
         return Assert.True(CallbackCells.Release(owner));
     }
+
+    private static void Nothing()
+    {
+    }
+
+    [Test]
+    static Result ChainingAChainKeepsEveryCell()
+    {
+        var blocks = new FailingAllocator(Testing.Allocator, 3);
+        IAllocator allocator = Interface<IAllocator>.Of(ref blocks);
+        void* tail = null;
+        CallbackCells.Chain(ref tail, Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(allocator)));
+        CallbackCells.Chain(ref tail, Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(allocator)));
+        void* head = Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(allocator));
+        void* kept = head;
+        CallbackCells.Chain(ref head, tail);
+        CallbackCells.Chain(ref head, null);
+        Assert.True(head == tail).Try();
+        void* second = Unsafe.AsRef<CallbackHeader>(head)._next;
+        Assert.True(Unsafe.AsRef<CallbackHeader>(second)._next == kept).Try();
+        CallbackCells.FreeChain(ref head);
+        return Assert.True(head == null);
+    }
+
+    [Test]
+    static Result ABoundDelegateGivesItsCFunction()
+    {
+        delegate*<void> function = &Nothing;
+        Action none = null;
+        Action plain = () => { };
+        Assert.True(CallbackCells.Function(none) == null).Try();
+        Action bound = CallbackCells.Bind(plain, (void*)function);
+        return Assert.True(CallbackCells.Function(bound) == (void*)function);
+    }
+
+    [Test(Panics = "callback captures")]
+    static void TheCFunctionOfADelegateThatWasNotBoundPanics()
+    {
+        Action plain = () => { };
+        _ = CallbackCells.Function(plain);
+    }
 }
