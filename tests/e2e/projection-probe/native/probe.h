@@ -207,6 +207,7 @@ typedef struct pr_node {
 } pr_node;
 
 int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx);
+void pr_node_blank(pr_node* node);
 
 void* pr_registry_get(const char* name);
 void pr_registry_put(const char* name, void* table);

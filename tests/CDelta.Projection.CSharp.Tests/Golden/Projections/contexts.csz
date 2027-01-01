@@ -85,7 +85,7 @@ namespace Contexts
             set
             {
                 bool cdOwn = (_update == null || _update == (delegate*<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate*<void*, void>)&Api.DescFinishTrampoline);
-                if (_user == null || !cdOwn)
+                if (!cdOwn || !CallbackCells.Holds(_user))
                 {
                     throw Intrinsics.Panic("no callback cell"u8);
                 }
@@ -110,7 +110,7 @@ namespace Contexts
             set
             {
                 bool cdOwn = (_update == null || _update == (delegate*<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate*<void*, void>)&Api.DescFinishTrampoline);
-                if (_user == null || !cdOwn)
+                if (!cdOwn || !CallbackCells.Holds(_user))
                 {
                     throw Intrinsics.Panic("no callback cell"u8);
                 }
@@ -123,7 +123,7 @@ namespace Contexts
         public Desc(IAllocator allocator)
         {
             this = default;
-            ref DescCell cdRef = ref CallbackCells.Allocate<DescCell>(allocator);
+            ref DescCell cdRef = ref CallbackCells.AllocateHeld<DescCell>(allocator);
             _user = Unsafe.AsPointer(ref cdRef);
         }
 
@@ -132,7 +132,7 @@ namespace Contexts
             bool cdOwn = (_update == null || _update == (delegate*<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate*<void*, void>)&Api.DescFinishTrampoline);
             if (cdOwn)
             {
-                CallbackCells.Free(_user);
+                CallbackCells.FreeHeld(_user);
             }
 
             _user = null;

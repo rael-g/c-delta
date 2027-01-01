@@ -552,6 +552,15 @@ int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx)
     return result;
 }
 
+void pr_node_blank(pr_node* node)
+{
+    static uint64_t own[8];
+    node->name = "blank";
+    node->update = NULL;
+    node->finish = NULL;
+    node->user = own;
+}
+
 static void* registry_mine;
 
 static pr_source* registry_source(void)

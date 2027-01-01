@@ -68,6 +68,7 @@ pr_logger.ctx ann.context(callback: write, index: 0, scope: owner)
 pr_logger.flush ann.optional
 pr_holder_make.made ann.out
 pr_stream_open.stream ann.out
+pr_node_blank.node ann.out
 pr_node.name ann.text
 pr_node.user ann.context(callback: update, callback: finish, index: 0, scope: owner)
 pr_node.finish ann.optional

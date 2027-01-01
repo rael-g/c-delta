@@ -62,6 +62,7 @@ class Api
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
   NestDrive(IGrower grower) -> int
+  NodeBlank(out Node node) -> void
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int

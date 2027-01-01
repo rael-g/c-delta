@@ -390,6 +390,7 @@ public static System.Span<T> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, i
 public static System.Span<T> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static System.Span<TElement> Std.CInterop.Flexible<TStruct, TElement>(ref TStruct value, int length) where TStruct : unmanaged where TElement : unmanaged
 public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
+public static bool Std.CallbackCells.Holds(void* cell)
 public static bool Std.CallbackCells.Release<TDelegate>(TDelegate value)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)
@@ -437,6 +438,7 @@ public static int Std.SHA384.HashData(System.ReadOnlySpan<byte> source, System.S
 public static int Std.SHA512.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
 public static int Std.Text.extension(string).CompareOrdinal(string a, string b)
 public static ref T Std.CallbackCells.Allocate<T>(CDelta.IAllocator allocator) where T : struct
+public static ref T Std.CallbackCells.AllocateHeld<T>(CDelta.IAllocator allocator) where T : struct
 public static ref int Std.CInterop.Errno()
 public static string Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static string Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
@@ -449,6 +451,7 @@ public static string? Std.Path.GetDirectoryName(string path)
 public static void Std.CallbackCells.Chain(ref void* head, void* cell)
 public static void Std.CallbackCells.Free(void* cell)
 public static void Std.CallbackCells.FreeChain(ref void* head)
+public static void Std.CallbackCells.FreeHeld(void* cell)
 public static void Std.Console.Write(System.ReadOnlySpan<byte> value)
 public static void Std.Console.Write(ref Std.ConsoleHandler handler)
 public static void Std.Console.WriteLine()

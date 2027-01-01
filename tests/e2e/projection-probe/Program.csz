@@ -529,6 +529,8 @@ static unsafe class Program
         NodeCtx state = default;
         int run = Api.NodeRun(in node, ref state);
         node.Dispose();
+        Api.NodeBlank(out Node blank);
+        blank.Dispose();
         return run == 3 && state.Tick == 3 && TickFinished == 1 ? 0 : 40;
     }
 

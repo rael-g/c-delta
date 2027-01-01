@@ -143,6 +143,43 @@ namespace Contexts
         }
     }
 
+    internal static class CdCells
+    {
+        private static readonly System.Collections.Generic.HashSet<nint> s_held = new();
+
+        internal static nint Hold(object value)
+        {
+            nint handle = GCHandle.ToIntPtr(GCHandle.Alloc(value));
+            lock (s_held)
+            {
+                s_held.Add(handle);
+            }
+
+            return handle;
+        }
+
+        internal static bool Holds(nint handle)
+        {
+            lock (s_held)
+            {
+                return s_held.Contains(handle);
+            }
+        }
+
+        internal static void Free(nint handle)
+        {
+            lock (s_held)
+            {
+                if (!s_held.Remove(handle))
+                {
+                    return;
+                }
+            }
+
+            GCHandle.FromIntPtr(handle).Free();
+        }
+    }
+
     public unsafe struct Ctx
     {
         public int Tick;
@@ -176,14 +213,14 @@ namespace Contexts
             set
             {
                 bool cdOwn = (_update == null || _update == (delegate* unmanaged[Cdecl]<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate* unmanaged[Cdecl]<void*, void>)&Api.DescFinishTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_user != null && !CdCells.Holds((nint)_user)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_user == null)
                 {
-                    _user = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new DescCell()));
+                    _user = (void*)CdCells.Hold(new DescCell());
                 }
 
                 ((DescCell)GCHandle.FromIntPtr((nint)_user).Target!).Update = value;
@@ -206,14 +243,14 @@ namespace Contexts
             set
             {
                 bool cdOwn = (_update == null || _update == (delegate* unmanaged[Cdecl]<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate* unmanaged[Cdecl]<void*, void>)&Api.DescFinishTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_user != null && !CdCells.Holds((nint)_user)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_user == null)
                 {
-                    _user = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new DescCell()));
+                    _user = (void*)CdCells.Hold(new DescCell());
                 }
 
                 ((DescCell)GCHandle.FromIntPtr((nint)_user).Target!).Finish = value;
@@ -226,7 +263,7 @@ namespace Contexts
             bool cdOwn = (_update == null || _update == (delegate* unmanaged[Cdecl]<void*, Imports.C.node_ctx*, int, int>)&Api.DescUpdateTrampoline) && (_finish == null || _finish == (delegate* unmanaged[Cdecl]<void*, void>)&Api.DescFinishTrampoline);
             if (cdOwn && _user != null)
             {
-                GCHandle.FromIntPtr((nint)_user).Free();
+                CdCells.Free((nint)_user);
             }
 
             _user = null;

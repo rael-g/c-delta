@@ -412,6 +412,43 @@ namespace Orbit
         }
     }
 
+    internal static class CdCells
+    {
+        private static readonly System.Collections.Generic.HashSet<nint> s_held = new();
+
+        internal static nint Hold(object value)
+        {
+            nint handle = GCHandle.ToIntPtr(GCHandle.Alloc(value));
+            lock (s_held)
+            {
+                s_held.Add(handle);
+            }
+
+            return handle;
+        }
+
+        internal static bool Holds(nint handle)
+        {
+            lock (s_held)
+            {
+                return s_held.Contains(handle);
+            }
+        }
+
+        internal static void Free(nint handle)
+        {
+            lock (s_held)
+            {
+                if (!s_held.Remove(handle))
+                {
+                    return;
+                }
+            }
+
+            GCHandle.FromIntPtr(handle).Free();
+        }
+    }
+
     internal unsafe struct CdHandle : IDisposable
     {
         private GCHandle handle;
@@ -876,14 +913,14 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_state != null && !CdCells.Holds((nint)_state)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_state == null)
                 {
-                    _state = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new ModuleCell()));
+                    _state = (void*)CdCells.Hold(new ModuleCell());
                 }
 
                 ((ModuleCell)GCHandle.FromIntPtr((nint)_state).Target!).Boot = value;
@@ -906,14 +943,14 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_state != null && !CdCells.Holds((nint)_state)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_state == null)
                 {
-                    _state = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new ModuleCell()));
+                    _state = (void*)CdCells.Hold(new ModuleCell());
                 }
 
                 ((ModuleCell)GCHandle.FromIntPtr((nint)_state).Target!).Halt = value;
@@ -926,7 +963,7 @@ namespace Orbit
             bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
             if (cdOwn && _state != null)
             {
-                GCHandle.FromIntPtr((nint)_state).Free();
+                CdCells.Free((nint)_state);
             }
 
             _state = null;

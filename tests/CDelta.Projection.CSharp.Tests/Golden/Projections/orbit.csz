@@ -579,7 +579,7 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate*<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate*<void*, void>)&Api.ModuleHaltTrampoline);
-                if (_state == null || !cdOwn)
+                if (!cdOwn || !CallbackCells.Holds(_state))
                 {
                     throw Intrinsics.Panic("no callback cell"u8);
                 }
@@ -604,7 +604,7 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate*<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate*<void*, void>)&Api.ModuleHaltTrampoline);
-                if (_state == null || !cdOwn)
+                if (!cdOwn || !CallbackCells.Holds(_state))
                 {
                     throw Intrinsics.Panic("no callback cell"u8);
                 }
@@ -617,7 +617,7 @@ namespace Orbit
         public Module(IAllocator allocator)
         {
             this = default;
-            ref ModuleCell cdRef = ref CallbackCells.Allocate<ModuleCell>(allocator);
+            ref ModuleCell cdRef = ref CallbackCells.AllocateHeld<ModuleCell>(allocator);
             _state = Unsafe.AsPointer(ref cdRef);
         }
 
@@ -626,7 +626,7 @@ namespace Orbit
             bool cdOwn = (_boot == null || _boot == (delegate*<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate*<void*, void>)&Api.ModuleHaltTrampoline);
             if (cdOwn)
             {
-                CallbackCells.Free(_state);
+                CallbackCells.FreeHeld(_state);
             }
 
             _state = null;
