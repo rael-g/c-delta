@@ -8,6 +8,7 @@ $CDC build plugin.csproj -o "$work/plugin"
 $cc -Werror host.c -I. "$work/plugin/lib/libplugin.so" \
     -Wl,-rpath,"$work/plugin/lib" -o "$work/host"
 "$work/host"
+objdump -t "$work/plugin/lib/libplugin.so" | grep -q '\.plugin_exports.* pj_largest$'
 
 for mode in Debug ReleaseFast; do
     $CDC run program/program.csproj --mode "$mode"

@@ -7,6 +7,7 @@ static unsafe partial class C { }
 static class Plugin
 {
     [Export("pj_largest")]
+    [Section(".plugin_exports")]
     public static Result<int, StatusError> Largest(ReadOnlySpan<int> items)
     {
         if (items.Length == 0)
