@@ -54,7 +54,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class EmitterBridge
+    internal static unsafe class EmitterBridge
     {
         public static IEmitter FromRaw(Imports.C.emitter_table* table, void* context)
         {
@@ -84,7 +84,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class EmitterSlots<T> where T : struct, IEmitter
+    internal static unsafe class EmitterSlots<T> where T : struct, IEmitter
     {
         internal static void emit(void* context, int value, int urgent)
         {
@@ -93,7 +93,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class EmitterTables<T> where T : struct, IEmitter
+    internal static unsafe class EmitterTables<T> where T : struct, IEmitter
     {
         internal static Imports.C.emitter_table Table = Build();
 
@@ -147,7 +147,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class MeterBridge
+    internal static unsafe class MeterBridge
     {
         public static IMeter FromRaw(void* self)
         {
@@ -219,7 +219,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class MeterSlots<T> where T : struct, IMeter
+    internal static unsafe class MeterSlots<T> where T : struct, IMeter
     {
         internal static int count(Imports.C.meter_table* self)
         {
@@ -255,7 +255,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceBridge
+    internal static unsafe class SourceBridge
     {
         public static ISource FromRaw(void* self)
         {
@@ -295,7 +295,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceSlots<T> where T : struct, ISource
+    internal static unsafe class SourceSlots<T> where T : struct, ISource
     {
         internal static int read(void* @object)
         {
@@ -312,7 +312,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceTables<T> where T : struct, ISource
+    internal static unsafe class SourceTables<T> where T : struct, ISource
     {
         internal static Imports.C.source_table Table = Build();
 
@@ -340,13 +340,13 @@ namespace Tables
         Unknown = 3,
     }
 
-    public unsafe struct TableBits
+    internal unsafe struct TableBits
     {
         public void* Self;
         public void* Table;
     }
 
-    public static unsafe class TableBridge
+    internal static unsafe class TableBridge
     {
         public static ITable FromRaw(void* self)
         {
@@ -395,7 +395,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class TableSlots<T> where T : struct, ITable
+    internal static unsafe class TableSlots<T> where T : struct, ITable
     {
         internal static void log(void* ctx, int level)
         {

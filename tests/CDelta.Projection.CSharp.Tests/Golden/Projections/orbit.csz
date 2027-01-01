@@ -428,7 +428,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class JournalBridge
+    internal static unsafe class JournalBridge
     {
         public static IJournal FromRaw(void* self)
         {
@@ -477,7 +477,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class JournalSlots<T> where T : struct, IJournal
+    internal static unsafe class JournalSlots<T> where T : struct, IJournal
     {
         internal static void append(void* ctx, Imports.C.orbit_severity severity, byte* line)
         {
@@ -645,7 +645,7 @@ namespace Orbit
     [CCallback]
     public unsafe delegate Result<Void, StatusError> ModuleBoot(in Options options);
 
-    public unsafe struct ModuleCell
+    internal unsafe struct ModuleCell
     {
         public CallbackHeader cdHeader;
         public ModuleBoot Boot;
@@ -708,7 +708,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class ProbeTableBridge
+    internal static unsafe class ProbeTableBridge
     {
         public static IProbeTable FromRaw(void* self)
         {
@@ -747,7 +747,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class ProbeTableSlots<T> where T : struct, IProbeTable
+    internal static unsafe class ProbeTableSlots<T> where T : struct, IProbeTable
     {
         internal static int sample(void* probe)
         {
@@ -763,7 +763,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class ProbeTableTables<T> where T : struct, IProbeTable
+    internal static unsafe class ProbeTableTables<T> where T : struct, IProbeTable
     {
         internal static Imports.C.orbit_probe_table Table = Build();
 
@@ -777,7 +777,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class ScheduleBridge
+    internal static unsafe class ScheduleBridge
     {
         public static ISchedule FromRaw(void* self)
         {
@@ -968,7 +968,7 @@ namespace Orbit
         }
     }
 
-    public static unsafe class ScheduleSlots<T> where T : struct, ISchedule
+    internal static unsafe class ScheduleSlots<T> where T : struct, ISchedule
     {
         internal static Imports.C.orbit_status add_unit(Imports.C.orbit_schedule* self, byte* name, byte* kind, byte* group, Imports.C.orbit_options* options)
         {
@@ -1111,7 +1111,7 @@ namespace Orbit
         }
     }
 
-    public unsafe struct ScheduleWatchSinkCell
+    internal unsafe struct ScheduleWatchSinkCell
     {
         public CallbackHeader cdHeader;
         public SinkFn Sink;
@@ -1164,7 +1164,7 @@ namespace Orbit
         Unknown = 2,
     }
 
-    public static unsafe class TicketBridge
+    internal static unsafe class TicketBridge
     {
         public static ITicket FromRaw(void* self)
         {
@@ -1242,13 +1242,13 @@ namespace Orbit
         }
     }
 
-    public unsafe struct TicketOnDoneDoneCell
+    internal unsafe struct TicketOnDoneDoneCell
     {
         public CallbackHeader cdHeader;
         public DoneFn Done;
     }
 
-    public static unsafe class TicketSlots<T> where T : struct, ITicket
+    internal static unsafe class TicketSlots<T> where T : struct, ITicket
     {
         internal static Imports.C.orbit_status poll(Imports.C.orbit_ticket* self, Imports.C.orbit_status* out_outcome)
         {

@@ -109,7 +109,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class BagBridge
+    internal static unsafe class BagBridge
     {
         public static IBag FromRaw(void* self)
         {
@@ -199,7 +199,7 @@ namespace Tables
         Fast = 1,
     }
 
-    public static unsafe class BagSlots<T> where T : struct, IBag
+    internal static unsafe class BagSlots<T> where T : struct, IBag
     {
         internal static int sum(Raw.bag_table* self, int* items, nuint count)
         {
@@ -251,7 +251,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class CounterBridge
+    internal static unsafe class CounterBridge
     {
         public static ICounter FromRaw(void* self)
         {
@@ -317,7 +317,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class CounterSlots<T> where T : struct, ICounter
+    internal static unsafe class CounterSlots<T> where T : struct, ICounter
     {
         internal static int get(Raw.counter_table* self)
         {
@@ -407,7 +407,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class LogBridge
+    internal static unsafe class LogBridge
     {
         public static ILog FromRaw(void* self)
         {
@@ -456,7 +456,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class LogSlots<T> where T : struct, ILog
+    internal static unsafe class LogSlots<T> where T : struct, ILog
     {
         internal static void write(void* ctx, int value)
         {
@@ -472,7 +472,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SinkBridge
+    internal static unsafe class SinkBridge
     {
         public static ISink FromRaw(Raw.sink_table* table, void* context)
         {
@@ -514,7 +514,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SinkSlots<T> where T : struct, ISink
+    internal static unsafe class SinkSlots<T> where T : struct, ISink
     {
         internal static void put(void* context, int value, int urgent)
         {
@@ -530,7 +530,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SinkTables<T> where T : struct, ISink
+    internal static unsafe class SinkTables<T> where T : struct, ISink
     {
         internal static Raw.sink_table Table = Build();
 
@@ -547,7 +547,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceBridge
+    internal static unsafe class SourceBridge
     {
         public static ISource FromRaw(void* self)
         {
@@ -599,7 +599,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceSlots<T> where T : struct, ISource
+    internal static unsafe class SourceSlots<T> where T : struct, ISource
     {
         internal static int read(void* @object)
         {
@@ -623,7 +623,7 @@ namespace Tables
         }
     }
 
-    public static unsafe class SourceTables<T> where T : struct, ISource
+    internal static unsafe class SourceTables<T> where T : struct, ISource
     {
         internal static Raw.source_table Table = Build();
 
@@ -655,7 +655,7 @@ namespace Tables
         Unknown = 3,
     }
 
-    public unsafe struct TableBits
+    internal unsafe struct TableBits
     {
         public void* Self;
         public void* Table;

@@ -59,7 +59,7 @@ namespace Scopes
         Unknown = 2,
     }
 
-    public static unsafe class ViewBridge
+    internal static unsafe class ViewBridge
     {
         public static IView FromRaw(void* self)
         {
@@ -108,7 +108,7 @@ namespace Scopes
         }
     }
 
-    public static unsafe class ViewSlots<T> where T : struct, IView
+    internal static unsafe class ViewSlots<T> where T : struct, IView
     {
         internal static int count(Imports.C.scope_view* self)
         {

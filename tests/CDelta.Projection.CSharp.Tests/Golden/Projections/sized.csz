@@ -161,7 +161,7 @@ namespace Sized
         void Give(out Head @out);
     }
 
-    public static unsafe class TableBridge
+    internal static unsafe class TableBridge
     {
         public static ITable FromRaw(void* self)
         {
@@ -216,7 +216,7 @@ namespace Sized
         }
     }
 
-    public static unsafe class TableSlots<T> where T : struct, ITable
+    internal static unsafe class TableSlots<T> where T : struct, ITable
     {
         internal static void take(Imports.C.sz_table* self, Imports.C.sz_head* head)
         {

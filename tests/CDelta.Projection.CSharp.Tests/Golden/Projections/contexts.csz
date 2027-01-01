@@ -176,7 +176,7 @@ namespace Contexts
         }
     }
 
-    public unsafe struct DescCell
+    internal unsafe struct DescCell
     {
         public CallbackHeader cdHeader;
         public DescUpdate Update;
@@ -266,7 +266,7 @@ namespace Contexts
     [CCallback]
     public unsafe delegate int GroupBoot();
 
-    public unsafe struct GroupCell
+    internal unsafe struct GroupCell
     {
         public CallbackHeader cdHeader;
         public GroupBoot Boot;

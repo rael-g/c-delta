@@ -57,7 +57,7 @@ internal partial class ProjectionEmitter
         }
 
         var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-        bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
+        bits.Source.Add(Indent + "internal unsafe struct " + BitsName);
         bits.Source.Add(Indent + "{");
         bits.Source.Add(Indent + Indent + "public void* Self;");
         bits.Source.Add(Indent + Indent + "public void* Table;");
@@ -263,7 +263,7 @@ internal partial class ProjectionEmitter
         string raw = Raw(table.Key);
         var tables = new ProjectionTypeBlock("class", table.TablesName) { Surfaced = false };
         List<string> lines = tables.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + "internal static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "internal static " + raw + " Table = Build();");
         lines.Add(string.Empty);
@@ -408,7 +408,7 @@ internal partial class ProjectionEmitter
         string bits = BitsName;
         var block = new ProjectionTypeBlock("class", table.BridgeName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.BridgeName);
+        lines.Add(Indent + "internal static unsafe class " + table.BridgeName);
         lines.Add(Indent + "{");
         if (table.Form == TableForm.Context)
         {
@@ -572,7 +572,7 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("class", table.SlotsName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + "internal static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
         bool written = false;
         for (int i = 0; i < table.Slots.Count; i++)

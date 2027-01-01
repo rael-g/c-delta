@@ -77,7 +77,7 @@ namespace Registry
         int Read();
     }
 
-    public static unsafe class ShapeBridge
+    internal static unsafe class ShapeBridge
     {
         public static IShape FromRaw(void* self)
         {
@@ -110,7 +110,7 @@ namespace Registry
         }
     }
 
-    public static unsafe class ShapeSlots<T> where T : struct, IShape
+    internal static unsafe class ShapeSlots<T> where T : struct, IShape
     {
         internal static int area(Imports.C.registry_shape* self)
         {
@@ -120,7 +120,7 @@ namespace Registry
         }
     }
 
-    public static unsafe class SourceTableBridge
+    internal static unsafe class SourceTableBridge
     {
         public static ISourceTable FromRaw(void* self)
         {
@@ -153,7 +153,7 @@ namespace Registry
         }
     }
 
-    public static unsafe class SourceTableSlots<T> where T : struct, ISourceTable
+    internal static unsafe class SourceTableSlots<T> where T : struct, ISourceTable
     {
         internal static int read(void* @object)
         {
@@ -163,7 +163,7 @@ namespace Registry
         }
     }
 
-    public static unsafe class SourceTableTables<T> where T : struct, ISourceTable
+    internal static unsafe class SourceTableTables<T> where T : struct, ISourceTable
     {
         internal static Imports.C.registry_source_table Table = Build();
 

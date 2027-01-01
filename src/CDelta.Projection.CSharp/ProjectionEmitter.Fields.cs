@@ -97,7 +97,7 @@ internal partial class ProjectionEmitter
         string body = member + Indent;
         List<CallbackField> fields = CallbackFields(shape, table);
         ProjectionTypeBlock held = Hidden("struct", cell);
-        held.Source.Add(Indent + Access + " unsafe struct " + cell);
+        held.Source.Add(Indent + "internal unsafe struct " + cell);
         held.Source.Add(Indent + "{");
         held.Source.Add(member + "public CallbackHeader " + CellHeader + ";");
         held.Source.AddRange(fields.Select(item => member + "public " + item.Delegate + " " + item.Field.Member + ";"));

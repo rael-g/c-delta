@@ -250,7 +250,7 @@ internal partial class ProjectionEmitter
         }
 
         ProjectionTypeBlock block = Hidden("struct", name);
-        block.Source.Add(Indent + Access + " unsafe struct " + name);
+        block.Source.Add(Indent + "internal unsafe struct " + name);
         block.Source.Add(Indent + "{");
         if (OnHeap(SharingContext(shape, context)[0].Scope))
         {
