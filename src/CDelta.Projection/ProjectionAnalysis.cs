@@ -219,6 +219,24 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     public string FunctionName(string key) =>
         Chosen(key, NameKind.Functions) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Functions));
 
+    /// <summary>The part of the name of a callback type that says which function, slot or field takes it.</summary>
+    public string CallbackOwner(FunctionShape shape)
+    {
+        IEnumerable<(string Key, string Name)> holders = Tables.Concat(ContextTables).Concat(ElementTables).Select(table => (table.Key, table.Name))
+            .Concat(StructMethods.Select(set => (set.Key, TypeName(set.Key))));
+        foreach ((string key, string name) in holders)
+        {
+            if (shape.Key.StartsWith(key + ".", StringComparison.Ordinal))
+            {
+                return name + Capitalized(SlotName(key, shape.Key[(key.Length + 1)..]));
+            }
+        }
+
+        return Capitalized(FunctionName(shape.Key));
+    }
+
+    public static string Capitalized(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
+
     public string TypeName(string key) =>
         Chosen(key, NameKind.Types) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Types));
 

@@ -24,7 +24,7 @@ internal sealed partial class ZigEmitter
 
     private sealed record Member(List<string> Parameters, string Return, List<string> Body);
 
-    private sealed record SlotCall(Func<List<string>, string> Call, string ObjectArgument);
+    private sealed record SlotCall(Func<List<string>, string> Call, string ObjectArgument, bool Tabled = false);
 
     private sealed class Draft
     {
@@ -405,8 +405,14 @@ internal sealed partial class ZigEmitter
             case ParamRole.Dropped:
                 draft.Arguments.Add(Literal(item.Default!.Value));
                 break;
+            case ParamRole.Callback when slot is { Tabled: true } && TakesCallbackType(item):
+                PassedCallback(shape, item, name, draft);
+                break;
             case ParamRole.Callback:
                 Callback(shape, item, name, names, draft);
+                break;
+            case ParamRole.Context when slot is { Tabled: true } && TakesCallbackType(shape.Params[item.Callback]):
+                PassedContext(shape, item, names, draft);
                 break;
             case ParamRole.Context:
                 ParamShape called = shape.Params[item.Callback];

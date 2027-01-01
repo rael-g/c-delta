@@ -304,6 +304,33 @@ fn keepText(said: *[16]u8, message: [:0]const u8) void {
     @memcpy(said[0..message.len], message);
 }
 
+fn keepRaw(message: [*c]const u8, context: ?*anyopaque) callconv(.c) void {
+    keepText(@ptrCast(@alignCast(context.?)), std.mem.span(@as([*:0]const u8, @ptrCast(message))));
+}
+
+const Speaker = struct {
+    table: probe.raw.pr_teller = undefined,
+
+    pub fn tell(_: *Speaker, log: probe.Log) void {
+        log.invoke("spoken");
+    }
+
+    pub fn hear(_: *Speaker, listen: probe.TellerHearListen) void {
+        listen.invoke("listened");
+    }
+};
+
+test "a slot implemented in Zig invokes the callback C passes" {
+    var speaker = Speaker{};
+    speaker.table = probe.Teller.implement(Speaker).*;
+    const teller = probe.Teller{ .ptr = @ptrCast(&speaker), .vtable = &speaker.table };
+    var told: [16]u8 = @splat(0);
+    teller.tell(.{ .context = @ptrCast(&told), .function = &keepRaw });
+    try expectEqualStrings("spoken", told[0..6]);
+    teller.hear(.{ .context = @ptrCast(&told), .function = &keepRaw });
+    try expectEqualStrings("listened", told[0..8]);
+}
+
 fn keepNames(count: *usize, names: []const ?[*:0]const u8) void {
     count.* = names.len * 10 + std.mem.span(names[2].?).len;
 }
@@ -326,9 +353,9 @@ test "callbacks" {
     try expectEqualStrings("hello", said[0..5]);
     var told: [16]u8 = @splat(0);
     const teller = probe.tellerNative();
-    teller.tell(&told, keepText);
+    teller.tell(.{ .context = @ptrCast(&told), .function = &keepRaw });
     try expectEqualStrings("told", told[0..4]);
-    teller.hear(&told, keepText);
+    teller.hear(.{ .context = @ptrCast(&told), .function = &keepRaw });
     try expectEqualStrings("heard", told[0..5]);
     try expectEqual(5, probe.tRead(&.{ .value = 5 }));
     probe.relay(&told, keepText);
@@ -745,6 +772,18 @@ fn batchDone(batch: *Batch, state: probe.JobState) void {
     _ = batch.finished.fetchAdd(1, .seq_cst);
 }
 
+fn jobDoneRaw(state: probe.raw.pr_job_state, context: ?*anyopaque) callconv(.c) void {
+    jobDone(@ptrCast(@alignCast(context.?)), @enumFromInt(state));
+}
+
+fn bodyRaw(item: i32, context: ?*anyopaque) callconv(.c) void {
+    batchBody(@ptrCast(@alignCast(context.?)), item);
+}
+
+fn batchDoneRaw(state: probe.raw.pr_job_state, context: ?*anyopaque) callconv(.c) void {
+    batchDone(@ptrCast(@alignCast(context.?)), @enumFromInt(state));
+}
+
 test "once callbacks" {
     var now = Job{};
     try probe.submit(0, &now, jobDone);
@@ -768,9 +807,9 @@ test "once callbacks" {
     var direct = Batch{};
     var pooled = Batch{};
     probe.forEach(100, &direct, batchBody, batchDone);
-    pool.forEach(100, &pooled, batchBody, batchDone);
+    pool.forEach(100, .{ .context = @ptrCast(&pooled), .function = &bodyRaw }, .{ .context = @ptrCast(&pooled), .function = &batchDoneRaw });
     var posted = Job{};
-    try pool.submit(2, &posted, jobDone);
+    try pool.submit(2, .{ .context = @ptrCast(&posted), .function = &jobDoneRaw });
     probe.jobsWait();
     for ([_]*Batch{ &direct, &pooled }) |batch| {
         try expect(batch.items.load(.seq_cst) == 100 and batch.finished.load(.seq_cst) == 1);
