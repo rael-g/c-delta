@@ -1,0 +1,189 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+
+namespace Std;
+
+/// <summary>The first member of a cell of C callbacks, which the projections make.</summary>
+public unsafe struct CallbackHeader
+{
+    internal void* _next;
+    internal IAllocator _allocator;
+    internal delegate*<void*, void> _release;
+}
+
+internal struct DelegateWords
+{
+    public nint Function;
+    public nint Address;
+    public ulong Generation;
+}
+
+internal struct ContextWords
+{
+    public nint First;
+    public ulong Second;
+}
+
+/// <summary>The memory of the callbacks a C library keeps, used by the projections.</summary>
+public static unsafe class CallbackCells
+{
+    private const ulong CellMark = 0xCE11_CE11_CE11_CE10;
+
+    /// <summary>Returns a zeroed cell of <c>T</c>, whose first member is a <c>CallbackHeader</c>; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public static ref T Allocate<T>(IAllocator allocator) where T : struct
+    {
+        ref T cell = ref Mem.AllocSpan<T>(allocator, 1)[0];
+        cell = default;
+        ref CallbackHeader header = ref Unsafe.As<T, CallbackHeader>(ref cell);
+        header._allocator = allocator;
+        header._release = &ReleaseCell<T>;
+        return ref cell;
+    }
+
+    /// <summary>Gives a cell back to its allocator; a null cell does nothing.</summary>
+    public static void Free(void* cell)
+    {
+        if (cell != null)
+        {
+            Unsafe.AsRef<CallbackHeader>(cell)._release(cell);
+        }
+    }
+
+    /// <summary>Puts <c>cell</c> at the front of the chain <c>head</c>.</summary>
+    public static void Chain(ref void* head, void* cell)
+    {
+        if (cell == null)
+        {
+            return;
+        }
+
+        void* last = cell;
+        while (Unsafe.AsRef<CallbackHeader>(last)._next != null)
+        {
+            last = Unsafe.AsRef<CallbackHeader>(last)._next;
+        }
+
+        Unsafe.AsRef<CallbackHeader>(last)._next = head;
+        head = cell;
+    }
+
+    /// <summary>Frees every cell of the chain <c>head</c> and empties it.</summary>
+    public static void FreeChain(ref void* head)
+    {
+        void* cell = head;
+        head = null;
+        while (cell != null)
+        {
+            void* next = Unsafe.AsRef<CallbackHeader>(cell)._next;
+            Free(cell);
+            cell = next;
+        }
+    }
+
+    /// <summary>Returns the two words a delegate keeps in place of a handle.</summary>
+    public static Handle<CallbackHeader> Pair(void* first, void* second)
+    {
+        Handle<CallbackHeader> pair = default;
+        ref ContextWords words = ref Unsafe.As<Handle<CallbackHeader>, ContextWords>(ref pair);
+        words.First = (nint)first;
+        words.Second = (ulong)(nuint)second;
+        return pair;
+    }
+
+    /// <summary>Returns the context of the delegate that owns <c>cell</c>, which <c>Release</c> frees.</summary>
+    public static Handle<CallbackHeader> Owning(void* cell)
+    {
+        Handle<CallbackHeader> pair = default;
+        ref ContextWords words = ref Unsafe.As<Handle<CallbackHeader>, ContextWords>(ref pair);
+        words.First = (nint)cell;
+        words.Second = CellMark;
+        return pair;
+    }
+
+    /// <summary>Returns the first word of <c>pair</c>.</summary>
+    public static void* First(Handle<CallbackHeader> pair) => (void*)Unsafe.As<Handle<CallbackHeader>, ContextWords>(ref pair).First;
+
+    /// <summary>Returns the second word of <c>pair</c>.</summary>
+    public static void* Second(Handle<CallbackHeader> pair) => (void*)(nuint)Unsafe.As<Handle<CallbackHeader>, ContextWords>(ref pair).Second;
+
+    /// <summary>Frees the cell of a delegate that owns one and returns whether it did.</summary>
+    public static bool Release<TDelegate>(TDelegate value)
+    {
+        ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
+        if (words.Generation != CellMark)
+        {
+            return false;
+        }
+
+        Free((void*)words.Address);
+        return true;
+    }
+
+    private static void ReleaseCell<T>(void* cell) where T : struct
+    {
+        ref T held = ref Unsafe.AsRef<T>(cell);
+        IAllocator allocator = Unsafe.As<T, CallbackHeader>(ref held)._allocator;
+        Mem.FreeSpan<T>(allocator, MemoryMarshal.CreateSpan(ref held, 1));
+    }
+}
+
+static unsafe class CallbackCellsTests
+{
+    private struct Cell
+    {
+        public CallbackHeader Header;
+        public int Value;
+    }
+
+    [Test]
+    static Result ACellGoesBackToItsAllocator()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 2);
+        ref Cell cell = ref CallbackCells.Allocate<Cell>(Interface<IAllocator>.Of(ref counting));
+        cell.Value = 7;
+        CallbackCells.Free(Unsafe.AsPointer(ref cell));
+        return Assert.Equal(1, counting.Allocations);
+    }
+
+    [Test]
+    static Result AChainFreesEveryCell()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 2);
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
+        void* head = null;
+        CallbackCells.Chain(ref head, Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(allocator)));
+        CallbackCells.Chain(ref head, Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(allocator)));
+        CallbackCells.FreeChain(ref head);
+        return Assert.True(head == null);
+    }
+
+    [Test(Panics = "out of memory")]
+    static void AllocatingPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 0);
+        _ = CallbackCells.Allocate<Cell>(Interface<IAllocator>.Of(ref failing));
+    }
+
+    [Test]
+    static Result APairKeepsBothWords()
+    {
+        int first = 0;
+        int second = 0;
+        Handle<CallbackHeader> pair = CallbackCells.Pair(&first, &second);
+        Assert.True(CallbackCells.First(pair) == &first).Try();
+        return Assert.True(CallbackCells.Second(pair) == &second);
+    }
+
+    [Test]
+    static Result OnlyADelegateThatOwnsACellIsReleased()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 1);
+        Action plain = () => { };
+        Assert.False(CallbackCells.Release(plain)).Try();
+        void* cell = Unsafe.AsPointer(ref CallbackCells.Allocate<Cell>(Interface<IAllocator>.Of(ref counting)));
+        Handle<CallbackHeader> owning = CallbackCells.Owning(cell);
+        Action owner = () => _ = owning;
+        return Assert.True(CallbackCells.Release(owner));
+    }
+}

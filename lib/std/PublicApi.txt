@@ -321,6 +321,8 @@ public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrAddDefaul
 public ref TValue Std.Dictionary<TKey, TValue, TComparer>.GetValueRefOrNullRef(TKey key)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrAddDefault(TKey key, out bool exists)
 public ref TValue Std.Dictionary<TKey, TValue>.GetValueRefOrNullRef(TKey key)
+public static CDelta.Handle<Std.CallbackHeader> Std.CallbackCells.Owning(void* cell)
+public static CDelta.Handle<Std.CallbackHeader> Std.CallbackCells.Pair(void* first, void* second)
 public static CDelta.IAllocator Std.Heap.C { get; }
 public static CDelta.IAllocator Std.Heap.General { get; }
 public static CDelta.IAllocator Std.Heap.Page { get; }
@@ -388,6 +390,7 @@ public static System.Span<T> Std.Mem.AllocSpan<T>(CDelta.IAllocator allocator, i
 public static System.Span<T> Std.Mem.Dupe<T>(CDelta.IAllocator allocator, System.ReadOnlySpan<T> source)
 public static System.Span<TElement> Std.CInterop.Flexible<TStruct, TElement>(ref TStruct value, int length) where TStruct : unmanaged where TElement : unmanaged
 public static bool Std.Ascii.EqualsIgnoreCase(System.ReadOnlySpan<byte> left, System.ReadOnlySpan<byte> right)
+public static bool Std.CallbackCells.Release<TDelegate>(TDelegate value)
 public static bool Std.Directory.Exists(string path)
 public static bool Std.File.Exists(string path)
 public static bool Std.Mem.EndsWith<T>(this System.ReadOnlySpan<T> span, System.ReadOnlySpan<T> value)
@@ -403,6 +406,7 @@ public static bool Std.Text.extension(System.Text.Rune).IsWhiteSpace(System.Text
 public static class Std.Ascii
 public static class Std.Assert
 public static class Std.CInterop
+public static class Std.CallbackCells
 public static class Std.Checked
 public static class Std.Console
 public static class Std.Debug
@@ -432,6 +436,7 @@ public static int Std.SHA256.HashData(System.ReadOnlySpan<byte> source, System.S
 public static int Std.SHA384.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
 public static int Std.SHA512.HashData(System.ReadOnlySpan<byte> source, System.Span<byte> destination)
 public static int Std.Text.extension(string).CompareOrdinal(string a, string b)
+public static ref T Std.CallbackCells.Allocate<T>(CDelta.IAllocator allocator) where T : struct
 public static ref int Std.CInterop.Errno()
 public static string Std.Fmt.extension(string).Format(CDelta.IAllocator allocator, ref Std.AllocatorHandler handler)
 public static string Std.Path.Combine(CDelta.IAllocator allocator, string path1, string path2)
@@ -441,6 +446,9 @@ public static string Std.Path.GetFileNameWithoutExtension(string path)
 public static string Std.Text.extension(string).Concat(CDelta.IAllocator allocator, params System.ReadOnlySpan<string> values)
 public static string? Std.Environment.GetEnvironmentVariable(CDelta.IAllocator allocator, string variable)
 public static string? Std.Path.GetDirectoryName(string path)
+public static void Std.CallbackCells.Chain(ref void* head, void* cell)
+public static void Std.CallbackCells.Free(void* cell)
+public static void Std.CallbackCells.FreeChain(ref void* head)
 public static void Std.Console.Write(System.ReadOnlySpan<byte> value)
 public static void Std.Console.Write(ref Std.ConsoleHandler handler)
 public static void Std.Console.WriteLine()
@@ -455,6 +463,8 @@ public static void Std.Mem.FreeSpan<T>(CDelta.IAllocator allocator, System.ReadO
 public static void Std.Mem.Set<T>(System.Span<T> destination, T value)
 public static void Std.Mem.Swap<T>(ref T a, ref T b)
 public static void Std.Process.Exit(int code)
+public static void* Std.CallbackCells.First(CDelta.Handle<Std.CallbackHeader> pair)
+public static void* Std.CallbackCells.Second(CDelta.Handle<Std.CallbackHeader> pair)
 public string Std.DirectoryEntry.Name
 public string Std.ProcessStartInfo.FileName
 public string Std.TempDir.Path { get; }
@@ -472,6 +482,7 @@ public struct Std.BufferedReader<T> where T : Std.IReader : interface Std.IReade
 public struct Std.BufferedWriter<T> where T : Std.IWriter : interface Std.IWriter
 public struct Std.CAllocator : interface CDelta.IAllocator
 public struct Std.CString
+public struct Std.CallbackHeader
 public struct Std.ConsoleHandler
 public struct Std.DebugAllocator : interface CDelta.IAllocator, interface System.IDisposable
 public struct Std.DebugHandler
