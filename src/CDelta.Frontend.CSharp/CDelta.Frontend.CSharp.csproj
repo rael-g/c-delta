@@ -11,6 +11,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\lib\record-support\StringBuilder.csz" LogicalName="RecordSupport.csz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\CDelta.Ir\CDelta.Ir.csproj" />
     <ProjectReference Include="..\CDelta.Diagnostics\CDelta.Diagnostics.csproj" />
     <ProjectReference Include="..\CDelta.Frontend.CSharp.Rules\CDelta.Frontend.CSharp.Rules.csproj" />

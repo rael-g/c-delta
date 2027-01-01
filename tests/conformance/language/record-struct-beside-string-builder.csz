@@ -1,0 +1,16 @@
+using System;
+using System.Text;
+using Std;
+
+internal record struct Point(int X);
+
+internal static class Program
+{
+    private static void Main()
+    {
+        var text = new StringBuilder(Heap.C);
+        text.Append($"{new Point(1)}");
+        Console.WriteLine(text.AsString());
+        text.Dispose();
+    }
+}

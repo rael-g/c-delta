@@ -8,6 +8,8 @@ namespace CDelta.Frontend.CSharp;
 
 internal sealed class RecordMembers(CSharpFrontend frontend)
 {
+    private const string PrintMembersName = "PrintMembers";
+    private const string RuneName = "System.Text.Rune";
     private const string TextContractName = "Std.IRecordText";
     private const string TextHelperName = "Std.RecordText";
     private const string TextContractMethod = "Write";
@@ -36,6 +38,60 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
 
     public static IMethodSymbol? DeclaredOverride(INamedTypeSymbol type, string name) =>
         type.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(method => method is { IsOverride: true, IsImplicitlyDeclared: false, Parameters.Length: 0 });
+
+    private static IMethodSymbol? DeclaredPrintMembers(INamedTypeSymbol type) =>
+        type.GetMembers(PrintMembersName).OfType<IMethodSymbol>().FirstOrDefault(method =>
+            method is { IsImplicitlyDeclared: false, ReturnType.SpecialType: SpecialType.System_Boolean, Parameters.Length: 1 }
+            && CompilationFactory.IsRecordSupport(method.Parameters[0].Type));
+
+    public Body LowerAppend(FunctionId function, IMethodSymbol append)
+    {
+        Module module = frontend.Module;
+        FunctionDecl declaration = module.Functions[function.Index];
+        SourceSpan span = declaration.Span;
+        var body = new Body();
+        var builder = new FunctionBuilder(module, body);
+        var parameters = new List<LocalId>();
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[declaration.Params.Start + i];
+            parameters.Add(builder.NewLocal(module.Text(parameter.Name), parameter.Type, LocalKind.Param, span));
+        }
+
+        builder.SetBlock(builder.NewBlock());
+        IMethodSymbol member = TextHelper(TextMemberMethod);
+        TypeId sink = frontend.Types.ParameterType(member.Parameters[0], member.Locations[0]);
+        OperandId word = builder.Copy(builder.Project(builder.DerefPlace(parameters[0]), ProjectionKind.Field, 0));
+        TypeId pointer = module.Types[sink.Index].Kind == TypeKind.Ptr ? sink : frontend.Builder.Pointer(sink, TypeFlags.None);
+        OperandId target = Temporary(builder, pointer, builder.Cast(CastKind.IntPtr, ArithMode.Default, word, pointer), span);
+        OperandId value = builder.Copy(builder.LocalPlace(parameters[1]));
+        if (append.Parameters[0].Type.SpecialType == SpecialType.System_Char)
+        {
+            value = AsRune(builder, value, span);
+        }
+
+        builder.CallStatement(
+            builder.CallDirect(
+                frontend.Declare(member),
+                [target, builder.Const(frontend.Builder.BytesConstant(frontend.Types.Map(member.Parameters[1].Type, member.Locations[0]), [])), value],
+                [IrTyper.OfOperand(module, body, value)]),
+            span);
+        builder.Return(builder.Copy(builder.DerefPlace(parameters[0])), span);
+        return body;
+    }
+
+    private OperandId AsRune(FunctionBuilder builder, OperandId character, SourceSpan span)
+    {
+        INamedTypeSymbol rune = frontend.Compilation.GetTypeByMetadataName(RuneName)!;
+        LocalId encoded = builder.NewLocal(null, frontend.Types.Map(rune, Location.None), LocalKind.Temp, span);
+        TypeId integer = frontend.Builder.Primitive(TypeKind.I32);
+        OperandId scalar = Temporary(builder, integer, builder.Cast(CastKind.IntInt, ArithMode.Wrap, character, integer), span);
+        builder.Assign(builder.Project(builder.LocalPlace(encoded), ProjectionKind.Field, 0), builder.Use(scalar), span);
+        return builder.Copy(builder.LocalPlace(encoded));
+    }
+
+    private IMethodSymbol TextHelper(string method) =>
+        frontend.Compilation.GetTypeByMetadataName(TextHelperName)!.GetMembers(method).OfType<IMethodSymbol>().Single();
 
     public bool Owns(FunctionId function) => _texts.ContainsKey(function);
 
@@ -177,6 +233,12 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
             return body;
         }
 
+        if (DeclaredPrintMembers(type) is { } print)
+        {
+            CallPrintMembers(builder, self, sink, print, type.Name, literal, Call, span);
+            return body;
+        }
+
         List<ISymbol> shownMembers = [.. type.GetMembers().Where(IsShown)];
         for (int i = 0; i < shownMembers.Count; i++)
         {
@@ -192,7 +254,40 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
         return body;
     }
 
-    private OperandId CallOnSelf(FunctionBuilder builder, LocalId self, IMethodSymbol method, SourceSpan span)
+    private void CallPrintMembers(
+        FunctionBuilder builder,
+        LocalId self,
+        LocalId sink,
+        IMethodSymbol print,
+        string name,
+        IMethodSymbol literal,
+        Action<IMethodSymbol, IReadOnlyList<TypeId>, string, OperandId?> call,
+        SourceSpan span)
+    {
+        Module module = frontend.Module;
+        Location location = print.Locations[0];
+        ITypeSymbol builderType = print.Parameters[0].Type;
+        LocalId text = builder.NewLocal(null, frontend.Types.Map(builderType, location), LocalKind.Temp, span);
+        TypeId integer = frontend.Builder.Primitive(TypeKind.ISize);
+        OperandId word = Temporary(builder, integer, builder.Cast(CastKind.PtrInt, ArithMode.Default, builder.Copy(builder.LocalPlace(sink)), integer), span);
+        builder.Assign(builder.Project(builder.LocalPlace(text), ProjectionKind.Field, 0), builder.Use(word), span);
+        call(literal, [], name + " { ", null);
+        OperandId printed = CallOnSelf(builder, self, print, span, builder.Copy(builder.LocalPlace(text)));
+        BlockId some = builder.NewBlock();
+        BlockId none = builder.NewBlock();
+        BlockId done = builder.NewBlock();
+        builder.Branch(printed, some, none, span);
+        builder.SetBlock(some);
+        call(literal, [], " }", null);
+        builder.Goto(done, span);
+        builder.SetBlock(none);
+        call(literal, [], "}", null);
+        builder.Goto(done, span);
+        builder.SetBlock(done);
+        builder.Return(OperandId.None, span);
+    }
+
+    private OperandId CallOnSelf(FunctionBuilder builder, LocalId self, IMethodSymbol method, SourceSpan span, params OperandId[] arguments)
     {
         Module module = frontend.Module;
         Location location = method.Locations.FirstOrDefault() ?? Location.None;
@@ -202,7 +297,7 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
         OperandId address = Temporary(builder, receiver, builder.Addr(builder.DerefPlace(self), mutable), span);
         List<TypeId> typeArguments = [.. TypeMapper.AllTypeParameters(method.ContainingType).Select(parameter => frontend.Types.Map(parameter, location))];
         TypeId result = frontend.Types.Map(method.ReturnType, location);
-        return Temporary(builder, result, builder.CallDirect(callee, [address], typeArguments), span);
+        return Temporary(builder, result, builder.CallDirect(callee, [address, .. arguments], typeArguments), span);
     }
 
     private static bool IsShown(ISymbol member) => member switch

@@ -52,7 +52,7 @@ properties, indexers, operators and conversions, are kept as in C# (D379, D392).
 
 | Feature | Status |
 |---|---|
-| `struct`, `readonly struct`, `ref struct`, `record struct`, `readonly record struct` | Kept; a record struct generates its constructor, properties, equality, hash, `with`, `Deconstruct` and text as in C# (D385) |
+| `struct`, `readonly struct`, `ref struct`, `record struct`, `readonly record struct` | Kept; a record struct generates its constructor, properties, equality, hash, `with`, `Deconstruct` and text as in C# (D385). A declared `PrintMembers(System.Text.StringBuilder)` replaces the generated one; that builder exists only for it and takes `Append` of a `string`, a `char` or a value. Beside `using Std;` the name `StringBuilder` is `Std.StringBuilder`, except in a package declaring a `PrintMembers`, which writes `System.Text.StringBuilder` in full |
 | `static class` | Kept: a module of functions and globals, never instantiated |
 | Other `class` declarations | Removed. `CD1001` |
 | Classes deriving from `System.Attribute` | Kept: they exist only as compile-time metadata |

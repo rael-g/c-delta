@@ -359,6 +359,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             return ComparerBodies.Lower(Module, function, member);
         }
 
+        if (_symbols[function.Index] is { Name: "Append" } append && CompilationFactory.IsRecordSupport(append))
+        {
+            return Records.LowerAppend(function, append);
+        }
+
         if (_symbols[function.Index] is { } generated && RecordMembers.IsGenerated(generated))
         {
             Body? body = Records.Lower(function, generated);
@@ -1349,7 +1354,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
                 Builder.ExtendAttributes(IdRange.Empty, _types.AttributesOf(parameter))));
         }
 
-        var origin = Origin.FromSource(module.Intern(Language));
+        Origin origin = CompilationFactory.IsRecordSupport(method) ? Origin.Synthetic : Origin.FromSource(module.Intern(Language));
         LinkageKind linkage = LinkageKind.Internal;
         string? exportName = null;
         if (ExportAttributeOf(method) is not null)
