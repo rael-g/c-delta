@@ -224,12 +224,15 @@ var count = Count(items, x => x > threshold);
   the programmer's responsibility.
 - A lambda that captures one variable, a `Handle<T>` not written after the capture, holds a copy of
   the handle in its context instead of pointing to the frame, so it may outlive the function and be
-  stored anywhere ([memory.md](memory.md#handles)). Writing a captured handle after the capture,
-  or capturing anything with it, is `CD2002`; state the lambda needs beside the handle goes in the
-  struct the handle reaches.
-- A lambda or a method passed to a C callback that C keeps past the call, by its `ann.context`
-  scope, must outlive the call: it captures nothing or one `Handle<T>`, as above, and any other
-  capture is `CD2002` ([Delegates of C callbacks](#delegates-of-c-callbacks)).
+  stored anywhere ([memory.md](memory.md#handles)). A lambda that writes a captured handle after the
+  capture, or captures anything with it, points to the frame as any capturing lambda and must not
+  outlive the function; state a stored lambda needs beside the handle goes in the struct the handle
+  reaches.
+- A lambda or a method passed to a delegate parameter marked `[Stored]`, which the callee keeps past
+  the call, must outlive the call: it captures nothing or one `Handle<T>`, as above, and any other
+  capture is `CD2002`. The projection marks every callback C keeps past the call
+  ([Delegates of C callbacks](#delegates-of-c-callbacks)), and any function may mark a parameter it
+  keeps.
 - In C#, each iteration of a loop has its own copy of a variable declared in the loop body,
   including the `foreach` variable, so lambdas made in different iterations see different
   variables. CΔ keeps one frame per call, so it rejects what would differ (`CD2009`): a lambda
