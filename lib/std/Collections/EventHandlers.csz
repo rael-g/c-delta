@@ -198,3 +198,240 @@ internal static unsafe class EventStorage
         return first.Function == second.Function && first.Context == second.Context && first.Word == second.Word;
     }
 }
+
+[Handled]
+internal struct HandlerTrace
+{
+    public long Digits;
+
+    public void One() => Digits = Digits * 10 + 1;
+
+    public void Two() => Digits = Digits * 10 + 2;
+}
+
+static unsafe class EventHandlersTests
+{
+    private struct LiveBlocks : IAllocator
+    {
+        public int Live;
+
+        public Result<Span<byte>> Alloc(nuint size, nuint alignment)
+        {
+            Live++;
+            return Testing.Allocator.Alloc(size, alignment);
+        }
+
+        public Result<Span<byte>> Resize(Span<byte> memory, nuint size, nuint alignment) => Testing.Allocator.Resize(memory, size, alignment);
+
+        public void Free(ReadOnlySpan<byte> memory)
+        {
+            Live--;
+            Testing.Allocator.Free(memory);
+        }
+    }
+
+    private struct Source
+    {
+        public event Action Fired;
+        public event Func<int, int> Asked;
+
+        public Source(IAllocator allocator)
+        {
+            Fired = new EventHandlers<Action>(allocator);
+            Asked = new EventHandlers<Func<int, int>>(allocator);
+        }
+
+        public void Fire() => Fired();
+
+        public int Ask(int value) => Asked(value);
+
+        public void Dispose()
+        {
+            Fired.Dispose();
+            Asked.Dispose();
+        }
+    }
+
+    private static class Reentrant
+    {
+        public static event Action Changing;
+        public static event Action Closing;
+        public static long Digits;
+        public static LiveBlocks Blocks;
+        public static int LiveInsideHandler;
+
+        public static void Open()
+        {
+            Changing = new EventHandlers<Action>(Testing.Allocator);
+        }
+
+        public static void OpenClosing()
+        {
+            Closing = new EventHandlers<Action>(Interface<IAllocator>.Of(ref Blocks));
+        }
+
+        public static void Fire() => Changing();
+
+        public static void Close() => Closing();
+
+        public static void Drop() => Changing.Dispose();
+
+        public static void Swap()
+        {
+            Digits = Digits * 10 + 1;
+            Changing -= Swap;
+            Changing -= Removed;
+            Changing += Added;
+        }
+
+        public static void Removed() => Digits = Digits * 10 + 2;
+
+        public static void Added() => Digits = Digits * 10 + 3;
+
+        public static void DisposeFromInside()
+        {
+            Closing.Dispose();
+            LiveInsideHandler = Blocks.Live;
+        }
+
+        public static void After() => Digits = Digits * 10 + 4;
+    }
+
+    private static int Twice(int value) => value * 2;
+
+    private static int Next(int value) => value + 1;
+
+    private static void Nothing()
+    {
+    }
+
+    private static Action AppendOne(Handle<HandlerTrace> trace) => () => trace.One();
+
+    private static Action AppendTwo(Handle<HandlerTrace> trace) => () => trace.Two();
+
+    [Test]
+    static Result HandlersRunInTheOrderTheyWereAddedAndRemoveTakesTheLast()
+    {
+        var traces = new Pool<HandlerTrace>(Testing.Allocator);
+        Handle<HandlerTrace> trace = traces.Add(default);
+        var source = new Source(Testing.Allocator);
+        source.Fired += AppendOne(trace);
+        source.Fired += AppendTwo(trace);
+        source.Fired += AppendOne(trace);
+        source.Fire();
+        Assert.Equal(121L, trace.Digits).Try();
+        source.Fired -= AppendOne(trace);
+        source.Fire();
+        Assert.Equal(12112L, trace.Digits).Try();
+        source.Dispose();
+        traces.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result RemoveTellsApartTheSameLambdaOverTwoHandles()
+    {
+        var traces = new Pool<HandlerTrace>(Testing.Allocator);
+        Handle<HandlerTrace> first = traces.Add(default);
+        Handle<HandlerTrace> second = traces.Add(default);
+        var source = new Source(Testing.Allocator);
+        source.Fired += AppendOne(first);
+        source.Fired -= AppendOne(second);
+        source.Fired -= AppendTwo(first);
+        source.Fire();
+        Assert.Equal(1L, first.Digits).Try();
+        source.Fired -= AppendOne(first);
+        source.Fire();
+        Assert.Equal(1L, first.Digits).Try();
+        source.Dispose();
+        traces.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result TheLastHandlerGivesTheResult()
+    {
+        var source = new Source(Testing.Allocator);
+        Assert.Equal(0, source.Ask(5)).Try();
+        source.Asked += Next;
+        source.Asked += Twice;
+        Assert.Equal(10, source.Ask(5)).Try();
+        source.Asked -= Twice;
+        Assert.Equal(6, source.Ask(5)).Try();
+        source.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result ChangesMadeByAHandlerTakeEffectOnTheNextInvocation()
+    {
+        Reentrant.Open();
+        Reentrant.Changing += Reentrant.Swap;
+        Reentrant.Changing += Reentrant.Removed;
+        Reentrant.Fire();
+        Assert.Equal(12L, Reentrant.Digits).Try();
+        Reentrant.Fire();
+        Assert.Equal(123L, Reentrant.Digits).Try();
+        Reentrant.Drop();
+        return default;
+    }
+
+    [Test]
+    static Result DisposingFromAHandlerFreesAfterTheLastHandler()
+    {
+        Reentrant.OpenClosing();
+        Reentrant.Closing += Reentrant.DisposeFromInside;
+        Reentrant.Closing += Reentrant.After;
+        Reentrant.Close();
+        Assert.True(Reentrant.LiveInsideHandler > 0).Try();
+        Assert.Equal(4L, Reentrant.Digits).Try();
+        return Assert.Equal(0, Reentrant.Blocks.Live);
+    }
+
+    [Test]
+    static Result DisposeGivesEveryBlockBack()
+    {
+        var blocks = new LiveBlocks();
+        var handlers = new EventHandlers<Action>(Interface<IAllocator>.Of(ref blocks));
+        Assert.True(blocks.Live > 0).Try();
+        handlers.Dispose();
+        Assert.Equal(0, blocks.Live).Try();
+        Action owner = new EventHandlers<Action>(Interface<IAllocator>.Of(ref blocks));
+        owner();
+        owner.Dispose();
+        return Assert.Equal(0, blocks.Live);
+    }
+
+    [Test]
+    static Result AddingNullAddsNothing()
+    {
+        var source = new Source(Testing.Allocator);
+        Action none = null;
+        source.Fired += none;
+        source.Fire();
+        source.Dispose();
+        return default;
+    }
+
+    [Test(Panics = "event has no handlers")]
+    static void AddingToAnEventWithoutHandlersPanics()
+    {
+        var source = new Source();
+        source.Fired += Nothing;
+    }
+
+    [Test(Panics = "out of memory")]
+    static void MakingPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 0);
+        _ = new EventHandlers<Action>(Interface<IAllocator>.Of(ref failing));
+    }
+
+    [Test(Panics = "out of memory")]
+    static void AddingPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 2);
+        var source = new Source(Interface<IAllocator>.Of(ref failing));
+        source.Fired += Nothing;
+    }
+}

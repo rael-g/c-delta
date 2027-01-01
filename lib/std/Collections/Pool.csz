@@ -550,6 +550,17 @@ static unsafe class PoolTests
         return default;
     }
 
+    [Test]
+    static Result TryEnsureCapacityRefusesMoreBytesThanABlockHolds()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 1);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
+        Assert.True(pool.TryEnsureCapacity(int.MaxValue).IsError).Try();
+        Assert.Equal(0, counting.Allocations).Try();
+        pool.Dispose();
+        return default;
+    }
+
     [Test(Panics = "out of memory")]
     static void EnsureCapacityPanicsWhenMemoryRunsOut()
     {
