@@ -1,0 +1,22 @@
+using System;
+using Std;
+
+[Handled]
+struct Enemy
+{
+    public int Health;
+
+    public void Heal() => Health++;
+}
+
+static class Program
+{
+    static int Main()
+    {
+        using var pool = new Pool<Enemy>(Heap.C);
+        Handle<Enemy> boss = pool.Add(default);
+        Action heal = boss.Heal;
+        heal();
+        return 0;
+    }
+}

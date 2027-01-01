@@ -61,7 +61,8 @@ static class Program
                 total = total * 4 + (int)parameter.Passing;
                 listed += parameter.Attributes.Length * 100000;
                 foreach (var attribute in parameter.Attributes)
-                    listed += attribute.Arguments[0].Value<int>() * 10000;
+                    if (attribute.Arguments.Length == 1)
+                        listed += attribute.Arguments[0].Value<int>() * 10000;
             }
         }
 
@@ -72,5 +73,5 @@ static class Program
 
     public static readonly int Passed = Parameters();
 
-    static int Main() => Colored == 13024 && Passed == 150000 + 428 ? 42 : 1;
+    static int Main() => Colored == 13024 && Passed == 250000 + 428 ? 42 : 1;
 }

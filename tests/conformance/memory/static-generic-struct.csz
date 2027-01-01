@@ -1,0 +1,30 @@
+using Std;
+
+struct Holder<T>
+{
+    public int? Maybe;
+    public T Plain;
+    public int Count;
+}
+
+static class Program
+{
+    static List<int> s_list;
+    static Dictionary<int, long> s_map;
+    static Pool<long> s_pool;
+    static Holder<int> s_holder;
+    static List<int>? s_maybe;
+
+    static int Main()
+    {
+        if (s_list.Count != 0 || s_map.Count != 0 || s_pool.Count != 0)
+            return 1;
+        if (s_holder.Maybe.HasValue || s_holder.Plain != 0 || s_holder.Count != 0 || s_maybe.HasValue)
+            return 2;
+        s_list = new List<int>(Heap.C);
+        s_list.Add(42);
+        int result = s_list[0];
+        s_list.Dispose();
+        return result;
+    }
+}

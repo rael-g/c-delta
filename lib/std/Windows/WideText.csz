@@ -24,13 +24,21 @@ internal static class WideText
     private const int SurrogateBits = 10;
     private const int SurrogatePayload = 0x3FF;
 
-    public static Result<int, IoError> Terminate(string text, Span<ushort> buffer)
+    public static Result<Void, IoError> Validate(string text)
     {
         ReadOnlySpan<byte> bytes = text;
         if (bytes.IndexOf((byte)0) >= 0)
         {
             return IoError.InvalidName;
         }
+
+        return default;
+    }
+
+    public static Result<int, IoError> Terminate(string text, Span<ushort> buffer)
+    {
+        Validate(text).Try();
+        ReadOnlySpan<byte> bytes = text;
 
         int length = 0;
         int at = 0;

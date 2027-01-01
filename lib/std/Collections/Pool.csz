@@ -131,6 +131,22 @@ public unsafe struct Pool<T> : IDisposable
             Storage.OutOfMemory();
         }
 
+        return Occupy(item);
+    }
+
+    /// <summary>Puts <c>item</c> in a free slot without allocating and returns its handle, or returns <c>CapacityExceeded</c>.</summary>
+    public Result<Handle<T>, CollectionError> AddWithinCapacity(T item)
+    {
+        if (_free == null)
+        {
+            return CollectionError.CapacityExceeded;
+        }
+
+        return Occupy(item);
+    }
+
+    private Handle<T> Occupy(T item)
+    {
         byte* slot = _free;
         _free = *(byte**)slot;
         ulong generation = *PoolSlot.Generation(slot) + 1;
@@ -485,6 +501,28 @@ static unsafe class PoolTests
             _ = pool.Add(i);
         }
 
+        Assert.Equal(allocations, counting.Allocations).Try();
+        pool.Dispose();
+        return default;
+    }
+
+    [Test]
+    static Result AddWithinCapacityNeverAllocates()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 1);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
+        Assert.Error(CollectionError.CapacityExceeded, pool.AddWithinCapacity(1)).Try();
+        int reached = Assert.Ok(pool.EnsureCapacity(1)).Try();
+        int allocations = counting.Allocations;
+        Handle<long> first = Assert.Ok(pool.AddWithinCapacity(0)).Try();
+        for (int i = 1; i < reached; i++)
+        {
+            _ = Assert.Ok(pool.AddWithinCapacity(i)).Try();
+        }
+
+        Assert.Error(CollectionError.CapacityExceeded, pool.AddWithinCapacity(reached)).Try();
+        Assert.Equal(reached, pool.Count).Try();
+        Assert.True(pool.Contains(first)).Try();
         Assert.Equal(allocations, counting.Allocations).Try();
         pool.Dispose();
         return default;

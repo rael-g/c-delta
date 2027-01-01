@@ -5,6 +5,9 @@ source 1 "$ROOT/tests/CDelta.Frontend.CSharp.Tests/Golden/Lowering/hello.csz" "h
 package 0 "Golden"
 package 1 "CDelta.Corelib"
 
+struct "CDelta.Corelib::System.Runtime.InteropServices.DllImportAttribute" name "System.Runtime.InteropServices.DllImportAttribute" layout c origin source(csharp) @0:0:0 {
+}
+
 #[cdelta.EntryPoint]
 fn Program.Main() -> i32 origin source(csharp) @1:6:16 {
   local %0: ptr<u8> nullable many temp
@@ -17,4 +20,5 @@ bb0:
   return const i32 0  @1:9:16
 }
 
+#[cs.System.Runtime.InteropServices.DllImportAttribute : struct "CDelta.Corelib::System.Runtime.InteropServices.DllImportAttribute"(slice<u8> const bytes "c")]
 fn "Program.puts(System.Byte*)" name "Program.puts"(text: ptr<u8> nullable many) -> i32 extern origin clibrary("c", "puts") @1:4:23

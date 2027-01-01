@@ -517,7 +517,7 @@ Attribute  name (namespaced: cs.Obsolete, cdelta.Export, ann.out, proj.cs.name),
            arguments (positional and named constants)
 ```
 
-The type is present when the attribute class is declared outside the corelib: a `struct` with no
+The type is present on an application reflection lists: a `struct` with no
 fields named by the class, with the attribute's type arguments, which comptime reflection reads as
 `AttributeInfo.Type`. It is printed after the name: `#[cs.Game.OnAttribute : struct
 Game.OnAttribute<struct Game.Hit>]`. The struct is never used as a value, so no backend emits it.

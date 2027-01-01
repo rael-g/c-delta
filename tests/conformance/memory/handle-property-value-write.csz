@@ -1,0 +1,29 @@
+using Std;
+
+struct Point
+{
+    public int X;
+}
+
+[Handled]
+struct Enemy
+{
+    private Point _position;
+
+    public Point Position
+    {
+        get => _position;
+        set => _position = value;
+    }
+}
+
+static class Program
+{
+    static int Main()
+    {
+        using var pool = new Pool<Enemy>(Heap.C);
+        Handle<Enemy> boss = pool.Add(default);
+        boss.Position.X = 1;
+        return 0;
+    }
+}

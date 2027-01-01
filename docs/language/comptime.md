@@ -222,9 +222,8 @@ field per member struct in declaration order, named by the struct's `Name` and a
 the payload; its `Members` give each member's `Name` and, as `Value`, its tag, in the same order, so
 the member held is the one whose `Value` equals `Tag`.
 
-`Attributes` lists the applications of attribute classes declared outside the corelib, in the
-program and its dependencies. Those of the corelib, such as `[Obsolete]`, `[Flags]`,
-`[StructLayout]` and CΔ's own, are read by the compiler and not listed. An attribute class is a
+`Attributes` lists the applications of attributes on the declaration, those of the corelib, such as
+`[Obsolete]`, `[Flags]`, `[StructLayout]`, `[Handled]` and CΔ's other own, included. An attribute class is a
 `TypeInfo` of kind `Struct` with no fields, never a value. `Is(typeof(A))` is `true` when the
 attribute's class is `A`, and `Is(typeof(On<>))` when it is any construction of the generic class
 `On<T>`; an attribute is recognized by its class, never by comparing its `Name`, which another

@@ -212,8 +212,8 @@ order, with the type declaration that encloses it.
 | `T*`, `ref T`, `in T` | `ptr<T>` with the matching flags; a `ref`, `in` or `out` parameter also has its mode |
 | method | `Function`; instance methods get `this` as the first parameter ([ir.md](ir.md#functions)) |
 | static field | `Global` |
-| attribute application | `Attribute` in the `cs.` namespace, or the owning namespace for CΔ attributes; for a class declared outside the corelib, with its type ([ir.md](ir.md#attributes)) |
-| attribute class declared outside the corelib | `Struct` with no fields, declared when an application is lowered |
+| attribute application | `Attribute` in the `cs.` namespace, or the owning namespace for CΔ attributes; an application reflection lists is in `cs.` with its class as type ([ir.md](ir.md#attributes)) |
+| attribute class | `Struct` with no fields, declared when an application is lowered |
 
 A symbol of a generated import stub is not lowered from Roslyn: its IR declaration, a struct, union,
 enum, function, global or the type of a field, is the one the C frontend read for its import set,

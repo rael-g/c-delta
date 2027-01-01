@@ -141,14 +141,17 @@ them, so that every access checks the generation:
 
 - A write through a member of a handle checks the generation when it writes, after its right side,
   so `boss.Health -= KillBoss()` panics if `KillBoss` removed the boss.
-- A `ref` taken from a member of a handle is not assigned to a `ref` local, nor passed to a `ref`
-  or `out` parameter (`CD2016`), since it would not be checked again.
+- A `ref` taken from a member of a handle is not assigned to a `ref` local, passed to a `ref` or
+  `out` parameter, returned by a member that returns by `ref` or `ref readonly`, nor iterated into a
+  `ref` loop variable (`CD2016`), since it would not be checked again. Passing it to an `in`
+  parameter is accepted.
 - A method called through a handle borrows the slot for the call; removing a borrowed slot, as a
   method that removes its own receiver, panics with `handle in use`.
 
 `pool.Contains(handle)` asks whether a handle is still live. A live slot never has generation 0,
 and a slot never moves: the pool grows by blocks, and a slot whose generation reaches its maximum
-is retired. After `Dispose`, on a target with virtual memory, the blocks are remapped to one shared
+is retired. `Dispose` panics with `handle in use` when a slot is borrowed, as a method called
+through a handle that disposes its own pool would leave it. After `Dispose`, on a target with virtual memory, the blocks are remapped to one shared
 read-only page of zeros, so a handle that outlived its pool reads generation 0 and panics; on any
 other target the blocks go to a cache that keeps their generations for later pools.
 

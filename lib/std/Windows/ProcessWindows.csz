@@ -26,6 +26,17 @@ public unsafe partial struct Process
     /// <summary>Starts the program of <c>startInfo</c> with <c>arguments</c>, searching <c>PATH</c> when the name has no separator; <c>allocator</c> is used only during the call.</summary>
     public static Result<Process, IoError> Start(IAllocator allocator, in ProcessStartInfo startInfo, ReadOnlySpan<string> arguments)
     {
+        WideText.Validate(startInfo.FileName).Try();
+        for (int i = 0; i < arguments.Length; i++)
+        {
+            WideText.Validate(arguments[i]).Try();
+        }
+
+        if (startInfo.WorkingDirectory is { } requested)
+        {
+            WideText.Validate(requested).Try();
+        }
+
         ReadOnlySpan<byte> file = startInfo.FileName;
         int capacity = Quoted(file.Length);
         for (int i = 0; i < arguments.Length; i++)
