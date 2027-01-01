@@ -21,6 +21,7 @@ internal struct ContextWords
 public static unsafe class CallbackCells
 {
     private const ulong CellMark = 0xCE11_CE11_CE11_CE10;
+    private const ulong CFunctionMark = 0xCF11_CF11_CF11_CF10;
 
     private static int _heldLock;
     private static void* _held;
@@ -153,6 +154,32 @@ public static unsafe class CallbackCells
         words.First = (nint)first;
         words.Second = (ulong)(nuint)second;
         return pair;
+    }
+
+    /// <summary>Keeps in <c>value</c>, which captures nothing, the C function C calls in its place.</summary>
+    public static TDelegate Bind<TDelegate>(TDelegate value, void* function)
+    {
+        ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
+        words.Context = (nint)function;
+        words.Word = CFunctionMark;
+        return value;
+    }
+
+    /// <summary>Returns the C function of a delegate that captures nothing, null for a null one; panics for any other.</summary>
+    public static void* Function<TDelegate>(TDelegate value)
+    {
+        ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
+        if (words.Function == 0)
+        {
+            return null;
+        }
+
+        if (words.Word != CFunctionMark)
+        {
+            throw Panic("callback captures"u8);
+        }
+
+        return (void*)words.Context;
     }
 
     /// <summary>Returns the context of the delegate that owns <c>cell</c>, which <c>Release</c> frees.</summary>

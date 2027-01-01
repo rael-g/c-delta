@@ -1,0 +1,42 @@
+using System;
+using Std;
+
+[CCallback(typeof(Bridge), nameof(Bridge.Trampoline))]
+public delegate void Visit(int value);
+
+internal static unsafe class Bridge
+{
+    internal static void Trampoline(Visit callback, void* context, int value) => callback(value + (context == null ? 1 : 0));
+}
+
+public static unsafe class Program
+{
+    static int Total;
+
+    static void Add(int value) => Total += value;
+
+    static void Call(Visit visit)
+    {
+        var raw = (delegate*<void*, int, void>)CallbackCells.Function(visit);
+        raw(null, 10);
+        visit(100);
+    }
+
+    static void Generic<T>(T value) where T : struct
+    {
+        Call(amount => Total += amount * Unsafe.SizeOf<T>());
+    }
+
+    public static void Main()
+    {
+        static void Local(int value) => Total += 2 * value;
+
+        Call(Add);
+        Call(Local);
+        Call(amount => Total += amount);
+        Generic(0);
+        Generic(0L);
+        Visit none = null!;
+        Console.WriteLine($"{Total} {CallbackCells.Function(none) == null}");
+    }
+}

@@ -2732,12 +2732,17 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             case IFlowAnonymousFunctionOperation flow:
                 function = LambdaFunction(flow, location, out FrameInfo? captured);
                 OperandId held = captured is null ? _f.Const(_builder.NullConstant(frontend.Closures.ContextType())) : ContextFor(flow.Symbol, span, location);
-                return Emit(closureType, _f.ClosureMake(function, held, NestedArguments(flow.Symbol, [], location)), span);
+                List<TypeId> arguments = NestedArguments(flow.Symbol, [], location);
+                OperandId made = Emit(closureType, _f.ClosureMake(function, held, arguments), span);
+                return captured is null ? WithCFunction(creation, made, function, arguments, span) : made;
             case IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } local:
                 IMethodSymbol referenced = local.Method.OriginalDefinition;
                 RegisterLocalFunction(referenced, location);
                 FunctionId nested = frontend.Closures.Lambda(referenced, string.Empty, location, null!);
-                return Emit(closureType, _f.ClosureMake(nested, ContextFor(referenced, span, location), NestedArguments(referenced, local.Method.TypeArguments, location)), span);
+                bool capturing = frontend.Closures.TryOuter(referenced, out _);
+                List<TypeId> nestedArguments = NestedArguments(referenced, local.Method.TypeArguments, location);
+                OperandId bound = Emit(closureType, _f.ClosureMake(nested, ContextFor(referenced, span, location), nestedArguments), span);
+                return capturing ? bound : WithCFunction(creation, bound, nested, nestedArguments, span);
             case IMethodReferenceOperation { Method: { IsStatic: true } staticMethod }:
                 function = frontend.Closures.Thunk(staticMethod, location);
                 break;
@@ -2746,7 +2751,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         OperandId context = _f.Const(_builder.NullConstant(frontend.Closures.ContextType()));
-        return Emit(closureType, _f.ClosureMake(function, context), span);
+        OperandId thunk = Emit(closureType, _f.ClosureMake(function, context), span);
+        return WithCFunction(creation, thunk, function, [], span);
     }
 
     private List<TypeId> NestedArguments(IMethodSymbol nested, IReadOnlyList<ITypeSymbol> own, Location location)

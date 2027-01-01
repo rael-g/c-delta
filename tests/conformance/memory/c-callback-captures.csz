@@ -1,0 +1,20 @@
+using Std;
+
+[CCallback(typeof(Bridge), nameof(Bridge.Trampoline))]
+public delegate void Visit(int value);
+
+internal static unsafe class Bridge
+{
+    internal static void Trampoline(Visit callback, void* context, int value) => callback(value);
+}
+
+public static unsafe class Program
+{
+    public static void Main()
+    {
+        int hits = 0;
+        Visit visit = amount => hits += amount;
+        visit(1);
+        _ = CallbackCells.Function(visit);
+    }
+}

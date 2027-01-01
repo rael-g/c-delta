@@ -6,4 +6,13 @@ namespace CDelta;
 [AttributeUsage(AttributeTargets.Delegate)]
 public sealed class CCallbackAttribute : Attribute
 {
+    /// <summary>A delegate whose C function reads it from the memory its context points to.</summary>
+    public CCallbackAttribute()
+    {
+    }
+
+    /// <summary>A delegate C calls with a context it does not read: a lambda that captures nothing, or a static method, converted to it compiles to a C function that calls <c>trampoline</c> of <c>projection</c> with the delegate and the parameters C passes.</summary>
+    public CCallbackAttribute(Type projection, string trampoline)
+    {
+    }
 }
