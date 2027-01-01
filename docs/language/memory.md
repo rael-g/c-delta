@@ -21,7 +21,7 @@ trap. Code that must not panic reserves with `TryEnsureCapacity` and stays withi
 | `AllocationPanics` | Effect |
 |---|---|
 | `Allow` | a call carrying `[AllocationPanic]` panics when memory runs out |
-| `Deny` | reaching such a method is `CD2011`; the fallible forms remain: `EnsureCapacity`, `AddWithinCapacity` and the allocator itself |
+| `Deny` | reaching such a method is `CD2011`; the fallible forms remain: `TryEnsureCapacity`, `AddWithinCapacity` and the allocator itself |
 
 The value of the root package applies to all the code the program reaches, its dependencies and the
 std included, after instantiation, so the guarantee covers the whole program. A method is reached
