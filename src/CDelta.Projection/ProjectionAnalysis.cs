@@ -137,11 +137,11 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
         Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
     }
 
-    public void LeaveCallbackSlotsUnanswered()
+    public void LeaveCallbackSlotsUnanswered(Func<ParamShape, bool>? passedBack = null)
     {
         foreach (SlotShape slot in Tables.Concat(ContextTables).SelectMany(table => table.Slots))
         {
-            if (slot.ReverseRefusal.Length == 0 && slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback))
+            if (slot.ReverseRefusal.Length == 0 && slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback && passedBack?.Invoke(item) != true))
             {
                 slot.ReverseRefusal = CallbackRefusal;
             }

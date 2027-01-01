@@ -173,11 +173,6 @@ struct MyLens : ILens
     public int Read(in Pair pair) => pair.Left * 10 + pair.Right;
 }
 
-struct MyHook : IHook
-{
-    public void Flag(out int flag) => flag = 7;
-}
-
 struct MyPlaces : IPlaces
 {
     public int Take(ReadOnlySpan<nint> items) => (int)(items[0] * 10 + items[1]);
@@ -201,11 +196,6 @@ unsafe struct MyQueue : IQueue
     public Result<CmdRef, StatusError> Current() => Held;
 
     public int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
-}
-
-struct Recorder : IPassDesc
-{
-    public int Record(int arg1) => arg1 + 10;
 }
 
 struct MyMinter : IMinter
@@ -644,17 +634,21 @@ static unsafe class Program
 
         debug.Dispose();
         PassDesc pass = default;
-        Recorder recorder = default;
-        PassDesc recorded = pass.WithUser(Interface<IPassDesc>.Of(ref recorder));
-        return Heard != 7 || Api.PassRun(pass) != 5 ? 122 : Api.PassRun(recorded) == 11 ? 0 : 130;
+        PassDesc recorded = new PassDesc(Heap.C);
+        recorded.Record = value => value + 10;
+        int unrecorded = Api.PassRun(pass);
+        int ran = Api.PassRun(recorded);
+        recorded.Dispose();
+        return Heard != 7 || unrecorded != 5 ? 122 : ran == 11 ? 0 : 130;
     }
 
     static int Fields()
     {
-        MyHook mine = default;
-        Hook hook = default;
-        hook = hook.WithUser(Interface<IHook>.Of(ref mine));
-        if (Api.HookRun(in hook) != 7)
+        Hook hook = new Hook(Heap.C);
+        hook.Flag = (out int flag) => flag = 7;
+        int flagged = Api.HookRun(in hook);
+        hook.Dispose();
+        if (flagged != 7)
         {
             return 100;
         }

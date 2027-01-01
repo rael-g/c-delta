@@ -491,35 +491,6 @@ internal sealed partial class DotNetEmitter
         return member;
     }
 
-    protected override string ContextWith(StructShape shape, List<string> lines)
-    {
-        TableShape table = Analysis.ContextTables[shape.ContextTable];
-        string raw = Raw(shape.Key);
-        string indent = Indent + Indent;
-        string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
-        string tableLocal = "table";
-        lines.Add(string.Empty);
-        lines.Add(indent + "public readonly " + shape.Name + " " + method + "(" + BaseName(table) + " " + ValueParameterName + ")");
-        lines.Add(indent + "{");
-        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
-        lines.Add(indent + Indent + raw + "* " + tableLocal + " = " + ValueParameterName + "." + TableProperty + ";");
-        foreach (StructFieldShape field in shape.Fields)
-        {
-            if (field.Role == StructFieldRole.ContextSlot)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + tableLocal + "->" + Identifier(field.Name) + ";");
-            }
-            else if (field.Role == StructFieldRole.ContextPointer)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + ValueParameterName + "." + SelfProperty + ";");
-            }
-        }
-
-        lines.Add(indent + Indent + "return " + CopyLocal + ";");
-        lines.Add(indent + "}");
-        return method;
-    }
-
     protected override void EmitStructMethods()
     {
         foreach (StructMethods set in Analysis.StructMethods)

@@ -3,8 +3,12 @@ class Api
 struct Ctx
   Tick -> int
 struct Desc
-  WithUser(IDesc value) -> Desc
+  Desc(IAllocator allocator)
+  Dispose() -> void
+  Finish -> DescFinish
   Name -> CString
-interface IDesc
-  Update(ref Ctx ctx, int dt) -> int
-  Finish() -> void
+  Update -> DescUpdate
+delegate DescFinish
+  Invoke() -> void
+delegate DescUpdate
+  Invoke(ref Ctx ctx, int dt) -> int

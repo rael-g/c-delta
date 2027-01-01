@@ -23,7 +23,7 @@ internal sealed partial class DotNetEmitter
 
     protected override void EmitTables()
     {
-        if (Analysis.Tables.Count == 0 && Analysis.ContextTables.Count == 0)
+        if (Analysis.Tables.Count == 0)
         {
             return;
         }
@@ -39,13 +39,6 @@ internal sealed partial class DotNetEmitter
             {
                 EmitBase(table, forwards);
             }
-        }
-
-        foreach (TableShape table in Analysis.ContextTables)
-        {
-            List<ProjectionMember> forwards = Forwards(table);
-            EmitDotNetInterface(table, forwards);
-            EmitBase(table, forwards);
         }
     }
 
@@ -421,7 +414,7 @@ internal sealed partial class DotNetEmitter
         _ => "*(nint*)((byte*)" + parameter + " + sizeof(nint))",
     };
 
-    private List<string> Trampoline(TableShape table, SlotShape slot, ProjectionMember forward)
+    private List<string> Trampoline(TableShape table, SlotShape slot, ProjectionMember forward, string? named = null, Func<string, string>? receiving = null, string? invoked = null)
     {
         FunctionShape shape = slot.Shape;
         int folded = FoldedOut(shape);
@@ -519,6 +512,9 @@ internal sealed partial class DotNetEmitter
                     before.Add(string.Empty);
                     arguments.Add(values);
                     break;
+                case ParamRole.Callback:
+                    arguments.Add(ApiName + "." + EmitDotNetOver(shape, item) + "(" + name + ", " + Identifier(shape.Params[item.Context].Name) + ")" + (item.Optional ? string.Empty : "!"));
+                    break;
                 case ParamRole.Plain:
                     arguments.Add(RawToVisible(item, name));
                     break;
@@ -531,7 +527,7 @@ internal sealed partial class DotNetEmitter
         var lines = new List<string>
         {
             member + Unmanaged,
-            member + "private static " + rawReturn + " " + Identifier(slot.Field) + "Slot(" + string.Join(", ", parameters) + ")",
+            member + (named is null ? "private static " : "internal static ") + rawReturn + " " + (named ?? Identifier(slot.Field) + "Slot") + "(" + string.Join(", ", parameters) + ")",
             member + "{",
         };
         List<string> emptied = EmptiedOutputs(shape);
@@ -543,9 +539,9 @@ internal sealed partial class DotNetEmitter
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, voidRaw ? "return;" : fallback]).Select(line => line.Length == 0 ? line : member + Indent + line));
         }
 
-        var body = new List<string> { BaseName(table) + " " + ThisLocal + " = (" + BaseName(table) + ")GCHandle.FromIntPtr(" + HandleOf(table, objectParameter) + ").Target!;" };
+        var body = new List<string> { receiving?.Invoke(objectParameter) ?? BaseName(table) + " " + ThisLocal + " = (" + BaseName(table) + ")GCHandle.FromIntPtr(" + HandleOf(table, objectParameter) + ").Target!;" };
         body.AddRange(before);
-        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
+        string call = (invoked ?? ThisLocal + "." + slot.Method) + "(" + string.Join(", ", arguments) + ")";
         if (shape.Return == ReturnRole.Status)
         {
             Int128 success = shape.Successes.Count > 0 ? shape.Successes[0] : 0;

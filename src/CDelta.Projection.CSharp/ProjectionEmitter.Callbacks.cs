@@ -10,7 +10,7 @@ internal partial class ProjectionEmitter
     private const string CellSuffix = "Cell";
     private const string HeldSuffix = "Held";
     private const string OwnedSuffix = "Owned";
-    private const string OverSuffix = "Over";
+    protected const string OverSuffix = "Over";
     private const string CellHeader = "cdHeader";
     private const string CellLocal = "cdCell";
     private const string CellReference = "cdRef";

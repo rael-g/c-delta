@@ -135,21 +135,6 @@ struct Tally : ILogger
     public void Write(int value) => Total += value;
 }
 
-struct Ticker : INode
-{
-    public int Total;
-    public int Finished;
-
-    public int Update(ref NodeCtx ctx, int dt)
-    {
-        ctx.Tick += dt;
-        Total += dt;
-        return Total;
-    }
-
-    public void Finish() => Finished++;
-}
-
 unsafe struct Shelf : IVault
 {
     public Vec* Data;
@@ -533,11 +518,18 @@ static unsafe class Program
             return 39;
         }
 
-        Ticker ticker = default;
-        Node node = default;
-        node = node.WithUser(Interface<INode>.Of(ref ticker));
-        NodeCtx ctx = default;
-        return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
+        Node node = new Node(Heap.C);
+        node.Update = (ref NodeCtx ctx, int dt) =>
+        {
+            ctx.Tick += dt;
+            TickTotal += dt;
+            return TickTotal;
+        };
+        node.Finish = () => TickFinished++;
+        NodeCtx state = default;
+        int run = Api.NodeRun(in node, ref state);
+        node.Dispose();
+        return run == 3 && state.Tick == 3 && TickFinished == 1 ? 0 : 40;
     }
 
     static int Registry()
@@ -562,6 +554,8 @@ static unsafe class Program
         return !found.IsError && found.Value.Area() == 6 && missing.IsError && missing.Error == StatusError.Gone ? 0 : 46;
     }
 
+    static int TickTotal;
+    static int TickFinished;
     static int FirstHeard;
     static int SecondHeard;
     static int NowCalls;

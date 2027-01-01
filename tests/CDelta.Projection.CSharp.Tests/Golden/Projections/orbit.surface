@@ -75,9 +75,6 @@ delegate FindingFn
 interface IJournal
   Append(Severity severity, CString line) -> void
   Sync() -> int
-interface IModule
-  Boot(in Options options) -> Result<Void, StatusError>
-  Halt() -> void
 interface IProbeTable
   Sample() -> int
   Calibrate(float offset) -> void
@@ -108,12 +105,19 @@ struct Limits
   StructSize -> nuint
   UnitCapacity -> uint
 struct Module
-  WithState(IModule value) -> Module
+  Module(IAllocator allocator)
+  Dispose() -> void
+  Boot -> ModuleBoot
+  Halt -> ModuleHalt
   Kind -> CString
   Ports() -> ReadOnlySpan<Port>
   WithPorts(ReadOnlySpan<Port> value) -> Module
   Protocols() -> ReadOnlySpan<CString>
   WithProtocols(ReadOnlySpan<CString> value) -> Module
+delegate ModuleBoot
+  Invoke(in Options options) -> Result<Void, StatusError>
+delegate ModuleHalt
+  Invoke() -> void
 struct Option
   Key -> CString
   Kind -> ValueKind

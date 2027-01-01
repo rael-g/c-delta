@@ -211,9 +211,6 @@ interface ILender
 interface ILogger
   Write(int value) -> void
   Flush() -> int
-interface INode
-  Update(ref NodeCtx ctx, int dt) -> int
-  Finish() -> void
 interface IPool
   Submit(int job, [Stored] Done done) -> Result<Void, StatusError>
   ForEach(int count, [Stored] Body body, [Stored] Done done) -> void
@@ -276,10 +273,17 @@ struct Nest
   Pair -> Grown[2]
   Tail -> int
 struct Node
-  WithUser(INode value) -> Node
+  Node(IAllocator allocator)
+  Dispose() -> void
+  Finish -> NodeFinish
   Name -> CString
+  Update -> NodeUpdate
 struct NodeCtx
   Tick -> int
+delegate NodeFinish
+  Invoke() -> void
+delegate NodeUpdate
+  Invoke(ref NodeCtx ctx, int dt) -> int
 struct Palette
   Colors() -> ReadOnlySpan<Color>
   WithColors(ReadOnlySpan<Color> value) -> Palette

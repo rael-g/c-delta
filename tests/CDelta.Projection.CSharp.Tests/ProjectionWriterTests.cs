@@ -274,7 +274,8 @@ public sealed class ProjectionWriterTests
             : Generate(fixture).Output.Source;
         string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
         string text = dotNet ? "string" : "CString";
-        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void DescRunLog(" + text + " message);", "delegate void Note(" + text + " message);", "delegate void TableTellLog(" + text + "? message);"], delegates.Order(StringComparer.Ordinal));
+        string[] field = ["delegate void DescRun(DescRunLog log);", "delegate void DescRunLog(" + text + " message);"];
+        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", .. field, "delegate void Note(" + text + " message);", "delegate void TableTellLog(" + text + "? message);"], delegates.Order(StringComparer.Ordinal));
         Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
     }
 

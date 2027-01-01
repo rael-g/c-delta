@@ -13,4 +13,4 @@ grep -q 'Data<T>(this ref Stream self' obj/cdelta/imports/Sh.csz
 grep -q 'ReadOnlySpan<int> Items()' obj/cdelta/imports/Sh.csz
 grep -q 'List WithOn(bool value)' obj/cdelta/imports/Sh.csz
 grep -q 'StepSlot' obj/cdelta/imports/Sh.csz
-grep -q 'Desc WithUser(IDesc value)' obj/cdelta/imports/Sh.csz
+grep -q 'public DescUpdate Update' obj/cdelta/imports/Sh.csz

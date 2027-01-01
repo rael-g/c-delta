@@ -22,11 +22,6 @@ struct Worker : IJobs
     }
 }
 
-struct Stepper : IHooks
-{
-    public int Run(int value) => value + 1;
-}
-
 static class Program
 {
     private const int Success = 42;
@@ -42,9 +37,11 @@ static class Program
             return 1;
         }
 
-        Stepper stepper = default;
-        Hooks hooks = default(Hooks).WithUser(Interface<IHooks>.Of(ref stepper));
-        if (Api.Run(in hooks) != Driven)
+        Hooks hooks = new Hooks(Heap.C);
+        hooks.Run = value => value + 1;
+        int stepped = Api.Run(in hooks);
+        hooks.Dispose();
+        if (stepped != Driven)
         {
             return 3;
         }

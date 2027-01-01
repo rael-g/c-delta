@@ -30,19 +30,20 @@ internal partial class ProjectionEmitter
 
     protected virtual void EmitTables()
     {
-        if (Analysis.Tables.Count == 0 && Analysis.ContextTables.Count == 0)
+        List<TableShape> tables = Analysis.Tables;
+        if (tables.Count == 0)
         {
             return;
         }
 
         EmitTableFields();
 
-        if (Analysis.Tables.Concat(Analysis.ContextTables).Any(table => table.Form == TableForm.Context))
+        if (tables.Exists(table => table.Form == TableForm.Context))
         {
             EmitBits();
         }
 
-        foreach (TableShape table in Analysis.Tables.Concat(Analysis.ContextTables))
+        foreach (TableShape table in tables)
         {
             EmitTable(table);
         }
@@ -587,7 +588,7 @@ internal partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    protected List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward)
+    protected List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward, string? named = null, Func<string, string>? receiving = null, string? invoked = null)
     {
         FunctionShape shape = slot.Shape;
         int folded = FoldedOut(shape);
@@ -697,7 +698,7 @@ internal partial class ProjectionEmitter
         string rawReturn = Raw(shape.RawReturn);
         var lines = new List<string>
         {
-            Indent + Indent + "internal static " + rawReturn + " " + Identifier(slot.Field) + "(" + string.Join(", ", parameters) + ")",
+            Indent + Indent + "internal static " + rawReturn + " " + (named ?? Identifier(slot.Field)) + "(" + string.Join(", ", parameters) + ")",
             Indent + Indent + "{",
         };
         if (unsupported)
@@ -715,13 +716,13 @@ internal partial class ProjectionEmitter
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
-        lines.Add(Indent + Indent + Indent + "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");");
+        lines.Add(Indent + Indent + Indent + (receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");"));
         foreach (string line in before)
         {
             lines.Add(Indent + Indent + Indent + line);
         }
 
-        string call = ThisLocal + "." + slot.Method + "(" + string.Join(", ", arguments) + ")";
+        string call = (invoked ?? ThisLocal + "." + slot.Method) + "(" + string.Join(", ", arguments) + ")";
         var body = new List<string>();
         if (shape.Return == ReturnRole.Status)
         {
