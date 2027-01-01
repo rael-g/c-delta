@@ -176,6 +176,48 @@ namespace Kept
             return new Hub { Handle = raw };
         }
 
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static void ReadDoneOnceTrampoline(int arg0, void* context)
+        {
+            GCHandle cdHandle = GCHandle.FromIntPtr((nint)context);
+            try
+            {
+                Hook cdCallback = (Hook)cdHandle.Target!;
+                cdCallback(arg0);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+            finally
+            {
+                cdHandle.Free();
+            }
+        }
+
+        public static void Read(Memory<byte> dst, Hook done)
+        {
+            System.Buffers.MemoryHandle dstPin = dst.Pin();
+            Hook doneLent = done;
+            done = (int value) =>
+            {
+                try
+                {
+                    doneLent(value);
+                }
+                finally
+                {
+                    dstPin.Dispose();
+                }
+            };
+            nint doneHandle = GCHandle.ToIntPtr(GCHandle.Alloc(done));
+
+            CdCalls.Enter();
+            Imports.C.kept_read((byte*)dstPin.Pointer, checked((int)dst.Length), &Api.ReadDoneOnceTrampoline, (void*)doneHandle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+        }
+
         public static void WatchClear(int slot)
         {
             long slotKey = (long)slot;
@@ -194,6 +236,49 @@ namespace Kept
 
             CdCalls.Enter();
             Imports.C.kept_watch_set(slot, &Api.WatchTrampoline, (void*)watchHandle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static int WriteDoneOnceTrampoline(int arg0, void* context)
+        {
+            GCHandle cdHandle = GCHandle.FromIntPtr((nint)context);
+            try
+            {
+                Watch cdCallback = (Watch)cdHandle.Target!;
+                return cdCallback(arg0);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+            finally
+            {
+                cdHandle.Free();
+            }
+        }
+
+        public static void Write(ReadOnlyMemory<byte> src, Watch done)
+        {
+            System.Buffers.MemoryHandle srcPin = src.Pin();
+            Watch doneLent = done;
+            done = (int value) =>
+            {
+                try
+                {
+                    return doneLent(value);
+                }
+                finally
+                {
+                    srcPin.Dispose();
+                }
+            };
+            nint doneHandle = GCHandle.ToIntPtr(GCHandle.Alloc(done));
+
+            CdCalls.Enter();
+            Imports.C.kept_write((byte*)srcPin.Pointer, checked((int)src.Length), &Api.WriteDoneOnceTrampoline, (void*)doneHandle);
             CdCalls.Leave();
             CdCalls.Rethrow();
         }

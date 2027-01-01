@@ -22,6 +22,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private const string HeldSuffix = "Held";
     private const string PreviousSuffix = "Previous";
     private const string CopiedSuffix = "Copied";
+    private const string LentSuffix = "Lent";
     private const string TextsSuffix = "Texts";
     private const string ExceptionSuffix = "Exception";
     private const string CallbackLocalName = "cdCallback";
@@ -129,9 +130,51 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         }
 
         ReleaseKept(shape, pre, onSuccess);
+        EndLoans(shape, pre, onFailure);
         HandToLastCallback(shape, pre, onFailure);
         CopyCallbacks(shape, pre, onFailure);
         ReplaceCallbacks(shape, pre, onSuccess, onFailure);
+    }
+
+    protected override bool LentSequence(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args)
+    {
+        string element = ElementOf(item.Type);
+        visible.Add((item.ConstPointee ? "ReadOnlyMemory<" : "Memory<") + element + "> " + local);
+        pre.Add("System.Buffers.MemoryHandle " + local + PinSuffix + " = " + local + ".Pin();");
+        args.Add(ElementsToRaw(item.Type, "(" + element + "*)" + local + PinSuffix + ".Pointer"));
+        return true;
+    }
+
+    private void EndLoans(FunctionShape shape, List<string> pre, List<string> onFailure)
+    {
+        foreach (IGrouping<int, ParamShape> loans in shape.Params.Where(item => item.Lent).GroupBy(item => item.LentUntil))
+        {
+            ParamShape until = shape.Params[loans.Key];
+            string callback = Local(shape, until);
+            string lent = callback + LentSuffix;
+            TrampolineShape declared = ShapeTrampoline(until);
+            string[] passed = [.. declared.Visible.Select(Passing)];
+            bool voidReturn = declared.ReturnType == "void";
+            pre.Add(CallbackName(shape, until) + " " + lent + " = " + callback + ";");
+            pre.Add(callback + " = (" + string.Join(", ", declared.Visible) + ") =>");
+            pre.Add("{");
+            pre.Add(Indent + "try");
+            pre.Add(Indent + "{");
+            pre.Add(Indent + Indent + (voidReturn ? string.Empty : "return ") + lent + "(" + string.Join(", ", passed) + ");");
+            pre.Add(Indent + "}");
+            pre.Add(Indent + "finally");
+            pre.Add(Indent + "{");
+            pre.AddRange(loans.Select(item => Indent + Indent + Local(shape, item) + PinSuffix + ".Dispose();"));
+            pre.Add(Indent + "}");
+            pre.Add("};");
+            onFailure.AddRange(loans.Select(item => Local(shape, item) + PinSuffix + ".Dispose();"));
+        }
+    }
+
+    private static string Passing(string declared)
+    {
+        string[] parts = declared.Split(' ');
+        return parts[0] is "out" or "ref" or "in" ? parts[0] + " " + parts[^1] : parts[^1];
     }
 
     private void CopyCallbacks(FunctionShape shape, List<string> pre, List<string> onFailure)

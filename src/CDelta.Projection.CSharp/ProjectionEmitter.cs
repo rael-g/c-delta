@@ -864,6 +864,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
                 case ParamRole.TableSequence:
                     TableSequenceParameter(item, local, visible, pre, args, fixes);
                     break;
+                case ParamRole.Sequence when item.Lent && LentSequence(item, local, visible, pre, args):
+                    break;
                 case ParamRole.Sequence:
                     string element = ElementOf(item.Type);
                     bool readOnly = item.ConstPointee;
@@ -1098,6 +1100,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
 
         return new ProjectionMember(shape.Key, shape.IsTyped || shape.IsTypedTable ? name + "<" + TypeParameter + ">" : name, string.Join(", ", visible), returnType, lines, shape.Receiver >= 0, shape.Params.Exists(item => item.TypedOut && !item.Bytes) ? UnmanagedConstraint : shape.IsTyped ? TypedConstraint : shape.IsTypedTable ? TypedTableConstraint : string.Empty, _allocates);
     }
+
+    protected virtual bool LentSequence(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args) => false;
 
     protected virtual bool ChainsInto(FunctionShape shape, ParamShape item) =>
         shape.Params.Exists(callback => callback.Role == ParamRole.Callback && callback.Holder == item.Index && callback.Scope == CallbackScope.Kept);

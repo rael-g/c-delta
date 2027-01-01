@@ -5,7 +5,9 @@ class Api
   Log(IAllocator allocator, [Stored] Watch watch) -> void
   Once(IAllocator allocator, [Stored] Watch watch) -> void
   Pair(IAllocator allocator, [Stored] Hook hook, [Stored] Watch watch) -> Hub
+  Read(IAllocator allocator, Span<byte> dst, [Stored] Hook done) -> void
   WatchClear(int slot) -> void
+  Write(IAllocator allocator, ReadOnlySpan<byte> src, [Stored] Watch done) -> void
 delegate Hook
   Invoke(int value) -> void
 struct Hub
@@ -17,5 +19,6 @@ struct Hub
 delegate Watch
   Invoke(int value) -> int
 skip kept_loose: ann.context
+skip kept_stash: raw pointer
 skip kept_unnamed: ann.context
 skip kept_watch_set: ann.context

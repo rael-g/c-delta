@@ -17,3 +17,6 @@ void kept_defer(kept_watch watch, void* user, int size);
 void kept_log(kept_watch watch, void* user);
 void kept_hub_log(kept_hub* hub, kept_hook hook, void* user);
 kept_hub* kept_pair(kept_hook hook, void* user, kept_watch watch);
+void kept_read(unsigned char* dst, int count, kept_hook done, void* user);
+void kept_write(const unsigned char* src, int count, kept_watch done, void* user);
+void kept_stash(unsigned char* dst, kept_hook done, void* user);

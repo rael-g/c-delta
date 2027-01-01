@@ -64,13 +64,13 @@ namespace Kept
             return callback(arg0);
         }
 
-        internal static void* LogWatchCellHeld;
-
         internal static int LogWatchCellWatchTrampoline(int arg0, void* context)
         {
             Watch callback = Unsafe.AsRef<LogWatchCell>(context).Watch;
             return callback(arg0);
         }
+
+        internal static void* LogWatchCellHeld;
 
         [AllocationPanic]
         public static void Log(IAllocator allocator, [Stored] Watch watch)
@@ -130,9 +130,49 @@ namespace Kept
             return new Hub { Handle = raw, _callbacks = cdCell1 };
         }
 
+        internal static void ReadDoneCellDoneTrampoline(int arg0, void* context)
+        {
+            Hook callback = Unsafe.AsRef<ReadDoneCell>(context).Done;
+            CallbackCells.Free(context);
+            callback(arg0);
+        }
+
+        [AllocationPanic]
+        public static void Read(IAllocator allocator, Span<byte> dst, [Stored] Hook done)
+        {
+            ref ReadDoneCell cdRef3 = ref CallbackCells.Allocate<ReadDoneCell>(allocator);
+            cdRef3.Done = done;
+            void* cdCell3 = Unsafe.AsPointer(ref cdRef3);
+
+            fixed (byte* dstPin = dst)
+            {
+                Imports.C.kept_read(dstPin, checked((int)dst.Length), &Api.ReadDoneCellDoneTrampoline, cdCell3);
+            }
+        }
+
         public static void WatchClear(int slot)
         {
             Imports.C.kept_watch_clear(slot);
+        }
+
+        internal static int WriteDoneCellDoneTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<WriteDoneCell>(context).Done;
+            CallbackCells.Free(context);
+            return callback(arg0);
+        }
+
+        [AllocationPanic]
+        public static void Write(IAllocator allocator, ReadOnlySpan<byte> src, [Stored] Watch done)
+        {
+            ref WriteDoneCell cdRef3 = ref CallbackCells.Allocate<WriteDoneCell>(allocator);
+            cdRef3.Done = done;
+            void* cdCell3 = Unsafe.AsPointer(ref cdRef3);
+
+            fixed (byte* srcPin = src)
+            {
+                Imports.C.kept_write(srcPin, checked((int)src.Length), &Api.WriteDoneCellDoneTrampoline, cdCell3);
+            }
         }
     }
 
@@ -250,6 +290,18 @@ namespace Kept
         public Watch Watch;
     }
 
+    public unsafe struct ReadDoneCell
+    {
+        public CallbackHeader cdHeader;
+        public Hook Done;
+    }
+
     [CCallback]
     public unsafe delegate int Watch(int value);
+
+    public unsafe struct WriteDoneCell
+    {
+        public CallbackHeader cdHeader;
+        public Watch Done;
+    }
 }

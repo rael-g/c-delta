@@ -26,8 +26,14 @@ pub extern fn kept_once(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_in
 
 pub extern fn kept_pair(hook: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque, watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int) ?*kept_hub;
 
+pub extern fn kept_read(dst: [*c]u8, count: c_int, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
+
+pub extern fn kept_stash(dst: [*c]u8, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
+
 pub extern fn kept_unnamed(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
 
 pub extern fn kept_watch_clear(slot: c_int) void;
 
 pub extern fn kept_watch_set(slot: c_int, watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
+
+pub extern fn kept_write(src: [*c]const u8, count: c_int, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;

@@ -432,6 +432,12 @@ internal static class Fixtures
         kept_pair.user ann.context(callback: hook, callback: watch, index: 1, scope: owner)
         kept_unnamed.user ann.context(callback: watch, index: 1, scope: kept)
         kept_once.user ann.context(callback: watch, index: 1, scope: once)
+        kept_read.dst ann.sequence(count: count) ann.lent(until: done)
+        kept_read.user ann.context(callback: done, index: 1, scope: once)
+        kept_write.src ann.sequence(count: count) ann.lent(until: done)
+        kept_write.user ann.context(callback: done, index: 1, scope: once)
+        kept_stash.dst ann.lent(until: done)
+        kept_stash.user ann.context(callback: done, index: 1, scope: once)
         """,
         "prefix kept_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);
