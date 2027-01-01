@@ -115,7 +115,7 @@ public CDelta.Result<int, Std.AllocError> Std.Dictionary<TKey, TValue>.TryEnsure
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T, TComparer>.TryEnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.HashSet<T>.TryEnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.List<T>.TryEnsureCapacity(int capacity)
-public CDelta.Result<int, Std.AllocError> Std.Pool<T>.EnsureCapacity(int capacity)
+public CDelta.Result<int, Std.AllocError> Std.Pool<T>.TryEnsureCapacity(int capacity)
 public CDelta.Result<int, Std.AllocError> Std.StringBuilder.TryEnsureCapacity(int capacity)
 public CDelta.Result<int> Std.BufferedReader<T>.Read(System.Span<byte> buffer)
 public CDelta.Result<int> Std.File.Read(System.Span<byte> buffer)
@@ -273,6 +273,7 @@ public int Std.FailingAllocator.Allocations { get; }
 public int Std.HashSet<T, TComparer>.EnsureCapacity(int capacity)
 public int Std.HashSet<T>.EnsureCapacity(int capacity)
 public int Std.List<T>.EnsureCapacity(int capacity)
+public int Std.Pool<T>.EnsureCapacity(int capacity)
 public int Std.Process.ExitCode { get; }
 public int Std.Process.Id { get; }
 public int Std.Sorting.extension<T>(System.ReadOnlySpan<T>).BinarySearch(T value)
