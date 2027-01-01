@@ -1,0 +1,57 @@
+using System;
+using CDelta;
+
+struct Enemy
+{
+    public int Health;
+}
+
+struct Holder
+{
+    public Action Kept;
+
+    public Holder([Stored] Action kept) => Kept = kept;
+
+    public void Keep([Stored] Action next) => Kept = next;
+}
+
+static class M
+{
+    static void Refused(Handle<Enemy> enemy, int value)
+    {
+        Holder holder = default;
+        holder.Keep(() => Use(enemy, value));
+        holder.Keep(() => Use(default, value));
+        Action local = () => Use(default, value);
+        holder.Keep(local);
+        var made = new Holder(() => Use(default, value));
+
+        void Local() => Use(default, value);
+        holder.Keep(Local);
+        Register(1, () => Use(enemy, value));
+    }
+
+    static void Accepted(Handle<Enemy> enemy, int value)
+    {
+        Holder holder = default;
+        holder.Keep(() => { });
+        holder.Keep(() => Use(enemy, 0));
+        holder.Keep(Nothing);
+        Run(() => Use(enemy, value));
+        Register(value, () => Use(enemy, 0));
+    }
+
+    static void Use(Handle<Enemy> enemy, int value)
+    {
+    }
+
+    static void Nothing()
+    {
+    }
+
+    static void Run(Action action) => action();
+
+    static void Register(int id, [Stored] Action action)
+    {
+    }
+}

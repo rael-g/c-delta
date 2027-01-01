@@ -35,18 +35,16 @@ internal sealed class CapturingEscapeRule : SubsetRule
                 }
             },
             OperationKind.SimpleAssignment);
-        context.RegisterSyntaxNodeAction(
-            node =>
+        context.RegisterOperationAction(
+            operation =>
             {
-                if (!IsInlined(node) && HandleCaptures.Misused(node.SemanticModel, node.Node))
+                var argument = (IArgumentOperation)operation.Operation;
+                if (argument.Parameter is { } parameter && IsStored(parameter) && IsCapturing(operation.Compilation, argument.Value, 0))
                 {
-                    Report(node, node.Node);
+                    Report(operation, argument);
                 }
             },
-            SyntaxKind.SimpleLambdaExpression,
-            SyntaxKind.ParenthesizedLambdaExpression,
-            SyntaxKind.AnonymousMethodExpression,
-            SyntaxKind.LocalFunctionStatement);
+            OperationKind.Argument);
         context.RegisterOperationAction(
             operation =>
             {
@@ -59,10 +57,8 @@ internal sealed class CapturingEscapeRule : SubsetRule
             OperationKind.EventAssignment);
     }
 
-    private static bool IsInlined(SyntaxNodeAnalysisContext context) =>
-        context.Node is AnonymousFunctionExpressionSyntax
-        && context.Node.Parent?.Parent?.Parent is InvocationExpressionSyntax invocation
-        && context.SemanticModel.GetSymbolInfo(invocation).Symbol is IMethodSymbol { ContainingType: { Name: "Intrinsics", ContainingNamespace.Name: "CDelta" } };
+    private static bool IsStored(IParameterSymbol parameter) =>
+        parameter.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "StoredAttribute", ContainingNamespace.Name: "CDelta" });
 
     private static bool LeavesFrame(IOperation target)
     {
@@ -134,9 +130,7 @@ internal sealed class CapturingEscapeRule : SubsetRule
             return false;
         }
 
-        IReadOnlyList<ISymbol> captured = HandleCaptures.Of(model, function);
-        return captured.Count > 0 && !captured.Any(symbol => symbol is ILocalSymbol { Type: var local } && HandledMembers.IsHandle(local)
-            || symbol is IParameterSymbol { Type: var parameter } && HandledMembers.IsHandle(parameter));
+        return HandleCaptures.Of(model, function).Count > 0 && HandleCaptures.Held(model, function) is null;
     }
 
     private static bool HoldsDelegate(ITypeSymbol? type, int depth)

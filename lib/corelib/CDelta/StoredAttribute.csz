@@ -1,0 +1,9 @@
+using System;
+
+namespace CDelta;
+
+/// <summary>Marks a delegate parameter the callee keeps past the call; a lambda passed to it captures nothing or one <c>Handle&lt;T&gt;</c>.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+public sealed class StoredAttribute : Attribute
+{
+}

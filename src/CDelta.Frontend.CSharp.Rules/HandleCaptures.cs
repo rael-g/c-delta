@@ -32,10 +32,6 @@ public static class HandleCaptures
         return captured.Count == 1 && HandledMembers.IsHandle(TypeOf(captured[0])) && !WrittenAfter(model, captured[0], function) ? captured[0] : null;
     }
 
-    /// <summary>Whether <paramref name="function"/> captures a handle it cannot hold a copy of.</summary>
-    public static bool Misused(SemanticModel model, SyntaxNode function) =>
-        Of(model, function).Any(symbol => HandledMembers.IsHandle(TypeOf(symbol))) && Held(model, function) is null;
-
     private static ITypeSymbol? TypeOf(ISymbol symbol) => symbol switch
     {
         ILocalSymbol local => local.Type,
