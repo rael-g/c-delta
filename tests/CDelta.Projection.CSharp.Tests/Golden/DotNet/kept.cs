@@ -12,13 +12,34 @@ namespace Kept
 {
     public static unsafe class Api
     {
-        public static Hub HubNew()
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static int DeferWatchCopiedTrampoline(int arg0, void* context)
         {
+            GCHandle cdHandle = GCHandle.FromIntPtr(*(nint*)context);
+            try
+            {
+                Watch cdCallback = (Watch)cdHandle.Target!;
+                return cdCallback(arg0);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+            finally
+            {
+                cdHandle.Free();
+            }
+        }
+
+        public static void Defer(Watch watch)
+        {
+            nint watchHandle = CdKept.Hold(watch);
+
             CdCalls.Enter();
-            Imports.C.kept_hub* raw = Imports.C.kept_hub_new();
+            Imports.C.kept_defer(&Api.DeferWatchCopiedTrampoline, &watchHandle, (int)sizeof(nint));
             CdCalls.Leave();
             CdCalls.Rethrow();
-            return new Hub { Handle = raw };
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -33,6 +54,17 @@ namespace Kept
             {
                 CdCalls.Caught(exception);
             }
+        }
+
+        internal static nint HubLogHookHeld;
+
+        public static Hub HubNew()
+        {
+            CdCalls.Enter();
+            Imports.C.kept_hub* raw = Imports.C.kept_hub_new();
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+            return new Hub { Handle = raw };
         }
 
         public static Hub HubOpen(Hook hook)
@@ -52,6 +84,38 @@ namespace Kept
                 CdKept.Free(hookHandle);
             }
             return new Hub { Handle = raw };
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static int WatchTrampoline(int arg0, void* context)
+        {
+            try
+            {
+                Watch cdCallback = (Watch)GCHandle.FromIntPtr((nint)context).Target!;
+                return cdCallback(arg0);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+        }
+
+        internal static nint LogWatchHeld;
+
+        public static void Log(Watch watch)
+        {
+            nint watchHandle = watch == null ? 0 : CdKept.Hold(watch);
+
+            CdCalls.Enter();
+            Imports.C.kept_log(watch == null ? null : (delegate* unmanaged[Cdecl]<int, void*, int>)&Api.WatchTrampoline, (void*)watchHandle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+            nint watchPrevious = System.Threading.Interlocked.Exchange(ref Api.LogWatchHeld, watchHandle);
+            if (watchPrevious != 0)
+            {
+                CdKept.Free(watchPrevious);
+            }
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -84,6 +148,34 @@ namespace Kept
             CdCalls.Rethrow();
         }
 
+        public static Hub Pair(Hook hook, Watch watch)
+        {
+            nint hookHandle = CdKept.Hold(hook);
+            nint watchHandle = CdKept.Hold(watch);
+
+            CdCalls.Enter();
+            Imports.C.kept_hub* raw = Imports.C.kept_pair(&Api.HookTrampoline, (void*)hookHandle, &Api.WatchTrampoline);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+            if (raw != null)
+            {
+                CdKept.Keep("", (long)(nint)raw, hookHandle, false);
+            }
+            else
+            {
+                CdKept.Free(hookHandle);
+            }
+            if (raw != null)
+            {
+                CdKept.Keep("", (long)(nint)raw, watchHandle, false);
+            }
+            else
+            {
+                CdKept.Free(watchHandle);
+            }
+            return new Hub { Handle = raw };
+        }
+
         public static void WatchClear(int slot)
         {
             long slotKey = (long)slot;
@@ -93,21 +185,6 @@ namespace Kept
             CdCalls.Leave();
             CdCalls.Rethrow();
             CdKept.Release("kept_watch_clear", slotKey);
-        }
-
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        internal static int WatchTrampoline(int arg0, void* context)
-        {
-            try
-            {
-                Watch cdCallback = (Watch)GCHandle.FromIntPtr((nint)context).Target!;
-                return cdCallback(arg0);
-            }
-            catch (Exception exception)
-            {
-                CdCalls.Caught(exception);
-                return default;
-            }
         }
 
         public static void WatchSet(int slot, Watch watch)
@@ -224,6 +301,21 @@ namespace Kept
             }
         }
 
+        public void HubLog(Hook hook)
+        {
+            nint hookHandle = hook == null ? 0 : CdKept.Hold(hook);
+
+            CdCalls.Enter();
+            Imports.C.kept_hub_log(Handle, hook == null ? null : (delegate* unmanaged[Cdecl]<int, void*, void>)&Api.HookTrampoline, (void*)hookHandle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+            nint hookPrevious = System.Threading.Interlocked.Exchange(ref Api.HubLogHookHeld, hookHandle);
+            if (hookPrevious != 0)
+            {
+                CdKept.Free(hookPrevious);
+            }
+        }
+
         public void HubOn(Hook hook)
         {
             nint hookHandle = CdKept.Hold(hook);
@@ -231,6 +323,28 @@ namespace Kept
 
             CdCalls.Enter();
             Imports.C.kept_hub_on(Handle, &Api.HookTrampoline, (void*)hookHandle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+        }
+
+        public void HubUnwatch()
+        {
+            long hubKey = (long)(nint)Handle;
+
+            CdCalls.Enter();
+            Imports.C.kept_hub_unwatch(Handle);
+            CdCalls.Leave();
+            CdCalls.Rethrow();
+            CdKept.Release("kept_hub_unwatch", hubKey);
+        }
+
+        public void HubWatch(Watch watch)
+        {
+            nint watchHandle = CdKept.Hold(watch);
+            CdKept.Keep("kept_hub_unwatch", (long)(nint)Handle, watchHandle, false);
+
+            CdCalls.Enter();
+            Imports.C.kept_hub_watch(Handle, &Api.WatchTrampoline, (void*)watchHandle);
             CdCalls.Leave();
             CdCalls.Rethrow();
         }

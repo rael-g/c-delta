@@ -42,6 +42,7 @@ internal static class DotNetRefusals
             table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, false));
         }
 
+        analysis.LeaveCallbackSlotsUnanswered();
         analysis.Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
     }
 

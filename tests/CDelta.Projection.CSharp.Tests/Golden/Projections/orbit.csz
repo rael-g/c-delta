@@ -93,6 +93,17 @@ namespace Orbit
             return raw;
         }
 
+        internal static FindingFn FindingFnOver(delegate*<void*, Imports.C.orbit_severity, byte*, byte*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (Severity severity, CString subject, CString? detail) => ((delegate*<void*, Imports.C.orbit_severity, byte*, byte*, void>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair), (Imports.C.orbit_severity)severity, (byte*)Unsafe.BitCast<CString, nint>(subject), detail.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(detail.Value) : null);
+        }
+
         internal static void FindingFnTrampoline(void* context, Imports.C.orbit_severity arg1, byte* arg2, byte* arg3)
         {
             FindingFn callback = Unsafe.AsRef<FindingFn>(context);
@@ -103,6 +114,55 @@ namespace Orbit
         {
             UnitFn callback = Unsafe.AsRef<UnitFn>(context);
             return (int)(callback(*(CString*)&arg1) ? 0 : 1);
+        }
+
+        internal static UnitFn UnitFnOver(delegate*<void*, byte*, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (CString name) => ((delegate*<void*, byte*, int>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair), (byte*)Unsafe.BitCast<CString, nint>(name)) == 0;
+        }
+
+        internal static SinkFn SinkFnOver(delegate*<void*, Imports.C.orbit_severity, byte*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (Severity severity, CString line) => ((delegate*<void*, Imports.C.orbit_severity, byte*, void>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair), (Imports.C.orbit_severity)severity, (byte*)Unsafe.BitCast<CString, nint>(line));
+        }
+
+        internal static SinkFn ScheduleWatchSinkCellSinkOwned(void* cdCell)
+        {
+            Handle<CallbackHeader> cdOwned = CallbackCells.Owning(cdCell);
+            return (Severity severity, CString line) => Unsafe.AsRef<ScheduleWatchSinkCell>(CallbackCells.First(cdOwned)).Sink(severity, line);
+        }
+
+        internal static void ScheduleWatchSinkCellSinkTrampoline(void* context, Imports.C.orbit_severity arg1, byte* arg2)
+        {
+            SinkFn callback = Unsafe.AsRef<ScheduleWatchSinkCell>(context).Sink;
+            callback((Severity)arg1, *(CString*)&arg2);
+        }
+
+        extension(ISchedule self)
+        {
+            [AllocationPanic]
+            public SinkFn Watch(IAllocator allocator, [Stored] SinkFn sink)
+            {
+                Imports.C.orbit_schedule* cdTable = ScheduleBridge.RawTable(self);
+                ref ScheduleWatchSinkCell cdRef2 = ref CallbackCells.Allocate<ScheduleWatchSinkCell>(allocator);
+                cdRef2.Sink = sink;
+                void* cdCell2 = Unsafe.AsPointer(ref cdRef2);
+
+                cdTable->watch((Imports.C.orbit_schedule*)cdTable, &Api.ScheduleWatchSinkCellSinkTrampoline, cdCell2);
+                return Api.ScheduleWatchSinkCellSinkOwned(cdCell2);
+            }
         }
 
         public static Result<Imports.C.orbit_schedule_owner, StatusError> ScheduleCreate(Limits? limits, IJournal journal)
@@ -158,6 +218,38 @@ namespace Orbit
         {
             byte* raw = Imports.C.orbit_status_name((Imports.C.orbit_status)status);
             return Api.ToText(raw);
+        }
+
+        internal static void TicketOnDoneDoneCellDoneTrampoline(void* context, Imports.C.orbit_status arg1)
+        {
+            DoneFn callback = Unsafe.AsRef<TicketOnDoneDoneCell>(context).Done;
+            CallbackCells.Free(context);
+            callback((Status)arg1);
+        }
+
+        internal static DoneFn DoneFnOver(delegate*<void*, Imports.C.orbit_status, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (Status outcome) => ((delegate*<void*, Imports.C.orbit_status, void>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair), (Imports.C.orbit_status)outcome);
+        }
+
+        extension(ITicket self)
+        {
+            [AllocationPanic]
+            public void OnDone(IAllocator allocator, [Stored] DoneFn done)
+            {
+                Imports.C.orbit_ticket* cdTable = TicketBridge.RawTable(self);
+                ref TicketOnDoneDoneCell cdRef2 = ref CallbackCells.Allocate<TicketOnDoneDoneCell>(allocator);
+                cdRef2.Done = done;
+                void* cdCell2 = Unsafe.AsPointer(ref cdRef2);
+
+                cdTable->on_done((Imports.C.orbit_ticket*)cdTable, &Api.TicketOnDoneDoneCellDoneTrampoline, cdCell2);
+            }
         }
 
         public static void TicketClose(ITicket ticket)
@@ -228,76 +320,11 @@ namespace Orbit
         }
     }
 
-    public static unsafe class DoneFnBridge
-    {
-        public static IDoneFn FromRaw(DoneFnEntry* table, void* context)
-        {
-            return Unsafe.BitCast<TableBits, IDoneFn>(new TableBits { Self = context, Table = table });
-        }
-
-        public static void* RawSelf(IDoneFn value)
-        {
-            return Unsafe.BitCast<IDoneFn, TableBits>(value).Self;
-        }
-
-        public static DoneFnEntry* RawTable(IDoneFn value)
-        {
-            return (DoneFnEntry*)Unsafe.BitCast<IDoneFn, TableBits>(value).Table;
-        }
-
-        public static void Invoke(IDoneFn cdSelf, Status outcome)
-        {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), outcome);
-        }
-
-        public static IDoneFn Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IDoneFn
-        {
-            return FromRaw((DoneFnEntry*)Unsafe.AsPointer(ref DoneFnTables<T>.Table), Unsafe.AsPointer(ref cdValue));
-        }
-    }
-
-    public unsafe struct DoneFnEntry
-    {
-        public delegate*<void*, Imports.C.orbit_status, void> invoke;
-        public delegate*<void*, Status, void> direct;
-    }
-
-    public static unsafe class DoneFnSlots<T> where T : struct, IDoneFn
-    {
-        internal static void invoke(void* context, Imports.C.orbit_status arg1)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(context);
-            cdThis.Invoke((Status)arg1);
-        }
-
-        internal static void direct(void* self, Status outcome)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(outcome);
-        }
-    }
-
-    public static unsafe class DoneFnTables<T> where T : struct, IDoneFn
-    {
-        internal static DoneFnEntry Table = Build();
-
-        private static DoneFnEntry Build()
-        {
-            DoneFnEntry cdTable = default;
-            cdTable.invoke = &DoneFnSlots<T>.invoke;
-            cdTable.direct = &DoneFnSlots<T>.direct;
-            return cdTable;
-        }
-    }
+    [CCallback]
+    public unsafe delegate void DoneFn(Status outcome);
 
     [CCallback]
     public unsafe delegate void FindingFn(Severity severity, CString subject, CString? detail);
-
-    [CTable(typeof(DoneFnEntry), CTableForm.Context, typeof(DoneFnBridge))]
-    public unsafe interface IDoneFn
-    {
-        void Invoke(Status outcome);
-    }
 
     [CTable(typeof(Imports.C.orbit_journal), CTableForm.ContextField, typeof(JournalBridge))]
     public interface IJournal
@@ -334,7 +361,7 @@ namespace Orbit
         Result<Void, StatusError> Precede(CString unit, CString port, CString earlier, CString later);
         Result<Void, StatusError> Prefer(CString protocol, CString unit);
         Result<Void, StatusError> Find(CString name, CString protocol, out byte* outUnit);
-        void Watch(ISinkFn sink);
+        void Watch([Stored] SinkFn sink);
         Result<Void, StatusError> Audit(FindingFn report);
         void EachUnit(UnitFn visit);
         Result<Snapshot, StatusError> Capture();
@@ -343,18 +370,12 @@ namespace Orbit
         Clock Clock();
     }
 
-    [CTable(typeof(SinkFnEntry), CTableForm.Context, typeof(SinkFnBridge))]
-    public unsafe interface ISinkFn
-    {
-        void Invoke(Severity severity, CString line);
-    }
-
     [CTable(typeof(Imports.C.orbit_ticket), CTableForm.Self, typeof(TicketBridge))]
     public interface ITicket
     {
         Result<Status, StatusError> Poll();
         Result<Void, StatusError> Await(uint timeoutMs);
-        void OnDone(IDoneFn done);
+        void OnDone([Stored] DoneFn done);
         bool Cancel()
         {
             return default;
@@ -817,10 +838,10 @@ namespace Orbit
             return Api.ToStatusError(status);
         }
 
-        public static void Watch(ISchedule cdSelf, ISinkFn sink)
+        public static void Watch(ISchedule cdSelf, [Stored] SinkFn sink)
         {
             Imports.C.orbit_schedule* cdTable = RawTable(cdSelf);
-            cdTable->watch((Imports.C.orbit_schedule*)cdTable, SinkFnBridge.RawTable(sink)->invoke, SinkFnBridge.RawSelf(sink));
+            throw Intrinsics.Panic("Watch of ISchedule is called with an allocator"u8);
         }
 
         public static Result<Void, StatusError> Audit(ISchedule cdSelf, FindingFn report)
@@ -884,6 +905,176 @@ namespace Orbit
             Imports.C.orbit_clock* raw = cdTable->clock((Imports.C.orbit_schedule*)cdTable);
             return new Clock { Handle = raw };
         }
+
+        public static ISchedule Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ISchedule
+        {
+            Imports.C.orbit_schedule* cdTable = (Imports.C.orbit_schedule*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->add_unit = &ScheduleSlots<T>.add_unit;
+            cdTable->add_remote = &ScheduleSlots<T>.add_remote;
+            cdTable->connect = &ScheduleSlots<T>.connect;
+            cdTable->precede = &ScheduleSlots<T>.precede;
+            cdTable->prefer = &ScheduleSlots<T>.prefer;
+            cdTable->find = &ScheduleSlots<T>.find;
+            cdTable->watch = &ScheduleSlots<T>.watch;
+            cdTable->audit = &ScheduleSlots<T>.audit;
+            cdTable->each_unit = &ScheduleSlots<T>.each_unit;
+            cdTable->capture = &ScheduleSlots<T>.capture;
+            cdTable->discard = &ScheduleSlots<T>.discard;
+            cdTable->launch = &ScheduleSlots<T>.launch;
+            cdTable->clock = &ScheduleSlots<T>.clock;
+            cdTable->struct_size = checked((nuint)sizeof(Imports.C.orbit_schedule));
+            return FromRaw(cdTable);
+        }
+    }
+
+    public static unsafe class ScheduleSlots<T> where T : struct, ISchedule
+    {
+        internal static Imports.C.orbit_status add_unit(Imports.C.orbit_schedule* self, byte* name, byte* kind, byte* group, Imports.C.orbit_options* options)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.AddUnit(Unsafe.BitCast<nint, CString>((nint)name), Unsafe.BitCast<nint, CString>((nint)kind), group == null ? null : (CString?)Unsafe.BitCast<nint, CString>((nint)group), options == null ? null : (Options?)*(Options*)options);
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status add_remote(Imports.C.orbit_schedule* self, byte* name, byte* protocol)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.AddRemote(Unsafe.BitCast<nint, CString>((nint)name), Unsafe.BitCast<nint, CString>((nint)protocol));
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status connect(Imports.C.orbit_schedule* self, byte* unit, byte* port, byte* provider)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.Connect(Unsafe.BitCast<nint, CString>((nint)unit), Unsafe.BitCast<nint, CString>((nint)port), Unsafe.BitCast<nint, CString>((nint)provider));
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status precede(Imports.C.orbit_schedule* self, byte* unit, byte* port, byte* earlier, byte* later)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.Precede(Unsafe.BitCast<nint, CString>((nint)unit), Unsafe.BitCast<nint, CString>((nint)port), Unsafe.BitCast<nint, CString>((nint)earlier), Unsafe.BitCast<nint, CString>((nint)later));
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status prefer(Imports.C.orbit_schedule* self, byte* protocol, byte* unit)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.Prefer(Unsafe.BitCast<nint, CString>((nint)protocol), Unsafe.BitCast<nint, CString>((nint)unit));
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status find(Imports.C.orbit_schedule* self, byte* name, byte* protocol, void** out_unit)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            byte* cdResult3 = default;
+            Result<Void, StatusError> cdResult = cdThis.Find(Unsafe.BitCast<nint, CString>((nint)name), Unsafe.BitCast<nint, CString>((nint)protocol), out cdResult3);
+            if (cdResult.IsError)
+            {
+                *out_unit = default;
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            *out_unit = cdResult3;
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static void watch(Imports.C.orbit_schedule* self, delegate*<void*, Imports.C.orbit_severity, byte*, void> sink, void* sink_ctx)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Watch(Api.SinkFnOver(sink, sink_ctx));
+        }
+
+        internal static Imports.C.orbit_status audit(Imports.C.orbit_schedule* self, delegate*<void*, Imports.C.orbit_severity, byte*, byte*, void> report, void* ctx)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.Audit(Api.FindingFnOver(report, ctx));
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static void each_unit(Imports.C.orbit_schedule* self, delegate*<void*, byte*, int> visit, void* ctx)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.EachUnit(Api.UnitFnOver(visit, ctx));
+        }
+
+        internal static Imports.C.orbit_status capture(Imports.C.orbit_schedule* self, Imports.C.orbit_snapshot** out_snapshot)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Snapshot, StatusError> cdResult = cdThis.Capture();
+            if (cdResult.IsError)
+            {
+                *out_snapshot = default;
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            *out_snapshot = cdResult.Value.Handle;
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static void discard(Imports.C.orbit_schedule* self, Imports.C.orbit_snapshot* snapshot)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.Discard(new Snapshot { Handle = snapshot });
+        }
+
+        internal static Imports.C.orbit_status launch(Imports.C.orbit_schedule* self, Imports.C.orbit_ticket** out_ticket)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<ITicket, StatusError> cdResult = cdThis.Launch();
+            if (cdResult.IsError)
+            {
+                *out_ticket = default;
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            *out_ticket = (Imports.C.orbit_ticket*)TicketBridge.RawSelf(cdResult.Value);
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_clock* clock(Imports.C.orbit_schedule* self)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Clock cdResult = cdThis.Clock();
+            return cdResult.Handle;
+        }
+    }
+
+    public unsafe struct ScheduleWatchSinkCell
+    {
+        public CallbackHeader cdHeader;
+        public SinkFn Sink;
     }
 
     public enum Severity : uint
@@ -893,67 +1084,8 @@ namespace Orbit
         Alert = 2,
     }
 
-    public static unsafe class SinkFnBridge
-    {
-        public static ISinkFn FromRaw(SinkFnEntry* table, void* context)
-        {
-            return Unsafe.BitCast<TableBits, ISinkFn>(new TableBits { Self = context, Table = table });
-        }
-
-        public static void* RawSelf(ISinkFn value)
-        {
-            return Unsafe.BitCast<ISinkFn, TableBits>(value).Self;
-        }
-
-        public static SinkFnEntry* RawTable(ISinkFn value)
-        {
-            return (SinkFnEntry*)Unsafe.BitCast<ISinkFn, TableBits>(value).Table;
-        }
-
-        public static void Invoke(ISinkFn cdSelf, Severity severity, CString line)
-        {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), severity, line);
-        }
-
-        public static ISinkFn Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ISinkFn
-        {
-            return FromRaw((SinkFnEntry*)Unsafe.AsPointer(ref SinkFnTables<T>.Table), Unsafe.AsPointer(ref cdValue));
-        }
-    }
-
-    public unsafe struct SinkFnEntry
-    {
-        public delegate*<void*, Imports.C.orbit_severity, byte*, void> invoke;
-        public delegate*<void*, Severity, CString, void> direct;
-    }
-
-    public static unsafe class SinkFnSlots<T> where T : struct, ISinkFn
-    {
-        internal static void invoke(void* context, Imports.C.orbit_severity arg1, byte* arg2)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(context);
-            cdThis.Invoke((Severity)arg1, *(CString*)&arg2);
-        }
-
-        internal static void direct(void* self, Severity severity, CString line)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(severity, line);
-        }
-    }
-
-    public static unsafe class SinkFnTables<T> where T : struct, ISinkFn
-    {
-        internal static SinkFnEntry Table = Build();
-
-        private static SinkFnEntry Build()
-        {
-            SinkFnEntry cdTable = default;
-            cdTable.invoke = &SinkFnSlots<T>.invoke;
-            cdTable.direct = &SinkFnSlots<T>.direct;
-            return cdTable;
-        }
-    }
+    [CCallback]
+    public unsafe delegate void SinkFn(Severity severity, CString line);
 
     public unsafe struct Snapshot : IDisposable
     {
@@ -1043,10 +1175,10 @@ namespace Orbit
             return Api.ToStatusError(status);
         }
 
-        public static void OnDone(ITicket cdSelf, IDoneFn done)
+        public static void OnDone(ITicket cdSelf, [Stored] DoneFn done)
         {
             Imports.C.orbit_ticket* cdTable = RawTable(cdSelf);
-            cdTable->on_done((Imports.C.orbit_ticket*)cdTable, DoneFnBridge.RawTable(done)->invoke, DoneFnBridge.RawSelf(done));
+            throw Intrinsics.Panic("OnDone of ITicket is called with an allocator"u8);
         }
 
         public static bool Cancel(ITicket cdSelf)
@@ -1059,6 +1191,68 @@ namespace Orbit
 
             int raw = cdTable->cancel((Imports.C.orbit_ticket*)cdTable);
             return raw != 0;
+        }
+
+        public static ITicket Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, ITicket
+        {
+            Imports.C.orbit_ticket* cdTable = (Imports.C.orbit_ticket*)Unsafe.AsPointer(ref cdValue);
+            *cdTable = default;
+            cdTable->poll = &TicketSlots<T>.poll;
+            cdTable->await = &TicketSlots<T>.await;
+            cdTable->on_done = &TicketSlots<T>.on_done;
+            if ((cdImplemented & 8UL) != 0)
+            {
+                cdTable->cancel = &TicketSlots<T>.cancel;
+            }
+            return FromRaw(cdTable);
+        }
+    }
+
+    public unsafe struct TicketOnDoneDoneCell
+    {
+        public CallbackHeader cdHeader;
+        public DoneFn Done;
+    }
+
+    public static unsafe class TicketSlots<T> where T : struct, ITicket
+    {
+        internal static Imports.C.orbit_status poll(Imports.C.orbit_ticket* self, Imports.C.orbit_status* out_outcome)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Status, StatusError> cdResult = cdThis.Poll();
+            if (cdResult.IsError)
+            {
+                *out_outcome = default;
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            *out_outcome = (Imports.C.orbit_status)cdResult.Value;
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static Imports.C.orbit_status await(Imports.C.orbit_ticket* self, uint timeout_ms)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            Result<Void, StatusError> cdResult = cdThis.Await(timeout_ms);
+            if (cdResult.IsError)
+            {
+                return (Imports.C.orbit_status)(long)cdResult.Error;
+            }
+
+            return (Imports.C.orbit_status)0L;
+        }
+
+        internal static void on_done(Imports.C.orbit_ticket* self, delegate*<void*, Imports.C.orbit_status, void> done, void* ctx)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            cdThis.OnDone(Api.DoneFnOver(done, ctx));
+        }
+
+        internal static int cancel(Imports.C.orbit_ticket* self)
+        {
+            ref T cdThis = ref Unsafe.AsRef<T>(self);
+            bool cdResult = cdThis.Cancel();
+            return (int)(cdResult ? 1 : 0);
         }
     }
 

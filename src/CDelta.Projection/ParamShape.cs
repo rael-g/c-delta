@@ -5,6 +5,7 @@ namespace CDelta.Projection;
 public struct ParamShape
 {
     public const int None = -1;
+    public const int Returned = -2;
 
     public int Index;
     public string Name;
@@ -39,14 +40,18 @@ public struct ParamShape
     public bool OwnedOut;
     public bool StructOut;
     public bool Bytes;
-    public bool Held;
-    public bool Once;
+    public CallbackScope Scope;
     public string? KeptRelease;
     public int KeptKey;
+    public int Holder;
+    public bool Lent;
+    public int LentUntil;
     public bool Sized;
     public bool View;
 
     public readonly bool PointerOut => TypedOut || StructOut;
+
+    public readonly bool KeptPastCall => Role == ParamRole.Callback && Scope != CallbackScope.Call;
 
     public readonly int TypedTableCallbackParams => Role == ParamRole.Callback && CallbackParams is { } parameters
         ? parameters.Count(parameter => parameter.Role == CallbackParamRole.TypedTable)

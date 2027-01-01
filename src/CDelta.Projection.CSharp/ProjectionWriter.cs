@@ -5,8 +5,11 @@ namespace CDelta.Projection.CSharp;
 
 public static class ProjectionWriter
 {
-    public static ProjectionOutput Write(ProjectionAnalysis analysis, ProjectionWriterOptions options) =>
-        new ProjectionEmitter(analysis, options).Run();
+    public static ProjectionOutput Write(ProjectionAnalysis analysis, ProjectionWriterOptions options)
+    {
+        analysis.RefuseUnheldCallbacks();
+        return new ProjectionEmitter(analysis, options).Run();
+    }
 
     public static DotNetProjectionOutput WriteDotNet(ProjectionAnalysis analysis, ProjectionWriterOptions options)
     {

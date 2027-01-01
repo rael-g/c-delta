@@ -9,104 +9,146 @@ namespace Kept
 {
     public static unsafe class Api
     {
+        internal static int DeferWatchCellWatchTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<DeferWatchCell>(context).Watch;
+            return callback(arg0);
+        }
+
+        public static void Defer([Stored] Watch watch)
+        {
+            DeferWatchCell cdValue1 = default;
+            cdValue1.Watch = watch;
+
+            Imports.C.kept_defer(&Api.DeferWatchCellWatchTrampoline, Unsafe.AsPointer(ref cdValue1), checked((int)Unsafe.SizeOf<DeferWatchCell>()));
+        }
+
+        internal static void HubLogHookCellHookTrampoline(int arg0, void* context)
+        {
+            Hook callback = Unsafe.AsRef<HubLogHookCell>(context).Hook;
+            callback(arg0);
+        }
+
         public static Hub HubNew()
         {
             Imports.C.kept_hub* raw = Imports.C.kept_hub_new();
             return new Hub { Handle = raw };
         }
 
-        public static Hub HubOpen(IHook hook)
+        internal static void HubOnHookCellHookTrampoline(int arg0, void* context)
         {
-            Imports.C.kept_hub* raw = Imports.C.kept_hub_open(HookBridge.RawTable(hook)->invoke, HookBridge.RawSelf(hook));
-            return new Hub { Handle = raw };
+            Hook callback = Unsafe.AsRef<HubOnHookCell>(context).Hook;
+            callback(arg0);
         }
 
-        public static void Loose(IHook hook)
+        internal static void HubOpenHookCellHookTrampoline(int arg0, void* context)
         {
-            Imports.C.kept_loose(HookBridge.RawTable(hook)->invoke, HookBridge.RawSelf(hook));
+            Hook callback = Unsafe.AsRef<HubOpenHookCell>(context).Hook;
+            callback(arg0);
         }
 
-        public static void Once(IWatch watch)
+        [AllocationPanic]
+        public static Hub HubOpen(IAllocator allocator, [Stored] Hook hook)
         {
-            Imports.C.kept_once(WatchBridge.RawTable(watch)->invoke, WatchBridge.RawSelf(watch));
+            ref HubOpenHookCell cdRef1 = ref CallbackCells.Allocate<HubOpenHookCell>(allocator);
+            cdRef1.Hook = hook;
+            void* cdCell1 = Unsafe.AsPointer(ref cdRef1);
+
+            Imports.C.kept_hub* raw = Imports.C.kept_hub_open(&Api.HubOpenHookCellHookTrampoline, cdCell1);
+            return new Hub { Handle = raw, _callbacks = cdCell1 };
+        }
+
+        internal static int HubWatchWatchCellWatchTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<HubWatchWatchCell>(context).Watch;
+            return callback(arg0);
+        }
+
+        internal static void* LogWatchCellHeld;
+
+        internal static int LogWatchCellWatchTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<LogWatchCell>(context).Watch;
+            return callback(arg0);
+        }
+
+        [AllocationPanic]
+        public static void Log(IAllocator allocator, [Stored] Watch watch)
+        {
+            void* cdCell1 = null;
+            if (watch != null)
+            {
+                ref LogWatchCell cdRef1 = ref CallbackCells.Allocate<LogWatchCell>(allocator);
+                cdRef1.Watch = watch;
+                cdCell1 = Unsafe.AsPointer(ref cdRef1);
+            }
+
+            Imports.C.kept_log(watch == null ? null : (delegate*<int, void*, int>)&Api.LogWatchCellWatchTrampoline, cdCell1);
+            void* cdPrevious1 = Api.LogWatchCellHeld;
+            Api.LogWatchCellHeld = cdCell1;
+            CallbackCells.Free(cdPrevious1);
+        }
+
+        internal static int OnceWatchCellWatchTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<OnceWatchCell>(context).Watch;
+            CallbackCells.Free(context);
+            return callback(arg0);
+        }
+
+        [AllocationPanic]
+        public static void Once(IAllocator allocator, [Stored] Watch watch)
+        {
+            ref OnceWatchCell cdRef1 = ref CallbackCells.Allocate<OnceWatchCell>(allocator);
+            cdRef1.Watch = watch;
+            void* cdCell1 = Unsafe.AsPointer(ref cdRef1);
+
+            Imports.C.kept_once(&Api.OnceWatchCellWatchTrampoline, cdCell1);
+        }
+
+        internal static void PairHookCellHookTrampoline(int arg0, void* context)
+        {
+            Hook callback = Unsafe.AsRef<PairHookCell>(context).Hook;
+            callback(arg0);
+        }
+
+        internal static int PairHookCellWatchTrampoline(int arg0, void* context)
+        {
+            Watch callback = Unsafe.AsRef<PairHookCell>(context).Watch;
+            return callback(arg0);
+        }
+
+        [AllocationPanic]
+        public static Hub Pair(IAllocator allocator, [Stored] Hook hook, [Stored] Watch watch)
+        {
+            ref PairHookCell cdRef1 = ref CallbackCells.Allocate<PairHookCell>(allocator);
+            cdRef1.Hook = hook;
+            cdRef1.Watch = watch;
+            void* cdCell1 = Unsafe.AsPointer(ref cdRef1);
+
+            Imports.C.kept_hub* raw = Imports.C.kept_pair(&Api.PairHookCellHookTrampoline, cdCell1, &Api.PairHookCellWatchTrampoline);
+            return new Hub { Handle = raw, _callbacks = cdCell1 };
         }
 
         public static void WatchClear(int slot)
         {
             Imports.C.kept_watch_clear(slot);
         }
-
-        public static void WatchSet(int slot, IWatch watch)
-        {
-            Imports.C.kept_watch_set(slot, WatchBridge.RawTable(watch)->invoke, WatchBridge.RawSelf(watch));
-        }
     }
 
-    public static unsafe class HookBridge
+    public unsafe struct DeferWatchCell
     {
-        public static IHook FromRaw(HookEntry* table, void* context)
-        {
-            return Unsafe.BitCast<TableBits, IHook>(new TableBits { Self = context, Table = table });
-        }
-
-        public static void* RawSelf(IHook value)
-        {
-            return Unsafe.BitCast<IHook, TableBits>(value).Self;
-        }
-
-        public static HookEntry* RawTable(IHook value)
-        {
-            return (HookEntry*)Unsafe.BitCast<IHook, TableBits>(value).Table;
-        }
-
-        public static void Invoke(IHook cdSelf, int value)
-        {
-            RawTable(cdSelf)->direct(RawSelf(cdSelf), value);
-        }
-
-        public static IHook Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IHook
-        {
-            return FromRaw((HookEntry*)Unsafe.AsPointer(ref HookTables<T>.Table), Unsafe.AsPointer(ref cdValue));
-        }
+        public Watch Watch;
     }
 
-    public unsafe struct HookEntry
-    {
-        public delegate*<int, void*, void> invoke;
-        public delegate*<void*, int, void> direct;
-    }
-
-    public static unsafe class HookSlots<T> where T : struct, IHook
-    {
-        internal static void invoke(int arg0, void* context)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(context);
-            cdThis.Invoke(arg0);
-        }
-
-        internal static void direct(void* self, int value)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(self);
-            cdThis.Invoke(value);
-        }
-    }
-
-    public static unsafe class HookTables<T> where T : struct, IHook
-    {
-        internal static HookEntry Table = Build();
-
-        private static HookEntry Build()
-        {
-            HookEntry cdTable = default;
-            cdTable.invoke = &HookSlots<T>.invoke;
-            cdTable.direct = &HookSlots<T>.direct;
-            return cdTable;
-        }
-    }
+    [CCallback]
+    public unsafe delegate void Hook(int value);
 
     public unsafe struct Hub : IDisposable
     {
         public Imports.C.kept_hub* Handle;
+        internal void* _callbacks;
+        internal void* _HubLogHookCell;
 
         public void Dispose()
         {
@@ -115,91 +157,99 @@ namespace Kept
                 Imports.C.kept_hub_free(Handle);
                 Handle = null;
             }
+            CallbackCells.FreeChain(ref _callbacks);
+            CallbackCells.Free(_HubLogHookCell);
+            _HubLogHookCell = null;
         }
 
-        public void HubOn(IHook hook)
+        [AllocationPanic]
+        public void HubLog(IAllocator allocator, [Stored] Hook hook)
         {
-            Imports.C.kept_hub_on(Handle, HookBridge.RawTable(hook)->invoke, HookBridge.RawSelf(hook));
+            void* cdCell2 = null;
+            if (hook != null)
+            {
+                ref HubLogHookCell cdRef2 = ref CallbackCells.Allocate<HubLogHookCell>(allocator);
+                cdRef2.Hook = hook;
+                cdCell2 = Unsafe.AsPointer(ref cdRef2);
+            }
+
+            Imports.C.kept_hub_log(Handle, hook == null ? null : (delegate*<int, void*, void>)&Api.HubLogHookCellHookTrampoline, cdCell2);
+            void* cdPrevious2 = _HubLogHookCell;
+            _HubLogHookCell = cdCell2;
+            CallbackCells.Free(cdPrevious2);
+        }
+
+        [AllocationPanic]
+        public void HubOn(IAllocator allocator, [Stored] Hook hook)
+        {
+            ref HubOnHookCell cdRef2 = ref CallbackCells.Allocate<HubOnHookCell>(allocator);
+            cdRef2.Hook = hook;
+            void* cdCell2 = Unsafe.AsPointer(ref cdRef2);
+
+            Imports.C.kept_hub_on(Handle, &Api.HubOnHookCellHookTrampoline, cdCell2);
+            CallbackCells.Chain(ref _callbacks, cdCell2);
+        }
+
+        public void HubUnwatch()
+        {
+            Imports.C.kept_hub_unwatch(Handle);
+        }
+
+        [AllocationPanic]
+        public void HubWatch(IAllocator allocator, [Stored] Watch watch)
+        {
+            ref HubWatchWatchCell cdRef2 = ref CallbackCells.Allocate<HubWatchWatchCell>(allocator);
+            cdRef2.Watch = watch;
+            void* cdCell2 = Unsafe.AsPointer(ref cdRef2);
+
+            Imports.C.kept_hub_watch(Handle, &Api.HubWatchWatchCellWatchTrampoline, cdCell2);
+            CallbackCells.Chain(ref _callbacks, cdCell2);
         }
     }
 
-    [CTable(typeof(HookEntry), CTableForm.Context, typeof(HookBridge))]
-    public unsafe interface IHook
+    public unsafe struct HubLogHookCell
     {
-        void Invoke(int value);
+        public CallbackHeader cdHeader;
+        public Hook Hook;
     }
 
-    [CTable(typeof(WatchEntry), CTableForm.Context, typeof(WatchBridge))]
-    public unsafe interface IWatch
+    public unsafe struct HubOnHookCell
     {
-        int Invoke(int value);
+        public CallbackHeader cdHeader;
+        public Hook Hook;
     }
 
-    public unsafe struct TableBits
+    public unsafe struct HubOpenHookCell
     {
-        public void* Self;
-        public void* Table;
+        public CallbackHeader cdHeader;
+        public Hook Hook;
     }
 
-    public static unsafe class WatchBridge
+    public unsafe struct HubWatchWatchCell
     {
-        public static IWatch FromRaw(WatchEntry* table, void* context)
-        {
-            return Unsafe.BitCast<TableBits, IWatch>(new TableBits { Self = context, Table = table });
-        }
-
-        public static void* RawSelf(IWatch value)
-        {
-            return Unsafe.BitCast<IWatch, TableBits>(value).Self;
-        }
-
-        public static WatchEntry* RawTable(IWatch value)
-        {
-            return (WatchEntry*)Unsafe.BitCast<IWatch, TableBits>(value).Table;
-        }
-
-        public static int Invoke(IWatch cdSelf, int value)
-        {
-            return RawTable(cdSelf)->direct(RawSelf(cdSelf), value);
-        }
-
-        public static IWatch Of<T>(ref T cdValue, ulong cdImplemented) where T : struct, IWatch
-        {
-            return FromRaw((WatchEntry*)Unsafe.AsPointer(ref WatchTables<T>.Table), Unsafe.AsPointer(ref cdValue));
-        }
+        public CallbackHeader cdHeader;
+        public Watch Watch;
     }
 
-    public unsafe struct WatchEntry
+    public unsafe struct LogWatchCell
     {
-        public delegate*<int, void*, int> invoke;
-        public delegate*<void*, int, int> direct;
+        public CallbackHeader cdHeader;
+        public Watch Watch;
     }
 
-    public static unsafe class WatchSlots<T> where T : struct, IWatch
+    public unsafe struct OnceWatchCell
     {
-        internal static int invoke(int arg0, void* context)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(context);
-            return cdThis.Invoke(arg0);
-        }
-
-        internal static int direct(void* self, int value)
-        {
-            ref T cdThis = ref Unsafe.AsRef<T>(self);
-            return cdThis.Invoke(value);
-        }
+        public CallbackHeader cdHeader;
+        public Watch Watch;
     }
 
-    public static unsafe class WatchTables<T> where T : struct, IWatch
+    public unsafe struct PairHookCell
     {
-        internal static WatchEntry Table = Build();
-
-        private static WatchEntry Build()
-        {
-            WatchEntry cdTable = default;
-            cdTable.invoke = &WatchSlots<T>.invoke;
-            cdTable.direct = &WatchSlots<T>.direct;
-            return cdTable;
-        }
+        public CallbackHeader cdHeader;
+        public Hook Hook;
+        public Watch Watch;
     }
+
+    [CCallback]
+    public unsafe delegate int Watch(int value);
 }

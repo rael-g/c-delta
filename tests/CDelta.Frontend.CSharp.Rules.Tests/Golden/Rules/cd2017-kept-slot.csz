@@ -1,0 +1,42 @@
+using System;
+using CDelta;
+
+struct RawTable
+{
+    public int Reserved;
+}
+
+static class Bridge;
+
+[CTable(typeof(RawTable), CTableForm.Self, typeof(Bridge))]
+interface IDevice
+{
+    void Watch([Stored] Action seen);
+
+    void Poll(Action seen);
+}
+
+struct Device : IDevice
+{
+    public void Watch([Stored] Action seen)
+    {
+    }
+
+    public void Poll(Action seen)
+    {
+    }
+}
+
+static class M
+{
+    static void Refused(IDevice device) => device.Watch(() => { });
+
+    static void Accepted(IDevice device, Device direct)
+    {
+        device.Poll(() => { });
+        direct.Watch(() => { });
+        Generic(ref direct);
+    }
+
+    static void Generic<T>(ref T device) where T : struct, IDevice => device.Watch(() => { });
+}

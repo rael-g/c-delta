@@ -24,7 +24,9 @@ internal sealed partial class DotNetEmitter
         List<string> After,
         List<string> Emptied);
 
-    protected override string EmitCallback(FunctionShape shape, ParamShape item)
+    protected override string EmitDelegateType(FunctionShape shape, ParamShape item) => EmitDelegate(shape, item);
+
+    private string EmitCallback(FunctionShape shape, ParamShape item)
     {
         string name = EmitDelegate(shape, item);
         string target = "GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!";
@@ -119,12 +121,26 @@ internal sealed partial class DotNetEmitter
         return name;
     }
 
+    private string EmitCopiedTrampoline(FunctionShape shape, ParamShape item, string delegateName)
+    {
+        string owner = CallbackOwner(shape).Replace(".", string.Empty, StringComparison.Ordinal);
+        string name = owner + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index)) + CopiedSuffix + TrampolineSuffix;
+        EmitTrampoline(
+            shape,
+            item,
+            name,
+            [Cast(delegateName, HandleLocal + ".Target!")],
+            [HandleLocal + ".Free();"],
+            "GCHandle " + HandleLocal + " = GCHandle.FromIntPtr(*(nint*)" + ContextLocal + ");");
+        return name;
+    }
+
     private static string Cast(string delegateName, string target) =>
         delegateName + " " + CallbackLocalName + " = (" + delegateName + ")" + target + ";";
 
     private static List<ParamShape> OnceCallbacks(FunctionShape shape, int context) =>
         [.. shape.Params.Where(item =>
-            item.Role == ParamRole.Callback && item.Once && item.Context == context)];
+            item.Role == ParamRole.Callback && item.Scope == CallbackScope.Once && item.Context == context)];
 
     private TrampolineShape ShapeTrampoline(ParamShape item, bool erased = false)
     {
@@ -328,8 +344,6 @@ internal sealed partial class DotNetEmitter
         text.Append(indent).Append('}');
         return text.ToString();
     }
-
-    protected override bool DeclaresInterface(ParamShape item) => false;
 
     protected override string CallbackProjection(ParamShape item)
     {

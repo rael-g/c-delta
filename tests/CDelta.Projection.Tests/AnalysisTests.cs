@@ -164,15 +164,18 @@ public sealed class AnalysisTests
     public void AContextKeptPastTheCallIsHeldWithItsCallback()
     {
         ProjectionAnalysis analysis = Fixtures.Kept.Analyze(Fixtures.Kept.Import());
-        Assert.True(Shape(analysis, "kept_hub_on").Params[1].Held);
-        Assert.True(Shape(analysis, "kept_loose").Params[0].Held);
-        ParamShape watch = Shape(analysis, "kept_watch_set").Params[1];
-        Assert.Equal("kept_watch_clear", watch.KeptRelease);
+        analysis.RefuseUnheldCallbacks();
+        Assert.True(Shape(analysis, "kept_hub_on").Params[1].KeptPastCall);
+        ParamShape watch = Shape(analysis, "kept_hub_watch").Params[1];
+        Assert.Equal("kept_hub_unwatch", watch.KeptRelease);
         Assert.Equal(0, watch.KeptKey);
+        Assert.Equal(0, watch.Holder);
+        Assert.Contains(new Refusal("kept_watch_set", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
+        Assert.Contains(new Refusal("kept_loose", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
         Assert.Contains(new Refusal("kept_unnamed", ProjectionAnalyzer.ReasonContext), analysis.Refusals);
         ParamShape last = Shape(analysis, "kept_once").Params[0];
-        Assert.True(last.Held);
-        Assert.True(last.Once);
+        Assert.True(last.KeptPastCall);
+        Assert.Equal(CallbackScope.Once, last.Scope);
     }
 
     [Fact]
@@ -257,7 +260,7 @@ public sealed class AnalysisTests
         Assert.Equal(string.Empty, each.Params[2].Stop);
         Assert.Equal(string.Empty, each.Params[2].Typedef);
         Assert.Contains(new Refusal("visit_text", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
-        Assert.True(Shape(analysis, "scan_later").Params.Single(item => item.Role == ParamRole.Callback).Held);
+        Assert.True(Shape(analysis, "scan_later").Params.Single(item => item.Role == ParamRole.Callback).KeptPastCall);
     }
 
     [Fact]
@@ -394,7 +397,7 @@ public sealed class AnalysisTests
         Assert.Contains(new Refusal("ragged_table.raw", ProjectionAnalyzer.ReasonRawPointer), analysis.Refusals);
         TableShape walk = analysis.Tables[analysis.TableOf("walk_table")];
         Assert.False(walk.Implementable);
-        Assert.Equal(["", "text sequence", "callback"], walk.Slots.Select(s => s.ReverseRefusal));
+        Assert.Equal(["", "text sequence", ""], walk.Slots.Select(s => s.ReverseRefusal));
         Assert.True(analysis.Tables[analysis.TableOf("rich_table")].Implementable);
     }
 

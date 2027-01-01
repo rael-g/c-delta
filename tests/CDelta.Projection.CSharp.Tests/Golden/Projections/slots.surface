@@ -37,4 +37,3 @@ delegate WalkEachVisit
   Invoke(int value) -> int
 skip ragged_table.raw: raw pointer
 no implementation walk_table.labels: text sequence
-no implementation walk_table.each: callback

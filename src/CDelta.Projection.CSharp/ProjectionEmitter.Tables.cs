@@ -136,8 +136,10 @@ internal partial class ProjectionEmitter
                     args => StructLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                     item => "(" + Raw(item.Type) + ")" + StructLocal);
                 ProjectionMember member = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
+                string attribute = member.Allocates ? Indent + Indent + AllocationAttribute + "\n" : string.Empty;
                 string parameters = "this ref " + receiver + " " + StructParameter + (member.Parameters.Length > 0 ? ", " + member.Parameters : string.Empty);
                 var text = new StringBuilder();
+                text.Append(attribute);
                 text.Append(Indent).Append(Indent).Append("public static ").Append(member.Return).Append(' ').Append(Declared(member)).Append('(').Append(parameters).Append(')').Append(member.Constraint).Append('\n');
                 text.Append(Indent).Append(Indent).Append("{\n");
                 text.Append(Indent).Append(Indent).Append(Indent).Append(raw).Append("* ").Append(StructLocal).Append(" = (").Append(raw).Append("*)Unsafe.AsPointer(ref ").Append(StructParameter).Append(");\n\n");
@@ -163,7 +165,17 @@ internal partial class ProjectionEmitter
                 args => TableLocal + "->" + field + "(" + string.Join(", ", args) + ")",
                 item => "(" + Raw(item.Type) + ")" + ObjectOf(table));
             SourceValue = BridgeSelf;
-            forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
+            if (!Keeps(slot.Shape))
+            {
+                forwards.Add(Build(slot.Shape, slot.Method, EnumerateMode.None, call));
+                continue;
+            }
+
+            EmitKeepingSlot(table, slot, Build(slot.Shape, slot.Method, EnumerateMode.None, call));
+            _signatureOnly = true;
+            ProjectionMember signature = Build(slot.Shape, slot.Method, EnumerateMode.None, call);
+            _signatureOnly = false;
+            forwards.Add(signature with { Body = ["throw Intrinsics.Panic(\"" + slot.Method + " of " + table.InterfaceName + " is called with an allocator\"u8);"] });
         }
 
         SourceValue = string.Empty;
@@ -179,6 +191,47 @@ internal partial class ProjectionEmitter
         {
             EmitStaticTable(table);
         }
+    }
+
+    private static bool Keeps(FunctionShape shape) => shape.Params.Exists(item => item.KeptPastCall);
+
+    private void EmitKeepingSlot(TableShape table, SlotShape slot, ProjectionMember member)
+    {
+        var lines = new List<string>
+        {
+            Indent + Indent + "extension(" + table.InterfaceName + " " + StructParameter + ")",
+            Indent + Indent + "{",
+        };
+        string body = Indent + Indent + Indent + Indent;
+        if (member.Allocates)
+        {
+            lines.Add(Indent + Indent + Indent + AllocationAttribute);
+        }
+
+        lines.Add(Indent + Indent + Indent + "public " + member.Return + " " + Declared(member) + "(" + member.Parameters + ")" + member.Constraint);
+        lines.Add(Indent + Indent + Indent + "{");
+        lines.Add(body + Raw(table.Key) + "* " + TableLocal + " = " + table.BridgeName + ".RawTable(" + StructParameter + ");");
+        if (slot.Optional)
+        {
+            lines.Add(body + "if (" + AbsentCondition(table, slot) + ")");
+            lines.Add(body + "{");
+            foreach (string line in DefaultBody(slot.Shape, member, true))
+            {
+                lines.Add(body + Indent + line);
+            }
+
+            lines.Add(body + "}");
+            lines.Add(string.Empty);
+        }
+
+        foreach (string line in member.Body)
+        {
+            lines.Add(line.Length == 0 ? string.Empty : body + line.Replace(BridgeSelf, StructParameter, StringComparison.Ordinal));
+        }
+
+        lines.Add(Indent + Indent + Indent + "}");
+        lines.Add(Indent + Indent + "}");
+        _apiMembers.Add((table.Key + "." + slot.Field, string.Join("\n", lines), member.Name + "(this " + table.InterfaceName + " " + StructParameter + ", " + SurfaceParameters(member.Parameters) + ") -> " + member.Return));
     }
 
     private bool Answers(TableShape table) => table.Implementable || Analysis.ContextTables.Contains(table);
@@ -615,7 +668,10 @@ internal partial class ProjectionEmitter
                         ? held.BridgeName + ".FromRaw((" + Raw(held.Key) + "*)" + name + ", " + Identifier(shape.Params[item.Context].Name) + ")"
                         : held.BridgeName + ".FromRaw(" + name + ")");
                     break;
-                case ParamRole.TableContext or ParamRole.Dropped:
+                case ParamRole.Callback when CanPassBack(item):
+                    arguments.Add(ApiName + "." + EmitOver(shape, item) + "(" + name + ", " + Identifier(shape.Params[item.Context].Name) + ")");
+                    break;
+                case ParamRole.TableContext or ParamRole.Context or ParamRole.ContextSize or ParamRole.Dropped:
                     break;
                 case ParamRole.Sequence when item.Count >= 0 && item.Written < 0 && _module.Types[shape.Params[item.Count].Type.Index].Kind != TypeKind.Ptr:
                     string element = ElementOf(item.Type);

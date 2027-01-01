@@ -57,7 +57,7 @@ internal sealed class CapturingEscapeRule : SubsetRule
             OperationKind.EventAssignment);
     }
 
-    private static bool IsStored(IParameterSymbol parameter) =>
+    internal static bool IsStored(IParameterSymbol parameter) =>
         parameter.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "StoredAttribute", ContainingNamespace.Name: "CDelta" });
 
     private static bool LeavesFrame(IOperation target)

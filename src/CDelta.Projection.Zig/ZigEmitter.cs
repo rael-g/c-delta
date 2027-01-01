@@ -124,6 +124,7 @@ internal sealed partial class ZigEmitter
 
     private void RefuseUnplaced()
     {
+        _analysis.LeaveCallbackSlotsUnanswered();
         foreach (FunctionShape shape in _analysis.Functions.Where(item => item.IsProjected && (IsUnplaced(item) || IsUnformed(item))))
         {
             Refuse(shape.Key, ReasonOf(shape));
