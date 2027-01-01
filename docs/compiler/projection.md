@@ -156,7 +156,8 @@ context field points to the struct's cell, which holds the delegate of each such
 has a constructor that takes `IAllocator allocator` and allocates the cell, and `Dispose`, which
 frees it. A setter writes the delegate into the cell and the field's trampoline, which reads the
 delegate from the cell C hands it, into the field; a setter on a struct without a cell, as
-`default`, panics with `no callback cell`. A getter gives the delegate of the cell, or, on a struct
+`default` or one C filled, panics with `no callback cell`, and `Dispose` frees only a cell the
+constructor made. A getter gives the delegate of the cell, or, on a struct
 C filled, the function pointer and the context C holds. The cell must outlive the scope of the
 `ann.context`, as any memory C keeps, and where that scope is past the call a lambda assigned to a
 property captures nothing or one `Handle<T>`.
@@ -175,9 +176,11 @@ public static Result<long, StreamError> Seek(this ref Stream stream, long offset
 
 When `callback` of the `ann.context` names a function pointer field of the element of a sequence
 field, as `handlers.on`, the element's function receives the struct's context (D372). The element's
-field is a property of its delegate too. The cell holds the struct's delegates and not one per item,
-so a delegate assigned to it captures nothing, and its function is written into the field as it is,
-called by C with the struct's context, which it does not read (D384).
+field is a property of its delegate too, with a setter only, since an element holds no context to
+read it back with. The cell holds the struct's delegates and not one per item, so a delegate
+assigned to it captures nothing (`CD2002`, and a panic `callback captures` for one the compiler
+cannot see), and its function is written into the field as it is, called by C with the struct's
+context, which it does not read (D384).
 
 In C#, the extension methods are the same, the fields are properties of the delegate type, and the
 context field holds a `GCHandle` of the struct's delegates, made by the first setter and freed by
@@ -375,7 +378,8 @@ that takes `IAllocator allocator` first, for the cell, as any projected function
 keeps. The extension method returns the delegate over the cell, and its caller calls `Dispose` on
 it once C no longer uses the callback (D393); calling the interface method there is `CD2017`. In C# the method of `<Name>Base` takes the delegate, which the trampoline makes over the
 pair, and the method of `<Name>Table` takes the delegate and keeps its `GCHandle` as the scope
-says. In Zig the slot takes `<Callback>`, a `struct { context, function }` with
+says: with `scope: owner` or `scope: kept` whose `key` is no owner, the `<Name>Table` holds it, is
+`IDisposable`, and its `Dispose` frees it; a `kept` with a release is refused as `ann.context`. In Zig the slot takes `<Callback>`, a `struct { context, function }` with
 `invoke`, for both sides.
 
 A table of the form `self`, `object` or `context field` lives in the one place ahead of the

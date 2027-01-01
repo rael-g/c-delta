@@ -1,4 +1,5 @@
 class Api
+  GroupBoot(in Group type) -> int
   Run(in Desc desc, ref Ctx ctx) -> int
 struct Ctx
   Tick -> int
@@ -12,3 +13,16 @@ delegate DescFinish
   Invoke() -> void
 delegate DescUpdate
   Invoke(ref Ctx ctx, int dt) -> int
+struct Group
+  Group(IAllocator allocator)
+  Dispose() -> void
+  Boot -> GroupBoot
+  Handlers -> ReadOnlySpan<Handler>
+  Name -> CString
+delegate GroupBoot
+  Invoke() -> int
+struct Handler
+  On -> HandlerOn
+  Signal -> CString
+delegate HandlerOn
+  Invoke(int value) -> void

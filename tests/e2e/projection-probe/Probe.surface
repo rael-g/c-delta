@@ -35,6 +35,7 @@ class Api
   GalleryUse(IGallery gallery) -> int
   GapsNative() -> IGaps
   Greeting() -> string
+  GroupEmit(in Group group, int value) -> int
   GrowerDrive(IGrower grower) -> int
   GrownTake(GrownGive give) -> int
   GrownVisit(GrownVisitFill fill) -> int
@@ -62,6 +63,7 @@ class Api
   Mix(Color first, Color second) -> Color
   NameFind(int id) -> Name?
   NestDrive(IGrower grower) -> int
+  NodeBlank(out Node node) -> void
   NodeRun(in Node node, ref NodeCtx ctx) -> int
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
@@ -159,6 +161,14 @@ delegate Done
   Invoke(JobState state) -> void
 delegate EachVisit
   Invoke(int value) -> bool
+struct Group
+  Group(IAllocator allocator)
+  Dispose() -> void
+  Boot -> GroupBoot
+  Handlers -> ReadOnlySpan<Handler>
+  Name -> CString
+delegate GroupBoot
+  Invoke() -> int
 struct Grown
   First -> int
   Second -> int
@@ -166,6 +176,11 @@ delegate GrownGive
   Invoke() -> Grown
 delegate GrownVisitFill
   Invoke(out Grown @out) -> void
+struct Handler
+  On -> HandlerOn
+  Signal -> CString
+delegate HandlerOn
+  Invoke(int value) -> void
 struct Hold
   Inner -> Grown
   Tail -> int
@@ -247,14 +262,12 @@ struct Item
   Access -> Access
   Any -> Raw.pr_any
   Color -> Color
-  Enabled() -> bool
-  WithEnabled(bool value) -> Item
+  Enabled -> bool
   Name -> CString
   Note -> CString
   Score -> delegate*<int, int>
   Slots -> int[4]
-  Values() -> ReadOnlySpan<int>
-  WithValues(ReadOnlySpan<int> value) -> Item
+  Values -> ReadOnlySpan<int>
 enum JobState
   Done = 0
   Cancelled = 1
@@ -285,8 +298,7 @@ delegate NodeFinish
 delegate NodeUpdate
   Invoke(ref NodeCtx ctx, int dt) -> int
 struct Palette
-  Colors() -> ReadOnlySpan<Color>
-  WithColors(ReadOnlySpan<Color> value) -> Palette
+  Colors -> ReadOnlySpan<Color>
 struct Peg
   Key -> int
 struct PegRefs

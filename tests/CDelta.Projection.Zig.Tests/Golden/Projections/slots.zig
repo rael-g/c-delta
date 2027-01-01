@@ -202,17 +202,17 @@ pub const Walk = struct {
         self.vtable.labels.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(names.ptr), @intCast(names.len));
     }
 
-    pub fn each(self: Walk, context: anytype, comptime visit: fn (@TypeOf(context), value: c_int) c_int) void {
-        const CdVisitContext = @TypeOf(context);
-        const CdVisitHeld = struct { value: CdVisitContext, sized: u8 = 0 };
-        var cd_visit_held = CdVisitHeld{ .value = context };
-        const CdVisitTrampoline = struct {
-            fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
-                const cd_box: *CdVisitHeld = @ptrCast(@alignCast(cd_context.?));
-                return visit(cd_box.value, cd_arg0);
-            }
-        };
-        self.vtable.each.?(@ptrCast(@alignCast(self.ptr)), &CdVisitTrampoline.call, @ptrCast(&cd_visit_held));
+    pub fn each(self: Walk, visit: WalkEachVisit) void {
+        self.vtable.each.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(visit.function), @ptrCast(visit.context));
+    }
+};
+
+pub const WalkEachVisit = struct {
+    context: ?*anyopaque,
+    function: *const fn (c_int, ?*anyopaque) callconv(.c) c_int,
+
+    pub fn invoke(self: WalkEachVisit, value: c_int) c_int {
+        return self.function(value, @ptrCast(self.context));
     }
 };
 

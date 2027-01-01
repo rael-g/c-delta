@@ -76,9 +76,12 @@ namespace Structs
 
         private byte* _name;
 
-        public readonly string Name()
+        public string Name
         {
-            return Api.ToText(_name);
+            get
+            {
+                return Api.ToText(_name);
+            }
         }
     }
 
@@ -86,37 +89,39 @@ namespace Structs
     {
         private int* _items;
 
-        public ReadOnlySpan<int> Items()
+        public ReadOnlySpan<int> Items
         {
-            return new ReadOnlySpan<int>(_items, (int)_count);
-        }
-
-        public List WithItems(ReadOnlySpan<int> value)
-        {
-            List copy = this;
-            fixed (int* pin = value)
+            get
             {
-                copy._items = pin;
+                return new ReadOnlySpan<int>(_items, (int)_count);
             }
 
-            copy._count = checked((nuint)value.Length);
-            return copy;
+            set
+            {
+                fixed (int* pin = value)
+                {
+                    _items = pin;
+                }
+
+                _count = checked((nuint)value.Length);
+            }
         }
 
         private nuint _count;
 
         private int _visible;
 
-        public bool Visible()
+        public bool Visible
         {
-            return _visible != 0;
-        }
+            get
+            {
+                return _visible != 0;
+            }
 
-        public List WithVisible(bool value)
-        {
-            List copy = this;
-            copy._visible = checked((int)(value ? 1 : 0));
-            return copy;
+            set
+            {
+                _visible = checked((int)(value ? 1 : 0));
+            }
         }
 
         private int _secret;

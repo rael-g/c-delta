@@ -263,30 +263,32 @@ namespace Tables
     {
         private Imports.C.meter_table* _meter;
 
-        public readonly IMeter Meter()
+        public IMeter Meter
         {
-            return MeterBridge.FromRaw(_meter);
-        }
+            get
+            {
+                return MeterBridge.FromRaw(_meter);
+            }
 
-        public readonly Holder WithMeter(IMeter value)
-        {
-            Holder copy = this;
-            copy._meter = (Imports.C.meter_table*)MeterBridge.RawSelf(value);
-            return copy;
+            set
+            {
+                _meter = (Imports.C.meter_table*)MeterBridge.RawSelf(value);
+            }
         }
 
         private Imports.C.source_object* _source;
 
-        public readonly ISource Source()
+        public ISource Source
         {
-            return SourceBridge.FromRaw(_source);
-        }
+            get
+            {
+                return SourceBridge.FromRaw(_source);
+            }
 
-        public readonly Holder WithSource(ISource value)
-        {
-            Holder copy = this;
-            copy._source = (Imports.C.source_object*)SourceBridge.RawSelf(value);
-            return copy;
+            set
+            {
+                _source = (Imports.C.source_object*)SourceBridge.RawSelf(value);
+            }
         }
 
         public int Tag;

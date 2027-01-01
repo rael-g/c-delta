@@ -176,7 +176,7 @@ namespace Kept
         }
     }
 
-    public unsafe struct DeferWatchCell
+    internal unsafe struct DeferWatchCell
     {
         public Watch Watch;
     }
@@ -247,50 +247,50 @@ namespace Kept
         }
     }
 
-    public unsafe struct HubLogHookCell
+    internal unsafe struct HubLogHookCell
     {
         public CallbackHeader cdHeader;
         public Hook Hook;
     }
 
-    public unsafe struct HubOnHookCell
+    internal unsafe struct HubOnHookCell
     {
         public CallbackHeader cdHeader;
         public Hook Hook;
     }
 
-    public unsafe struct HubOpenHookCell
+    internal unsafe struct HubOpenHookCell
     {
         public CallbackHeader cdHeader;
         public Hook Hook;
     }
 
-    public unsafe struct HubWatchWatchCell
+    internal unsafe struct HubWatchWatchCell
     {
         public CallbackHeader cdHeader;
         public Watch Watch;
     }
 
-    public unsafe struct LogWatchCell
+    internal unsafe struct LogWatchCell
     {
         public CallbackHeader cdHeader;
         public Watch Watch;
     }
 
-    public unsafe struct OnceWatchCell
+    internal unsafe struct OnceWatchCell
     {
         public CallbackHeader cdHeader;
         public Watch Watch;
     }
 
-    public unsafe struct PairHookCell
+    internal unsafe struct PairHookCell
     {
         public CallbackHeader cdHeader;
         public Hook Hook;
         public Watch Watch;
     }
 
-    public unsafe struct ReadDoneCell
+    internal unsafe struct ReadDoneCell
     {
         public CallbackHeader cdHeader;
         public Hook Done;
@@ -299,7 +299,7 @@ namespace Kept
     [CCallback]
     public unsafe delegate int Watch(int value);
 
-    public unsafe struct WriteDoneCell
+    internal unsafe struct WriteDoneCell
     {
         public CallbackHeader cdHeader;
         public Watch Done;

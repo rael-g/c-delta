@@ -467,6 +467,10 @@ internal static class Fixtures
         node_desc.finish ann.optional
         node_desc.update.ctx ann.inout
         node_run.ctx ann.inout
+        node_group.name ann.text
+        node_group.user ann.context(callback: boot, callback: handlers.on, index: 0, scope: owner)
+        node_group.handlers ann.sequence(count: handler_count)
+        node_handler.signal ann.text
         """,
         "prefix node_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

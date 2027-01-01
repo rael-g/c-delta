@@ -207,6 +207,22 @@ typedef struct pr_node {
 } pr_node;
 
 int32_t pr_node_run(const pr_node* node, pr_node_ctx* ctx);
+void pr_node_blank(pr_node* node);
+
+typedef struct pr_handler {
+    const char* signal;
+    void (*on)(void* user, int32_t value);
+} pr_handler;
+
+typedef struct pr_group {
+    const char* name;
+    void* user;
+    const pr_handler* handlers;
+    int32_t handler_count;
+    int32_t (*boot)(void* user);
+} pr_group;
+
+int32_t pr_group_emit(const pr_group* group, int32_t value);
 
 void* pr_registry_get(const char* name);
 void pr_registry_put(const char* name, void* table);

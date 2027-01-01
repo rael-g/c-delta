@@ -1482,20 +1482,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         return ApiName + "." + ValueResultName + "<" + valueType + ", " + error + ">(" + value + ")";
     }
 
-    protected string CallbackOwner(FunctionShape shape)
-    {
-        IEnumerable<(string Key, string Name)> holders = Analysis.Tables.Concat(Analysis.ContextTables).Select(table => (table.Key, table.Name))
-            .Concat(Analysis.StructMethods.Select(set => (set.Key, Analysis.TypeName(set.Key))));
-        foreach ((string key, string name) in holders)
-        {
-            if (shape.Key.StartsWith(key + ".", StringComparison.Ordinal))
-            {
-                return name + Capitalize(Analysis.SlotName(key, shape.Key[(key.Length + 1)..]));
-            }
-        }
-
-        return Capitalize(Analysis.FunctionName(shape.Key));
-    }
+    protected string CallbackOwner(FunctionShape shape) => Analysis.CallbackOwner(shape);
 
     protected string TagValue(TypeId structType, ParamShape item)
     {

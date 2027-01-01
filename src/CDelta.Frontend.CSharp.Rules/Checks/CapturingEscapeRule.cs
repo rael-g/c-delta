@@ -29,7 +29,8 @@ internal sealed class CapturingEscapeRule : SubsetRule
             operation =>
             {
                 var assignment = (ISimpleAssignmentOperation)operation.Operation;
-                if (LeavesFrame(assignment.Target) && IsCapturing(operation.Compilation, assignment.Value, 0))
+                if (LeavesFrame(assignment.Target) && IsCapturing(operation.Compilation, assignment.Value, 0)
+                    || StoredBy(assignment.Target) is { } stored && IsCapturing(operation.Compilation, assignment.Value, 0, CapturesNothing(stored)))
                 {
                     Report(operation, assignment);
                 }
@@ -59,6 +60,14 @@ internal sealed class CapturingEscapeRule : SubsetRule
 
     internal static bool IsStored(IParameterSymbol parameter) =>
         parameter.GetAttributes().Any(attribute => attribute.AttributeClass is { Name: "StoredAttribute", ContainingNamespace.Name: "CDelta" });
+
+    private static AttributeData? StoredBy(IOperation target) =>
+        target is IPropertyReferenceOperation { Property: { } property }
+            ? property.OriginalDefinition.GetAttributes().FirstOrDefault(attribute => attribute.AttributeClass is { Name: "StoredAttribute", ContainingNamespace.Name: "CDelta" })
+            : null;
+
+    private static bool CapturesNothing(AttributeData stored) =>
+        stored.NamedArguments.Any(argument => argument.Key == "CapturesNothing" && argument.Value.Value is true);
 
     private static bool LeavesFrame(IOperation target)
     {
@@ -91,7 +100,7 @@ internal sealed class CapturingEscapeRule : SubsetRule
         property.ContainingType.GetMembers().OfType<IFieldSymbol>().Any(field => SymbolEqualityComparer.Default.Equals(field.AssociatedSymbol, property))
         && property.SetMethod?.DeclaringSyntaxReferences.All(reference => reference.GetSyntax() is AccessorDeclarationSyntax { Body: null, ExpressionBody: null }) != false;
 
-    private static bool IsCapturing(Compilation compilation, IOperation operation, int depth)
+    private static bool IsCapturing(Compilation compilation, IOperation operation, int depth, bool strict = false)
     {
         if (depth > MaxDepth)
         {
@@ -101,36 +110,36 @@ internal sealed class CapturingEscapeRule : SubsetRule
         switch (operation)
         {
             case IConversionOperation conversion:
-                return IsCapturing(compilation, conversion.Operand, depth + 1);
+                return IsCapturing(compilation, conversion.Operand, depth + 1, strict);
             case IParenthesizedOperation parenthesized:
-                return IsCapturing(compilation, parenthesized.Operand, depth + 1);
+                return IsCapturing(compilation, parenthesized.Operand, depth + 1, strict);
             case IDelegateCreationOperation creation:
-                return IsCapturing(compilation, creation.Target, depth + 1);
+                return IsCapturing(compilation, creation.Target, depth + 1, strict);
             case IAnonymousFunctionOperation lambda:
-                return Captures(operation.SemanticModel, lambda.Syntax);
+                return Captures(operation.SemanticModel, lambda.Syntax, strict);
             case IMethodReferenceOperation { Method.MethodKind: MethodKind.LocalFunction } reference:
-                return reference.Method.DeclaringSyntaxReferences.Any(r => Captures(operation.SemanticModel, r.GetSyntax()));
+                return reference.Method.DeclaringSyntaxReferences.Any(r => Captures(operation.SemanticModel, r.GetSyntax(), strict));
             case ILocalReferenceOperation local:
-                return LocalInitializer(compilation, local.Local) is { } initializer && IsCapturing(compilation, initializer, depth + 1);
+                return LocalInitializer(compilation, local.Local) is { } initializer && IsCapturing(compilation, initializer, depth + 1, strict);
             case IObjectCreationOperation creation:
-                return HoldsDelegate(creation.Type, 0) && creation.Arguments.Any(a => IsCapturing(compilation, a.Value, depth + 1));
+                return HoldsDelegate(creation.Type, 0) && creation.Arguments.Any(a => IsCapturing(compilation, a.Value, depth + 1, strict));
             case IInvocationOperation invocation:
                 return HoldsDelegate(invocation.Type, 0)
-                    && (invocation.Arguments.Any(a => IsCapturing(compilation, a.Value, depth + 1))
-                        || invocation.Instance is { } instance && IsCapturing(compilation, instance, depth + 1));
+                    && (invocation.Arguments.Any(a => IsCapturing(compilation, a.Value, depth + 1, strict))
+                        || invocation.Instance is { } instance && IsCapturing(compilation, instance, depth + 1, strict));
             default:
                 return false;
         }
     }
 
-    private static bool Captures(SemanticModel? model, SyntaxNode function)
+    private static bool Captures(SemanticModel? model, SyntaxNode function, bool strict)
     {
         if (model is null || function.Parent is null)
         {
             return false;
         }
 
-        return HandleCaptures.Of(model, function).Count > 0 && HandleCaptures.Held(model, function) is null;
+        return HandleCaptures.Of(model, function).Count > 0 && (strict || HandleCaptures.Held(model, function) is null);
     }
 
     private static bool HoldsDelegate(ITypeSymbol? type, int depth)

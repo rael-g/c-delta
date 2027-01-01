@@ -46,7 +46,7 @@ internal static class DotNetRefusals
 
         foreach (TableShape table in analysis.ContextTables)
         {
-            table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, false));
+            table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, true));
         }
 
         analysis.LeaveCallbackSlotsUnanswered(DotNetEmitter.CanPassBackCallback);
@@ -61,11 +61,9 @@ internal static class DotNetRefusals
 
     private static bool WritesText(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.TextInOut || item.Role == ParamRole.TextArray && !item.ConstPointee);
 
-    private static bool HoldsCallback(FunctionShape shape) => HeldCallbacks.Of(shape).Any();
-
-    private static List<Refusal> Remove(ProjectionAnalysis analysis, string owner, List<SlotShape> slots, bool callerKeeps)
+    private static List<Refusal> Remove(ProjectionAnalysis analysis, string owner, List<SlotShape> slots, bool tabled)
     {
-        bool Holds(FunctionShape shape) => HoldsCallback(shape) && !(callerKeeps && HeldCallbacks.OnSlot(shape));
+        bool Holds(FunctionShape shape) => HeldCallbacks.Of(shape).Any(item => !tabled || item.KeptRelease is not null);
 
         var removed = new List<Refusal>();
         var taking = new List<Refusal>();

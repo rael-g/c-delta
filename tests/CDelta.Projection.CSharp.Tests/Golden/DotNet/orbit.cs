@@ -76,6 +76,20 @@ namespace Orbit
             return Unsafe.BitCast<Imports.C.orbit_limits, Limits>(raw);
         }
 
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static void ModuleHaltTrampoline(void* state)
+        {
+            try
+            {
+                ModuleHalt callback = ((ModuleCell)GCHandle.FromIntPtr((nint)state).Target!).Halt!;
+                callback();
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+        }
+
         internal static ModuleHalt? ModuleHaltOver(delegate* unmanaged[Cdecl]<void*, void> function, void* context)
         {
             if (function == null)
@@ -145,20 +159,6 @@ namespace Orbit
             };
         }
 
-        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-        internal static void ModuleHaltTrampoline(void* state)
-        {
-            try
-            {
-                ModuleHalt callback = ((ModuleCell)GCHandle.FromIntPtr((nint)state).Target!).Halt!;
-                callback();
-            }
-            catch (Exception exception)
-            {
-                CdCalls.Caught(exception);
-            }
-        }
-
         /// <summary>
         /// Looks up a built-in module.
         /// @param[out] out_module the description, owned by the library
@@ -202,6 +202,36 @@ namespace Orbit
             return raw;
         }
 
+        internal static FindingFn? FindingFnOver(delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, byte*, void> cdFunction, void* cdData)
+        {
+            if (cdFunction == null)
+            {
+                return null;
+            }
+
+            nint cdAddressValue = (nint)cdFunction;
+            nint cdHeldValue = (nint)cdData;
+            return (Severity severity, string subject, string? detail) =>
+            {
+                delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, byte*, void> cdAddress = (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, byte*, void>)cdAddressValue;
+                void* cdHeld = (void*)cdHeldValue;
+                nint cdText0 = Marshal.StringToCoTaskMemUTF8(subject);
+                nint cdText1 = Marshal.StringToCoTaskMemUTF8(detail);
+                try
+                {
+                    CdCalls.Enter();
+                    ((delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, byte*, void>)cdAddress)((void*)cdHeld, (Imports.C.orbit_severity)severity, (byte*)cdText0, (byte*)cdText1);
+                    CdCalls.Leave();
+                    CdCalls.Rethrow();
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(cdText0);
+                    Marshal.FreeCoTaskMem(cdText1);
+                }
+            };
+        }
+
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
         internal static void FindingFnTrampoline(void* context, Imports.C.orbit_severity arg1, byte* arg2, byte* arg3)
         {
@@ -229,6 +259,63 @@ namespace Orbit
                 CdCalls.Caught(exception);
                 return (int)1;
             }
+        }
+
+        internal static UnitFn? UnitFnOver(delegate* unmanaged[Cdecl]<void*, byte*, int> cdFunction, void* cdData)
+        {
+            if (cdFunction == null)
+            {
+                return null;
+            }
+
+            nint cdAddressValue = (nint)cdFunction;
+            nint cdHeldValue = (nint)cdData;
+            return (string name) =>
+            {
+                delegate* unmanaged[Cdecl]<void*, byte*, int> cdAddress = (delegate* unmanaged[Cdecl]<void*, byte*, int>)cdAddressValue;
+                void* cdHeld = (void*)cdHeldValue;
+                nint cdText0 = Marshal.StringToCoTaskMemUTF8(name);
+                try
+                {
+                    CdCalls.Enter();
+                    int cdResult = ((delegate* unmanaged[Cdecl]<void*, byte*, int>)cdAddress)((void*)cdHeld, (byte*)cdText0);
+                    CdCalls.Leave();
+                    CdCalls.Rethrow();
+                    return cdResult == 0;
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(cdText0);
+                }
+            };
+        }
+
+        internal static SinkFn? SinkFnOver(delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, void> cdFunction, void* cdData)
+        {
+            if (cdFunction == null)
+            {
+                return null;
+            }
+
+            nint cdAddressValue = (nint)cdFunction;
+            nint cdHeldValue = (nint)cdData;
+            return (Severity severity, string line) =>
+            {
+                delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, void> cdAddress = (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, void>)cdAddressValue;
+                void* cdHeld = (void*)cdHeldValue;
+                nint cdText0 = Marshal.StringToCoTaskMemUTF8(line);
+                try
+                {
+                    CdCalls.Enter();
+                    ((delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, void>)cdAddress)((void*)cdHeld, (Imports.C.orbit_severity)severity, (byte*)cdText0);
+                    CdCalls.Leave();
+                    CdCalls.Rethrow();
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(cdText0);
+                }
+            };
         }
 
         [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -271,17 +358,19 @@ namespace Orbit
             }
         }
 
-        extension(Imports.C.orbit_schedule_owner self)
+        extension(ref Imports.C.orbit_schedule_owner self)
         {
-            public ISchedule Ref()
+            public ISchedule Ref
             {
-                return ScheduleBridge.FromRaw(self.@ref);
-            }
+                get
+                {
+                    return ScheduleBridge.FromRaw(self.@ref);
+                }
 
-            public Imports.C.orbit_schedule_owner WithRef(ISchedule value)
-            {
-                self.@ref = (Imports.C.orbit_schedule*)ScheduleBridge.RawSelf(value);
-                return self;
+                set
+                {
+                    self.@ref = (Imports.C.orbit_schedule*)ScheduleBridge.RawSelf(value);
+                }
             }
         }
 
@@ -334,6 +423,26 @@ namespace Orbit
             {
                 cdHandle.Free();
             }
+        }
+
+        internal static DoneFn? DoneFnOver(delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_status, void> cdFunction, void* cdData)
+        {
+            if (cdFunction == null)
+            {
+                return null;
+            }
+
+            nint cdAddressValue = (nint)cdFunction;
+            nint cdHeldValue = (nint)cdData;
+            return (Status outcome) =>
+            {
+                delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_status, void> cdAddress = (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_status, void>)cdAddressValue;
+                void* cdHeld = (void*)cdHeldValue;
+                CdCalls.Enter();
+                ((delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_status, void>)cdAddress)((void*)cdHeld, (Imports.C.orbit_status)outcome);
+                CdCalls.Leave();
+                CdCalls.Rethrow();
+            };
         }
 
         /// <summary>
@@ -409,6 +518,43 @@ namespace Orbit
                 pending = null;
                 caught.Throw();
             }
+        }
+    }
+
+    internal static class CdCells
+    {
+        private static readonly System.Collections.Generic.HashSet<nint> s_held = new();
+
+        internal static nint Hold(object value)
+        {
+            nint handle = GCHandle.ToIntPtr(GCHandle.Alloc(value));
+            lock (s_held)
+            {
+                s_held.Add(handle);
+            }
+
+            return handle;
+        }
+
+        internal static bool Holds(nint handle)
+        {
+            lock (s_held)
+            {
+                return s_held.Contains(handle);
+            }
+        }
+
+        internal static void Free(nint handle)
+        {
+            lock (s_held)
+            {
+                if (!s_held.Remove(handle))
+                {
+                    return;
+                }
+            }
+
+            GCHandle.FromIntPtr(handle).Free();
         }
     }
 
@@ -590,7 +736,7 @@ namespace Orbit
         void Precede(string unit, string port, string earlier, string later);
         void Prefer(string protocol, string unit);
         void Find(string name, string protocol, out byte* outUnit);
-        void Watch(SinkFn sink, out KeptCallback kept);
+        void Watch(SinkFn sink);
         void Audit(FindingFn report);
         void EachUnit(UnitFn visit);
         Snapshot Capture();
@@ -757,25 +903,6 @@ namespace Orbit
         }
     }
 
-    public sealed class KeptCallback : IDisposable
-    {
-        private nint _handle;
-
-        internal KeptCallback(nint handle)
-        {
-            _handle = handle;
-        }
-
-        public void Dispose()
-        {
-            nint handle = System.Threading.Interlocked.Exchange(ref _handle, 0);
-            if (handle != 0)
-            {
-                GCHandle.FromIntPtr(handle).Free();
-            }
-        }
-    }
-
     /// <summary>
     /// Bounds a schedule is created with.
     /// </summary>
@@ -786,16 +913,17 @@ namespace Orbit
 
         private int _strict;
 
-        public bool Strict()
+        public bool Strict
         {
-            return _strict != 0;
-        }
+            get
+            {
+                return _strict != 0;
+            }
 
-        public Limits WithStrict(bool value)
-        {
-            Limits copy = this;
-            copy._strict = checked((int)(value ? 1 : 0));
-            return copy;
+            set
+            {
+                _strict = checked((int)(value ? 1 : 0));
+            }
         }
 
         public Channel Channels;
@@ -817,43 +945,50 @@ namespace Orbit
     {
         private byte* _kind;
 
-        public readonly string Kind()
+        public string Kind
         {
-            return Api.ToText(_kind);
+            get
+            {
+                return Api.ToText(_kind);
+            }
         }
 
         private byte** _protocols;
 
-        public readonly string?[] Protocols()
+        public string?[] Protocols
         {
-            string?[] texts = new string?[_protocols == null ? 0 : (int)_protocol_count];
-            for (int i = 0; i < texts.Length; i++)
+            get
             {
-                texts[i] = Api.ToOptionalText(_protocols[i]);
+                string?[] texts = new string?[_protocols == null ? 0 : (int)_protocol_count];
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    texts[i] = Api.ToOptionalText(_protocols[i]);
+                }
+                
+                return texts;
             }
-
-            return texts;
         }
 
         private nuint _protocol_count;
 
         private Port* _ports;
 
-        public ReadOnlySpan<Port> Ports()
+        public ReadOnlySpan<Port> Ports
         {
-            return new ReadOnlySpan<Port>(_ports, (int)_port_count);
-        }
-
-        public Module WithPorts(ReadOnlySpan<Port> value)
-        {
-            Module copy = this;
-            fixed (Port* pin = value)
+            get
             {
-                copy._ports = pin;
+                return new ReadOnlySpan<Port>(_ports, (int)_port_count);
             }
 
-            copy._port_count = checked((nuint)value.Length);
-            return copy;
+            set
+            {
+                fixed (Port* pin = value)
+                {
+                    _ports = pin;
+                }
+
+                _port_count = checked((nuint)value.Length);
+            }
         }
 
         private nuint _port_count;
@@ -876,14 +1011,14 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_state != null && !CdCells.Holds((nint)_state)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_state == null)
                 {
-                    _state = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new ModuleCell()));
+                    _state = (void*)CdCells.Hold(new ModuleCell());
                 }
 
                 ((ModuleCell)GCHandle.FromIntPtr((nint)_state).Target!).Boot = value;
@@ -906,14 +1041,14 @@ namespace Orbit
             set
             {
                 bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
-                if (!cdOwn)
+                if (!cdOwn || (_state != null && !CdCells.Holds((nint)_state)))
                 {
                     throw new InvalidOperationException("no callback cell");
                 }
 
                 if (_state == null)
                 {
-                    _state = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new ModuleCell()));
+                    _state = (void*)CdCells.Hold(new ModuleCell());
                 }
 
                 ((ModuleCell)GCHandle.FromIntPtr((nint)_state).Target!).Halt = value;
@@ -926,7 +1061,7 @@ namespace Orbit
             bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_options*, Imports.C.orbit_status>)&Api.ModuleBootTrampoline) && (_halt == null || _halt == (delegate* unmanaged[Cdecl]<void*, void>)&Api.ModuleHaltTrampoline);
             if (cdOwn && _state != null)
             {
-                GCHandle.FromIntPtr((nint)_state).Free();
+                CdCells.Free((nint)_state);
             }
 
             _state = null;
@@ -949,9 +1084,12 @@ namespace Orbit
     {
         private byte* _key;
 
-        public readonly string Key()
+        public string Key
         {
-            return Api.ToText(_key);
+            get
+            {
+                return Api.ToText(_key);
+            }
         }
 
         public ValueKind Kind;
@@ -962,21 +1100,22 @@ namespace Orbit
     {
         private Option* _entries;
 
-        public ReadOnlySpan<Option> Entries()
+        public ReadOnlySpan<Option> Entries
         {
-            return new ReadOnlySpan<Option>(_entries, (int)_count);
-        }
-
-        public Options WithEntries(ReadOnlySpan<Option> value)
-        {
-            Options copy = this;
-            fixed (Option* pin = value)
+            get
             {
-                copy._entries = pin;
+                return new ReadOnlySpan<Option>(_entries, (int)_count);
             }
 
-            copy._count = checked((nuint)value.Length);
-            return copy;
+            set
+            {
+                fixed (Option* pin = value)
+                {
+                    _entries = pin;
+                }
+
+                _count = checked((nuint)value.Length);
+            }
         }
 
         private nuint _count;
@@ -989,30 +1128,37 @@ namespace Orbit
     {
         private byte* _name;
 
-        public readonly string Name()
+        public string Name
         {
-            return Api.ToText(_name);
+            get
+            {
+                return Api.ToText(_name);
+            }
         }
 
         private byte* _protocol;
 
-        public readonly string Protocol()
+        public string Protocol
         {
-            return Api.ToText(_protocol);
+            get
+            {
+                return Api.ToText(_protocol);
+            }
         }
 
         private int _required;
 
-        public bool Required()
+        public bool Required
         {
-            return _required != 0;
-        }
+            get
+            {
+                return _required != 0;
+            }
 
-        public Port WithRequired(bool value)
-        {
-            Port copy = this;
-            copy._required = checked((int)(value ? 1 : 0));
-            return copy;
+            set
+            {
+                _required = checked((int)(value ? 1 : 0));
+            }
         }
     }
 
@@ -1134,6 +1280,321 @@ namespace Orbit
         }
     }
 
+    public abstract unsafe class ScheduleBase : ISchedule, IDisposable
+    {
+        private void* cdBlock;
+        private GCHandle cdHandle;
+        internal Imports.C.orbit_schedule* CdTable;
+        internal void* CdSelf;
+
+        protected ScheduleBase()
+        {
+            cdHandle = GCHandle.Alloc(this);
+            cdBlock = NativeMemory.AllocZeroed((nuint)(sizeof(Imports.C.orbit_schedule) + sizeof(nint)));
+            CdTable = (Imports.C.orbit_schedule*)cdBlock;
+            *(nint*)((byte*)cdBlock + sizeof(Imports.C.orbit_schedule)) = (nint)GCHandle.ToIntPtr(cdHandle);
+            CdSelf = CdTable;
+            CdTable->add_unit = &add_unitSlot;
+            CdTable->add_remote = &add_remoteSlot;
+            CdTable->connect = &connectSlot;
+            CdTable->precede = &precedeSlot;
+            CdTable->prefer = &preferSlot;
+            CdTable->find = &findSlot;
+            CdTable->watch = &watchSlot;
+            CdTable->audit = &auditSlot;
+            CdTable->each_unit = &each_unitSlot;
+            CdTable->capture = &captureSlot;
+            CdTable->discard = &discardSlot;
+            CdTable->launch = &launchSlot;
+            CdTable->clock = &clockSlot;
+            CdTable->struct_size = checked((nuint)sizeof(Imports.C.orbit_schedule));
+        }
+
+        public abstract void AddUnit(string name, string kind, string? group, Options? options);
+
+        public abstract void AddRemote(string name, string protocol);
+
+        public abstract void Connect(string unit, string port, string provider);
+
+        public abstract void Precede(string unit, string port, string earlier, string later);
+
+        public abstract void Prefer(string protocol, string unit);
+
+        public abstract void Find(string name, string protocol, out byte* outUnit);
+
+        public abstract void Watch(SinkFn sink);
+
+        public abstract void Audit(FindingFn report);
+
+        public abstract void EachUnit(UnitFn visit);
+
+        public abstract Snapshot Capture();
+
+        public abstract void Discard(Snapshot snapshot);
+
+        public abstract ITicket Launch();
+
+        public abstract Clock Clock();
+
+        public void Dispose()
+        {
+            if (cdBlock != null)
+            {
+                NativeMemory.Free(cdBlock);
+                cdBlock = null;
+                cdHandle.Free();
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status add_unitSlot(Imports.C.orbit_schedule* self, byte* name, byte* kind, byte* group, Imports.C.orbit_options* options)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.AddUnit(Api.ToText((byte*)name), Api.ToText((byte*)kind), Api.ToOptionalText((byte*)group), options == null ? null : (Options?)*(Options*)options);
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status add_remoteSlot(Imports.C.orbit_schedule* self, byte* name, byte* protocol)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.AddRemote(Api.ToText((byte*)name), Api.ToText((byte*)protocol));
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status connectSlot(Imports.C.orbit_schedule* self, byte* unit, byte* port, byte* provider)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Connect(Api.ToText((byte*)unit), Api.ToText((byte*)port), Api.ToText((byte*)provider));
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status precedeSlot(Imports.C.orbit_schedule* self, byte* unit, byte* port, byte* earlier, byte* later)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Precede(Api.ToText((byte*)unit), Api.ToText((byte*)port), Api.ToText((byte*)earlier), Api.ToText((byte*)later));
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status preferSlot(Imports.C.orbit_schedule* self, byte* protocol, byte* unit)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Prefer(Api.ToText((byte*)protocol), Api.ToText((byte*)unit));
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status findSlot(Imports.C.orbit_schedule* self, byte* name, byte* protocol, void** out_unit)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                byte* cdResult3 = default;
+                cdThis.Find(Api.ToText((byte*)name), Api.ToText((byte*)protocol), out cdResult3);
+                *out_unit = cdResult3;
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                *out_unit = default;
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                *out_unit = default;
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void watchSlot(Imports.C.orbit_schedule* self, delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, void> sink, void* sink_ctx)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Watch(Api.SinkFnOver(sink, sink_ctx)!);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status auditSlot(Imports.C.orbit_schedule* self, delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_severity, byte*, byte*, void> report, void* ctx)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Audit(Api.FindingFnOver(report, ctx)!);
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void each_unitSlot(Imports.C.orbit_schedule* self, delegate* unmanaged[Cdecl]<void*, byte*, int> visit, void* ctx)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.EachUnit(Api.UnitFnOver(visit, ctx)!);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status captureSlot(Imports.C.orbit_schedule* self, Imports.C.orbit_snapshot** out_snapshot)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                Snapshot cdResult = cdThis.Capture();
+                *out_snapshot = cdResult.Handle;
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                *out_snapshot = default;
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                *out_snapshot = default;
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void discardSlot(Imports.C.orbit_schedule* self, Imports.C.orbit_snapshot* snapshot)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                cdThis.Discard(new Snapshot { Handle = snapshot });
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status launchSlot(Imports.C.orbit_schedule* self, Imports.C.orbit_ticket** out_ticket)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                ITicket cdResult = cdThis.Launch();
+                *out_ticket = (Imports.C.orbit_ticket*)TicketBridge.RawSelf(cdResult);
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                *out_ticket = default;
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                *out_ticket = default;
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_clock* clockSlot(Imports.C.orbit_schedule* self)
+        {
+            try
+            {
+                ScheduleBase cdThis = (ScheduleBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_schedule))).Target!;
+                Clock cdResult = cdThis.Clock();
+                return cdResult.Handle;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+        }
+    }
+
     internal static unsafe class ScheduleBridge
     {
         public static ISchedule FromRaw(void* self)
@@ -1146,6 +1607,7 @@ namespace Orbit
             return value switch
             {
                 ScheduleTable wrapped => wrapped.CdTable,
+                ScheduleBase implemented => implemented.CdSelf,
                 null => null,
                 _ => throw new ArgumentException("not a ISchedule that C can hold", nameof(value)),
             };
@@ -1156,15 +1618,17 @@ namespace Orbit
             return value switch
             {
                 ScheduleTable wrapped => wrapped.CdTable,
+                ScheduleBase implemented => implemented.CdTable,
                 null => null,
                 _ => throw new ArgumentException("not a ISchedule that C can hold", nameof(value)),
             };
         }
     }
 
-    public sealed unsafe class ScheduleTable : ISchedule
+    public sealed unsafe class ScheduleTable : ISchedule, IDisposable
     {
         internal readonly Imports.C.orbit_schedule* CdTable;
+        private readonly System.Collections.Generic.List<nint> CdHeld = new();
 
         internal ScheduleTable(Imports.C.orbit_schedule* table)
         {
@@ -1351,7 +1815,7 @@ namespace Orbit
             }
         }
 
-        public void Watch(SinkFn sink, out KeptCallback kept)
+        public void Watch(SinkFn sink)
         {
             Imports.C.orbit_schedule* cdTable = CdTable;
             nint sinkHandle = CdKept.Hold(sink);
@@ -1360,7 +1824,10 @@ namespace Orbit
             cdTable->watch((Imports.C.orbit_schedule*)cdTable, &Api.SinkFnTrampoline, (void*)sinkHandle);
             CdCalls.Leave();
             CdCalls.Rethrow();
-            kept = new KeptCallback(sinkHandle);
+            lock (CdHeld)
+            {
+                CdHeld.Add(sinkHandle);
+            }
         }
 
         public void Audit(FindingFn report)
@@ -1445,6 +1912,19 @@ namespace Orbit
             CdCalls.Rethrow();
             return new Clock { Handle = raw };
         }
+
+        public void Dispose()
+        {
+            lock (CdHeld)
+            {
+                foreach (nint handle in CdHeld)
+                {
+                    CdKept.Free(handle);
+                }
+
+                CdHeld.Clear();
+            }
+        }
     }
 
     public enum Severity : uint
@@ -1507,6 +1987,128 @@ namespace Orbit
         public StatusError Error { get; }
     }
 
+    public abstract unsafe class TicketBase : ITicket, IDisposable
+    {
+        private void* cdBlock;
+        private GCHandle cdHandle;
+        internal Imports.C.orbit_ticket* CdTable;
+        internal void* CdSelf;
+
+        protected TicketBase()
+        {
+            cdHandle = GCHandle.Alloc(this);
+            cdBlock = NativeMemory.AllocZeroed((nuint)(sizeof(Imports.C.orbit_ticket) + sizeof(nint)));
+            CdTable = (Imports.C.orbit_ticket*)cdBlock;
+            *(nint*)((byte*)cdBlock + sizeof(Imports.C.orbit_ticket)) = (nint)GCHandle.ToIntPtr(cdHandle);
+            CdSelf = CdTable;
+            CdTable->poll = &pollSlot;
+            CdTable->await = &awaitSlot;
+            CdTable->on_done = &on_doneSlot;
+            if (CdOverrides("Cancel"))
+            {
+                CdTable->cancel = &cancelSlot;
+            }
+        }
+
+        public abstract Status Poll();
+
+        public abstract void Await(uint timeoutMs);
+
+        public abstract void OnDone(DoneFn done);
+
+        public virtual bool Cancel()
+        {
+            return default!;
+        }
+
+        public void Dispose()
+        {
+            if (cdBlock != null)
+            {
+                NativeMemory.Free(cdBlock);
+                cdBlock = null;
+                cdHandle.Free();
+            }
+        }
+
+        private bool CdOverrides(string name) =>
+            Array.Exists(GetType().GetMethods(), method => method.Name == name && method.DeclaringType != typeof(TicketBase)
+                && method.GetBaseDefinition().DeclaringType == typeof(TicketBase));
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status pollSlot(Imports.C.orbit_ticket* self, Imports.C.orbit_status* out_outcome)
+        {
+            try
+            {
+                TicketBase cdThis = (TicketBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_ticket))).Target!;
+                Status cdResult = cdThis.Poll();
+                *out_outcome = (Imports.C.orbit_status)cdResult;
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                *out_outcome = default;
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                *out_outcome = default;
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static Imports.C.orbit_status awaitSlot(Imports.C.orbit_ticket* self, uint timeout_ms)
+        {
+            try
+            {
+                TicketBase cdThis = (TicketBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_ticket))).Target!;
+                cdThis.Await(timeout_ms);
+                return (Imports.C.orbit_status)0L;
+            }
+            catch (StatusException exception)
+            {
+                return (Imports.C.orbit_status)(long)exception.Error;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return unchecked((Imports.C.orbit_status)(-5L));
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static void on_doneSlot(Imports.C.orbit_ticket* self, delegate* unmanaged[Cdecl]<void*, Imports.C.orbit_status, void> done, void* ctx)
+        {
+            try
+            {
+                TicketBase cdThis = (TicketBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_ticket))).Target!;
+                cdThis.OnDone(Api.DoneFnOver(done, ctx)!);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+            }
+        }
+
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        private static int cancelSlot(Imports.C.orbit_ticket* self)
+        {
+            try
+            {
+                TicketBase cdThis = (TicketBase)GCHandle.FromIntPtr(*(nint*)((byte*)self + sizeof(Imports.C.orbit_ticket))).Target!;
+                bool cdResult = cdThis.Cancel();
+                return (int)(cdResult ? 1 : 0);
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+        }
+    }
+
     internal static unsafe class TicketBridge
     {
         public static ITicket FromRaw(void* self)
@@ -1519,6 +2121,7 @@ namespace Orbit
             return value switch
             {
                 TicketTable wrapped => wrapped.CdTable,
+                TicketBase implemented => implemented.CdSelf,
                 null => null,
                 _ => throw new ArgumentException("not a ITicket that C can hold", nameof(value)),
             };
@@ -1529,6 +2132,7 @@ namespace Orbit
             return value switch
             {
                 TicketTable wrapped => wrapped.CdTable,
+                TicketBase implemented => implemented.CdTable,
                 null => null,
                 _ => throw new ArgumentException("not a ITicket that C can hold", nameof(value)),
             };

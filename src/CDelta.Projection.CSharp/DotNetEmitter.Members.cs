@@ -408,28 +408,18 @@ internal sealed partial class DotNetEmitter
                 string helper = TextHelper(optional);
                 lines.Add(member + "private byte* " + privateName + ";");
                 lines.Add(string.Empty);
-                lines.Add(member + "public readonly string" + (optional ? "?" : string.Empty) + " " + field.Member + "()");
-                lines.Add(member + "{");
-                lines.Add(member + Indent + "return " + ApiName + "." + helper + "(" + privateName + ");");
-                lines.Add(member + "}");
-                return field.Member + "() -> string";
+                return Property(lines, "string" + (optional ? "?" : string.Empty), field.Member, string.Empty,
+                    ["return " + ApiName + "." + helper + "(" + privateName + ");"], null);
+            case StructFieldRole.ElementCallback:
+                return string.Empty;
             case StructFieldRole.Table:
                 TableShape table = Analysis.Tables[field.Table];
                 string pointer = Raw(field.Type);
                 lines.Add(member + "private " + pointer + " " + privateName + ";");
                 lines.Add(string.Empty);
-                lines.Add(member + "public readonly " + table.InterfaceName + " " + field.Member + "()");
-                lines.Add(member + "{");
-                lines.Add(member + Indent + "return " + table.BridgeName + ".FromRaw(" + privateName + ");");
-                lines.Add(member + "}");
-                lines.Add(string.Empty);
-                lines.Add(member + "public readonly " + shape.Name + " " + WithPrefix + field.Member + "(" + table.InterfaceName + " " + ValueParameterName + ")");
-                lines.Add(member + "{");
-                lines.Add(member + Indent + shape.Name + " " + CopyLocal + " = this;");
-                lines.Add(member + Indent + CopyLocal + "." + privateName + " = (" + pointer + ")" + table.BridgeName + ".RawSelf(" + ValueParameterName + ");");
-                lines.Add(member + Indent + "return " + CopyLocal + ";");
-                lines.Add(member + "}");
-                return field.Member;
+                return Property(lines, table.InterfaceName, field.Member, string.Empty,
+                    ["return " + table.BridgeName + ".FromRaw(" + privateName + ");"],
+                    [privateName + " = (" + pointer + ")" + table.BridgeName + ".RawSelf(" + ValueParameterName + ");"]);
             case StructFieldRole.TextSequence:
                 return TextArrayReader(shape, field, lines);
             case StructFieldRole.ArraySequence:
@@ -446,24 +436,21 @@ internal sealed partial class DotNetEmitter
 
     private string TextArrayReader(StructShape shape, StructFieldShape field, List<string> lines)
     {
-        string member = Indent + Indent;
-        string body = member + Indent;
         string storage = PrivatePrefix + field.Name;
         string count = PrivatePrefix + shape.Fields[field.Count].Name;
         string helper = TextHelper(true);
-        lines.Add(member + "private byte** " + storage + ";");
+        lines.Add(Indent + Indent + "private byte** " + storage + ";");
         lines.Add(string.Empty);
-        lines.Add(member + "public readonly string?[] " + field.Member + "()");
-        lines.Add(member + "{");
-        lines.Add(body + "string?[] texts = new string?[" + storage + " == null ? 0 : " + FromCount(Raw(shape.Fields[field.Count].Type), count) + "];");
-        lines.Add(body + "for (int i = 0; i < texts.Length; i++)");
-        lines.Add(body + "{");
-        lines.Add(body + Indent + "texts[i] = " + ApiName + "." + helper + "(" + storage + "[i]);");
-        lines.Add(body + "}");
-        lines.Add(string.Empty);
-        lines.Add(body + "return texts;");
-        lines.Add(member + "}");
-        return field.Member + "() -> string?[]";
+        return Property(lines, "string?[]", field.Member, string.Empty,
+        [
+            "string?[] texts = new string?[" + storage + " == null ? 0 : " + FromCount(Raw(shape.Fields[field.Count].Type), count) + "];",
+            "for (int i = 0; i < texts.Length; i++)",
+            "{",
+            Indent + "texts[i] = " + ApiName + "." + helper + "(" + storage + "[i]);",
+            "}",
+            string.Empty,
+            "return texts;",
+        ], null);
     }
 
     protected override string ArraySequenceProperty(StructShape shape, StructFieldShape field, TypeNode array, List<string> lines)

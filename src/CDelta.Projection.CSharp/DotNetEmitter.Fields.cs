@@ -1,8 +1,78 @@
+using CDelta.Ir;
 namespace CDelta.Projection.CSharp;
 
 internal sealed partial class DotNetEmitter
 {
+    private const string CellsName = "CdCells";
+
+    private const string CellsSource = """
+        internal static class CdCells
+        {
+            private static readonly System.Collections.Generic.HashSet<nint> s_held = new();
+
+            internal static nint Hold(object value)
+            {
+                nint handle = GCHandle.ToIntPtr(GCHandle.Alloc(value));
+                lock (s_held)
+                {
+                    s_held.Add(handle);
+                }
+
+                return handle;
+            }
+
+            internal static bool Holds(nint handle)
+            {
+                lock (s_held)
+                {
+                    return s_held.Contains(handle);
+                }
+            }
+
+            internal static void Free(nint handle)
+            {
+                lock (s_held)
+                {
+                    if (!s_held.Remove(handle))
+                    {
+                        return;
+                    }
+                }
+
+                GCHandle.FromIntPtr(handle).Free();
+            }
+        }
+        """;
+
     private const string CellClassSuffix = "Cell";
+
+    protected override List<(string Key, string Line)> ElementProperties(StructShape shape, List<string> lines)
+    {
+        var surface = new List<(string Key, string Line)>();
+        if (shape.ElementTable < 0)
+        {
+            return surface;
+        }
+
+        TableShape table = Analysis.ElementTables[shape.ElementTable];
+        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role == StructFieldRole.ElementCallback))
+        {
+            string type = ContextAsInteger(field.Type, table.Slots.Single(slot => slot.Field == field.Name).ObjectIndex);
+            lines.Add(string.Empty);
+            lines.Add(Indent + Indent + "public " + type + " " + field.Member + ";");
+            surface.Add((shape.Key + "." + field.Name, field.Member + " -> " + type));
+        }
+
+        return surface;
+    }
+
+    private string ContextAsInteger(TypeId function, int context)
+    {
+        SigNode sig = _module.Sigs[_module.Types[function.Index].A];
+        List<string> parts = [.. _module.TypeLists[sig.Params.Index].Select((encoded, i) => i == context ? "nint" : Raw(SigParam.Decode(encoded).Type))];
+        parts.Add(Raw(sig.Return));
+        return "delegate* unmanaged[Cdecl]<" + string.Join(", ", parts) + ">";
+    }
 
     protected override List<(string Key, string Line)> CallbackProperties(StructShape shape, List<string> lines)
     {
@@ -12,6 +82,7 @@ internal sealed partial class DotNetEmitter
         string member = Indent + Indent;
         string body = member + Indent;
         List<CallbackField> fields = CallbackFields(shape, table);
+        Helper(CellsName, CellsSource);
         ProjectionTypeBlock held = new("class", cell) { Surfaced = false };
         held.Source.Add(Indent + "internal sealed class " + cell);
         held.Source.Add(Indent + "{");
@@ -43,14 +114,14 @@ internal sealed partial class DotNetEmitter
                 body + "set",
                 body + "{",
                 body + Indent + "bool " + OwnLocal + " = " + own + ";",
-                body + Indent + "if (!" + OwnLocal + ")",
+                body + Indent + "if (!" + OwnLocal + " || (" + context + " != null && !" + CellsName + ".Holds((nint)" + context + ")))",
                 body + Indent + "{",
                 body + Indent + Indent + "throw new InvalidOperationException(\"" + NoCell + "\");",
                 body + Indent + "}",
                 string.Empty,
                 body + Indent + "if (" + context + " == null)",
                 body + Indent + "{",
-                body + Indent + Indent + context + " = (void*)GCHandle.ToIntPtr(GCHandle.Alloc(new " + cell + "()));",
+                body + Indent + Indent + context + " = (void*)" + CellsName + ".Hold(new " + cell + "());",
                 body + Indent + "}",
                 string.Empty,
                 body + Indent + "((" + cell + ")" + handle + ".Target!)." + item.Field.Member + " = value;",
@@ -69,7 +140,7 @@ internal sealed partial class DotNetEmitter
             body + "bool " + OwnLocal + " = " + own + ";",
             body + "if (" + OwnLocal + " && " + context + " != null)",
             body + "{",
-            body + Indent + handle + ".Free();",
+            body + Indent + CellsName + ".Free((nint)" + context + ");",
             body + "}",
             string.Empty,
             body + context + " = null;",

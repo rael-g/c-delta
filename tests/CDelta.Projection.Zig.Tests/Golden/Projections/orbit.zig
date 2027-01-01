@@ -72,6 +72,24 @@ pub const Clock = extern struct {
     }
 };
 
+pub const DoneFn = struct {
+    context: ?*anyopaque,
+    function: *const fn (?*anyopaque, raw.orbit_status) callconv(.c) void,
+
+    pub fn invoke(self: DoneFn, outcome: Status) void {
+        self.function(@ptrCast(self.context), @intFromEnum(outcome));
+    }
+};
+
+pub const FindingFn = struct {
+    context: ?*anyopaque,
+    function: *const fn (?*anyopaque, raw.orbit_severity, [*c]const u8, [*c]const u8) callconv(.c) void,
+
+    pub fn invoke(self: FindingFn, severity: Severity, subject: [:0]const u8, detail: ?[:0]const u8) void {
+        self.function(@ptrCast(self.context), @intFromEnum(severity), @ptrCast(subject.ptr), if (detail) |cd_v| @ptrCast(cd_v.ptr) else null);
+    }
+};
+
 /// A journal the caller implements.
 pub const Journal = struct {
     ptr: *anyopaque,
@@ -320,45 +338,20 @@ pub const Schedule = struct {
         return @ptrCast(@alignCast(cd_out_unit_raw.?));
     }
 
-    pub fn watch(self: Schedule, context: anytype, comptime sink: fn (@TypeOf(context), severity: Severity, line: [:0]const u8) void) void {
-        const CdSinkContext = @TypeOf(context);
-        const CdSinkTrampoline = struct {
-            fn call(cd_context: ?*anyopaque, cd_arg1: raw.orbit_severity, cd_arg2: [*c]const u8) callconv(.c) void {
-                const cd_box: CdSinkContext = @ptrCast(@alignCast(cd_context.?));
-                sink(cd_box, @enumFromInt(cd_arg1), if (cd_arg2 == null) "" else cdText(@ptrCast(cd_arg2)));
-            }
-        };
-        self.vtable.watch.?(@ptrCast(@alignCast(self.ptr)), &CdSinkTrampoline.call, @ptrCast(@constCast(context)));
+    pub fn watch(self: Schedule, sink: SinkFn) void {
+        self.vtable.watch.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(sink.function), @ptrCast(sink.context));
     }
 
-    pub fn audit(self: Schedule, context: anytype, comptime report: fn (@TypeOf(context), severity: Severity, subject: [:0]const u8, detail: ?[:0]const u8) void) StatusError!void {
-        const CdReportContext = @TypeOf(context);
-        const CdReportHeld = struct { value: CdReportContext, sized: u8 = 0 };
-        var cd_report_held = CdReportHeld{ .value = context };
-        const CdReportTrampoline = struct {
-            fn call(cd_context: ?*anyopaque, cd_arg1: raw.orbit_severity, cd_arg2: [*c]const u8, cd_arg3: [*c]const u8) callconv(.c) void {
-                const cd_box: *CdReportHeld = @ptrCast(@alignCast(cd_context.?));
-                report(cd_box.value, @enumFromInt(cd_arg1), if (cd_arg2 == null) "" else cdText(@ptrCast(cd_arg2)), if (cd_arg3 == null) null else cdText(@ptrCast(cd_arg3)));
-            }
-        };
-        const cd_raw = self.vtable.audit.?(@ptrCast(@alignCast(self.ptr)), &CdReportTrampoline.call, @ptrCast(&cd_report_held));
+    pub fn audit(self: Schedule, report: FindingFn) StatusError!void {
+        const cd_raw = self.vtable.audit.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(report.function), @ptrCast(report.context));
         const cd_status: i64 = @intCast(cd_raw);
         if (!(cd_status == 0)) {
             return cdErrorOfStatusError(cd_status);
         }
     }
 
-    pub fn eachUnit(self: Schedule, context: anytype, comptime visit: fn (@TypeOf(context), name: [:0]const u8) bool) void {
-        const CdVisitContext = @TypeOf(context);
-        const CdVisitHeld = struct { value: CdVisitContext, sized: u8 = 0 };
-        var cd_visit_held = CdVisitHeld{ .value = context };
-        const CdVisitTrampoline = struct {
-            fn call(cd_context: ?*anyopaque, cd_arg1: [*c]const u8) callconv(.c) c_int {
-                const cd_box: *CdVisitHeld = @ptrCast(@alignCast(cd_context.?));
-                return if (visit(cd_box.value, if (cd_arg1 == null) "" else cdText(@ptrCast(cd_arg1)))) 0 else 1;
-            }
-        };
-        self.vtable.each_unit.?(@ptrCast(@alignCast(self.ptr)), &CdVisitTrampoline.call, @ptrCast(&cd_visit_held));
+    pub fn eachUnit(self: Schedule, visit: UnitFn) void {
+        self.vtable.each_unit.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(visit.function), @ptrCast(visit.context));
     }
 
     pub fn capture(self: Schedule) StatusError!Snapshot {
@@ -388,6 +381,131 @@ pub const Schedule = struct {
     pub fn clock(self: Schedule) Clock {
         return .{ .handle = @constCast(self.vtable.clock.?(@ptrCast(@alignCast(self.ptr))).?) };
     }
+
+    pub fn implement(comptime T: type) *const raw.orbit_schedule {
+        const CdTrampolines = struct {
+            fn cd_add_unit(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8, cd_a3: [*c]const u8, cd_a4: [*c]const raw.orbit_options) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.addUnit(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)), if (cd_a3 == null) null else cdText(@ptrCast(cd_a3)), @ptrCast(cd_a4));
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_add_remote(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.addRemote(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)));
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_connect(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8, cd_a3: [*c]const u8) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.connect(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)), if (cd_a3 == null) "" else cdText(@ptrCast(cd_a3)));
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_precede(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8, cd_a3: [*c]const u8, cd_a4: [*c]const u8) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.precede(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)), if (cd_a3 == null) "" else cdText(@ptrCast(cd_a3)), if (cd_a4 == null) "" else cdText(@ptrCast(cd_a4)));
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_prefer(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.prefer(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)));
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_find(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]const u8, cd_a2: [*c]const u8, cd_a3: [*c]?*anyopaque) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!*u8 = cd_self.find(if (cd_a1 == null) "" else cdText(@ptrCast(cd_a1)), if (cd_a2 == null) "" else cdText(@ptrCast(cd_a2)));
+                if (cd_result) |cd_value| {
+                    cd_a3.* = @as(*const @TypeOf(cd_a3.*), @ptrCast(&cd_value)).*;
+                    return 0;
+                } else |cd_error| {
+                    cd_a3.* = std.mem.zeroes(@TypeOf(cd_a3.*));
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_watch(cd_a0: [*c]raw.orbit_schedule, cd_a1: ?*const fn (?*anyopaque, raw.orbit_severity, [*c]const u8) callconv(.c) void, cd_a2: ?*anyopaque) callconv(.c) void {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                cd_self.watch(SinkFn{ .context = @ptrCast(cd_a2), .function = @ptrCast(cd_a1.?) });
+            }
+            fn cd_audit(cd_a0: [*c]raw.orbit_schedule, cd_a1: ?*const fn (?*anyopaque, raw.orbit_severity, [*c]const u8, [*c]const u8) callconv(.c) void, cd_a2: ?*anyopaque) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.audit(FindingFn{ .context = @ptrCast(cd_a2), .function = @ptrCast(cd_a1.?) });
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_each_unit(cd_a0: [*c]raw.orbit_schedule, cd_a1: ?*const fn (?*anyopaque, [*c]const u8) callconv(.c) c_int, cd_a2: ?*anyopaque) callconv(.c) void {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                cd_self.eachUnit(UnitFn{ .context = @ptrCast(cd_a2), .function = @ptrCast(cd_a1.?) });
+            }
+            fn cd_capture(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c]?*raw.orbit_snapshot) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!Snapshot = cd_self.capture();
+                if (cd_result) |cd_value| {
+                    cd_a1.* = cd_value.handle;
+                    return 0;
+                } else |cd_error| {
+                    cd_a1.* = std.mem.zeroes(@TypeOf(cd_a1.*));
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_discard(cd_a0: [*c]raw.orbit_schedule, cd_a1: ?*raw.orbit_snapshot) callconv(.c) void {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                cd_self.discard(.{ .handle = cd_a1.?, .source = undefined });
+            }
+            fn cd_launch(cd_a0: [*c]raw.orbit_schedule, cd_a1: [*c][*c]raw.orbit_ticket) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!Ticket = cd_self.launch();
+                if (cd_result) |cd_value| {
+                    cd_a1.* = @ptrCast(@alignCast(cd_value.ptr));
+                    return 0;
+                } else |cd_error| {
+                    cd_a1.* = std.mem.zeroes(@TypeOf(cd_a1.*));
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_clock(cd_a0: [*c]raw.orbit_schedule) callconv(.c) ?*const raw.orbit_clock {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                return cd_self.clock().handle;
+            }
+            const table: raw.orbit_schedule = .{
+                .add_unit = if (@hasDecl(T, "addUnit")) &@This().cd_add_unit else null,
+                .add_remote = if (@hasDecl(T, "addRemote")) &@This().cd_add_remote else null,
+                .connect = if (@hasDecl(T, "connect")) &@This().cd_connect else null,
+                .precede = if (@hasDecl(T, "precede")) &@This().cd_precede else null,
+                .prefer = if (@hasDecl(T, "prefer")) &@This().cd_prefer else null,
+                .find = if (@hasDecl(T, "find")) &@This().cd_find else null,
+                .watch = if (@hasDecl(T, "watch")) &@This().cd_watch else null,
+                .audit = if (@hasDecl(T, "audit")) &@This().cd_audit else null,
+                .each_unit = if (@hasDecl(T, "eachUnit")) &@This().cd_each_unit else null,
+                .capture = if (@hasDecl(T, "capture")) &@This().cd_capture else null,
+                .discard = if (@hasDecl(T, "discard")) &@This().cd_discard else null,
+                .launch = if (@hasDecl(T, "launch")) &@This().cd_launch else null,
+                .clock = if (@hasDecl(T, "clock")) &@This().cd_clock else null,
+                .struct_size = @intCast(@sizeOf(raw.orbit_schedule)),
+            };
+        };
+        return &CdTrampolines.table;
+    }
 };
 
 pub const Severity = enum(c_uint) {
@@ -395,6 +513,15 @@ pub const Severity = enum(c_uint) {
     notice = 1,
     alert = 2,
     _,
+};
+
+pub const SinkFn = struct {
+    context: ?*anyopaque,
+    function: *const fn (?*anyopaque, raw.orbit_severity, [*c]const u8) callconv(.c) void,
+
+    pub fn invoke(self: SinkFn, severity: Severity, line: [:0]const u8) void {
+        self.function(@ptrCast(self.context), @intFromEnum(severity), @ptrCast(line.ptr));
+    }
 };
 
 pub const Snapshot = struct {
@@ -452,15 +579,8 @@ pub const Ticket = struct {
         }
     }
 
-    pub fn onDone(self: Ticket, context: anytype, comptime done: fn (@TypeOf(context), outcome: Status) void) void {
-        const CdDoneContext = @TypeOf(context);
-        const CdDoneTrampoline = struct {
-            fn call(cd_context: ?*anyopaque, cd_arg1: raw.orbit_status) callconv(.c) void {
-                const cd_box: CdDoneContext = @ptrCast(@alignCast(cd_context.?));
-                done(cd_box, @enumFromInt(cd_arg1));
-            }
-        };
-        self.vtable.on_done.?(@ptrCast(@alignCast(self.ptr)), &CdDoneTrampoline.call, @ptrCast(@constCast(context)));
+    pub fn onDone(self: Ticket, done: DoneFn) void {
+        self.vtable.on_done.?(@ptrCast(@alignCast(self.ptr)), @ptrCast(done.function), @ptrCast(done.context));
     }
 
     pub fn cancel(self: Ticket) bool {
@@ -468,6 +588,55 @@ pub const Ticket = struct {
             return false;
         }
         return self.vtable.cancel.?(@ptrCast(@alignCast(self.ptr))) != 0;
+    }
+
+    pub fn implement(comptime T: type) *const raw.orbit_ticket {
+        const CdTrampolines = struct {
+            fn cd_poll(cd_a0: [*c]raw.orbit_ticket, cd_a1: [*c]raw.orbit_status) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!Status = cd_self.poll();
+                if (cd_result) |cd_value| {
+                    cd_a1.* = @as(*const @TypeOf(cd_a1.*), @ptrCast(&cd_value)).*;
+                    return 0;
+                } else |cd_error| {
+                    cd_a1.* = std.mem.zeroes(@TypeOf(cd_a1.*));
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_await(cd_a0: [*c]raw.orbit_ticket, cd_a1: u32) callconv(.c) raw.orbit_status {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                const cd_result: StatusError!void = cd_self.@"await"(cd_a1);
+                if (cd_result) |_| {
+                    return 0;
+                } else |cd_error| {
+                    return cdCodeOfStatusError(cd_error);
+                }
+            }
+            fn cd_on_done(cd_a0: [*c]raw.orbit_ticket, cd_a1: ?*const fn (?*anyopaque, raw.orbit_status) callconv(.c) void, cd_a2: ?*anyopaque) callconv(.c) void {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                cd_self.onDone(DoneFn{ .context = @ptrCast(cd_a2), .function = @ptrCast(cd_a1.?) });
+            }
+            fn cd_cancel(cd_a0: [*c]raw.orbit_ticket) callconv(.c) c_int {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                return @intFromBool(cd_self.cancel());
+            }
+            const table: raw.orbit_ticket = .{
+                .poll = if (@hasDecl(T, "poll")) &@This().cd_poll else null,
+                .@"await" = if (@hasDecl(T, "await")) &@This().cd_await else null,
+                .on_done = if (@hasDecl(T, "onDone")) &@This().cd_on_done else null,
+                .cancel = if (@hasDecl(T, "cancel")) &@This().cd_cancel else null,
+            };
+        };
+        return &CdTrampolines.table;
+    }
+};
+
+pub const UnitFn = struct {
+    context: ?*anyopaque,
+    function: *const fn (?*anyopaque, [*c]const u8) callconv(.c) c_int,
+
+    pub fn invoke(self: UnitFn, name: [:0]const u8) bool {
+        return self.function(@ptrCast(self.context), @ptrCast(name.ptr)) == 0;
     }
 };
 

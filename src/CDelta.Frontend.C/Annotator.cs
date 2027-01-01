@@ -722,6 +722,37 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         return result;
     }
 
+    private bool IsElementCallback(string owner, string path)
+    {
+        Module module = Module;
+        if (path.Split('.') is not [var list, var member] || !module.StructsByKey.TryGetValue(owner, out StructId id))
+        {
+            return false;
+        }
+
+        StructDecl declaration = module.Structs[id.Index];
+        for (int i = 0; i < declaration.Fields.Count; i++)
+        {
+            FieldDecl field = module.Fields[declaration.Fields.Start + i];
+            if (module.Text(field.Name) != list)
+            {
+                continue;
+            }
+
+            TypeNode pointer = module.Types[field.Type.Index];
+            if (pointer.Kind != Ir.TypeKind.Ptr || module.Types[pointer.A].Kind != Ir.TypeKind.Struct)
+            {
+                return false;
+            }
+
+            StructDecl element = module.Structs[module.Types[pointer.A].A];
+            return Enumerable.Range(element.Fields.Start, element.Fields.Count)
+                .Any(slot => module.Text(module.Fields[slot].Name) == member && module.Types[module.Fields[slot].Type.Index].Kind == Ir.TypeKind.Fn);
+        }
+
+        return false;
+    }
+
     private ConstId? Constant(PendingAnnotation pending, ArgumentSpec argument, string value, List<string> siblings)
     {
         Module module = Module;
@@ -746,6 +777,11 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
                 if (_siblingNames is { } named && named.IndexOf(value) is var namedAt and >= 0 && siblings.Count == named.Count && siblings[namedAt] == "p" + namedAt.ToString(CultureInfo.InvariantCulture))
                 {
                     return builder.IntConstant(builder.Primitive(Ir.TypeKind.I64), namedAt);
+                }
+
+                if (argument.Name == CallbackArgument && pending.Annotation.Name == ContextAnnotation && IsElementCallback(pending.Key, value))
+                {
+                    return builder.TextConstant(value);
                 }
 
                 if (!siblings.Contains(value))

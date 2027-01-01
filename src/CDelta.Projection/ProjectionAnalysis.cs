@@ -4,7 +4,7 @@ namespace CDelta.Projection;
 
 public sealed class ProjectionAnalysis(Module module, ProjectionOptions options, string projectNamespace)
 {
-    private const string LentSuffix = "Ref";
+    private const string LentSuffix = "Handle";
     private const string CallbackRefusal = "callback";
 
     public Module Module { get; } = module;
@@ -24,6 +24,9 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     public List<StructShape> Structs { get; } = [];
 
     public List<TableShape> ContextTables { get; } = [];
+
+    /// <summary>The callbacks of the elements of sequences that receive the context of the struct holding them, by element struct.</summary>
+    public List<TableShape> ElementTables { get; } = [];
 
     public List<FunctionShape> Functions { get; } = [];
 
@@ -139,7 +142,7 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public void LeaveCallbackSlotsUnanswered(Func<ParamShape, bool>? passedBack = null)
     {
-        foreach (SlotShape slot in Tables.Concat(ContextTables).SelectMany(table => table.Slots))
+        foreach (SlotShape slot in Tables.Concat(ContextTables).Concat(ElementTables).SelectMany(table => table.Slots))
         {
             if (slot.ReverseRefusal.Length == 0 && slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback && passedBack?.Invoke(item) != true))
             {
@@ -215,6 +218,24 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public string FunctionName(string key) =>
         Chosen(key, NameKind.Functions) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Functions));
+
+    /// <summary>The part of the name of a callback type that says which function, slot or field takes it.</summary>
+    public string CallbackOwner(FunctionShape shape)
+    {
+        IEnumerable<(string Key, string Name)> holders = Tables.Concat(ContextTables).Concat(ElementTables).Select(table => (table.Key, table.Name))
+            .Concat(StructMethods.Select(set => (set.Key, TypeName(set.Key))));
+        foreach ((string key, string name) in holders)
+        {
+            if (shape.Key.StartsWith(key + ".", StringComparison.Ordinal))
+            {
+                return name + Capitalized(SlotName(key, shape.Key[(key.Length + 1)..]));
+            }
+        }
+
+        return Capitalized(FunctionName(shape.Key));
+    }
+
+    public static string Capitalized(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     public string TypeName(string key) =>
         Chosen(key, NameKind.Types) ?? NameRules.Name(key, Options.Prefixes, Options.StyleOf(NameKind.Types));

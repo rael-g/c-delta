@@ -21,6 +21,10 @@ internal struct ContextWords
 public static unsafe class CallbackCells
 {
     private const ulong CellMark = 0xCE11_CE11_CE11_CE10;
+    private const ulong CFunctionMark = 0xCF11_CF11_CF11_CF10;
+
+    private static int _heldLock;
+    private static void* _held;
 
     /// <summary>Returns a zeroed cell of <c>T</c>, whose first member is a <c>CallbackHeader</c>; panics when memory runs out.</summary>
     [AllocationPanic]
@@ -32,6 +36,74 @@ public static unsafe class CallbackCells
         header._allocator = allocator;
         header._release = &ReleaseCell<T>;
         return ref cell;
+    }
+
+    /// <summary>As <c>Allocate</c>, for a cell a struct of callbacks holds, which <c>FreeHeld</c> gives back.</summary>
+    [AllocationPanic]
+    public static ref T AllocateHeld<T>(IAllocator allocator) where T : struct
+    {
+        ref T cell = ref Allocate<T>(allocator);
+        void* address = Unsafe.AsPointer(ref cell);
+        SpinLock.Enter(ref _heldLock);
+        Unsafe.AsRef<CallbackHeader>(address)._next = _held;
+        _held = address;
+        SpinLock.Exit(ref _heldLock);
+        return ref cell;
+    }
+
+    /// <summary>Returns whether <c>cell</c> is one <c>AllocateHeld</c> gave and <c>FreeHeld</c> has not taken back; any address may be asked about, and it is not read.</summary>
+    public static bool Holds(void* cell)
+    {
+        SpinLock.Enter(ref _heldLock);
+        void* next = _held;
+        while (next != null && next != cell)
+        {
+            next = Unsafe.AsRef<CallbackHeader>(next)._next;
+        }
+
+        SpinLock.Exit(ref _heldLock);
+        return cell != null && next == cell;
+    }
+
+    /// <summary>Frees a cell <c>AllocateHeld</c> gave and does nothing for any other address, which is not read.</summary>
+    public static void FreeHeld(void* cell)
+    {
+        if (Unlink(cell))
+        {
+            Free(cell);
+        }
+    }
+
+    private static bool Unlink(void* cell)
+    {
+        bool found = false;
+        SpinLock.Enter(ref _heldLock);
+        void* previous = null;
+        void* next = _held;
+        while (next != null && next != cell)
+        {
+            previous = next;
+            next = Unsafe.AsRef<CallbackHeader>(next)._next;
+        }
+
+        if (cell != null && next == cell)
+        {
+            void* rest = Unsafe.AsRef<CallbackHeader>(cell)._next;
+            if (previous == null)
+            {
+                _held = rest;
+            }
+            else
+            {
+                Unsafe.AsRef<CallbackHeader>(previous)._next = rest;
+            }
+
+            Unsafe.AsRef<CallbackHeader>(cell)._next = null;
+            found = true;
+        }
+
+        SpinLock.Exit(ref _heldLock);
+        return found;
     }
 
     /// <summary>Gives a cell back to its allocator; a null cell does nothing.</summary>
@@ -82,6 +154,32 @@ public static unsafe class CallbackCells
         words.First = (nint)first;
         words.Second = (ulong)(nuint)second;
         return pair;
+    }
+
+    /// <summary>Keeps in <c>value</c>, which captures nothing, the C function C calls in its place.</summary>
+    public static TDelegate Bind<TDelegate>(TDelegate value, void* function)
+    {
+        ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
+        words.Context = (nint)function;
+        words.Word = CFunctionMark;
+        return value;
+    }
+
+    /// <summary>Returns the C function of a delegate that captures nothing, null for a null one; panics for any other.</summary>
+    public static void* Function<TDelegate>(TDelegate value)
+    {
+        ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
+        if (words.Function == 0)
+        {
+            return null;
+        }
+
+        if (words.Word != CFunctionMark)
+        {
+            throw Panic("callback captures"u8);
+        }
+
+        return (void*)words.Context;
     }
 
     /// <summary>Returns the context of the delegate that owns <c>cell</c>, which <c>Release</c> frees.</summary>
@@ -156,6 +254,24 @@ static unsafe class CallbackCellsTests
     {
         var failing = new FailingAllocator(Testing.Allocator, 0);
         _ = CallbackCells.Allocate<Cell>(Interface<IAllocator>.Of(ref failing));
+    }
+
+    [Test]
+    static Result OnlyAHeldCellIsFreedAsOne()
+    {
+        var counting = new FailingAllocator(Testing.Allocator, 2);
+        IAllocator allocator = Interface<IAllocator>.Of(ref counting);
+        void* first = Unsafe.AsPointer(ref CallbackCells.AllocateHeld<Cell>(allocator));
+        void* second = Unsafe.AsPointer(ref CallbackCells.AllocateHeld<Cell>(allocator));
+        int other = 0;
+        Assert.False(CallbackCells.Holds(&other)).Try();
+        Assert.False(CallbackCells.Holds(null)).Try();
+        CallbackCells.FreeHeld(&other);
+        CallbackCells.FreeHeld(first);
+        Assert.False(CallbackCells.Holds(first)).Try();
+        Assert.True(CallbackCells.Holds(second)).Try();
+        CallbackCells.FreeHeld(second);
+        return Assert.False(CallbackCells.Holds(second));
     }
 
     [Test]

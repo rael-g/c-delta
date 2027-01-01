@@ -71,7 +71,7 @@ internal sealed partial class ZigEmitter
     private List<string> Forward(TableShape table, SlotShape slot, string name, HashSet<string> reserved)
     {
         string field = ZigNames.Of(slot.Field);
-        var call = new SlotCall(args => SelfName + "." + VtableName + "." + field + ".?(" + string.Join(", ", args) + ")", SlotObject(table));
+        var call = new SlotCall(args => SelfName + "." + VtableName + "." + field + ".?(" + string.Join(", ", args) + ")", SlotObject(table), Tabled: true);
         _source = SelfName;
         Member member = Build(slot.Shape, EnumerateMode.None, reserved, call, name);
         _source = string.Empty;
@@ -230,6 +230,9 @@ internal sealed partial class ZigEmitter
             parameters.Add(argument + ": " + _raw.SpellParameter(parameter, RawPrefix));
             switch (item.Role)
             {
+                case ParamRole.Callback:
+                    arguments.Add(ImplementedCallback(shape, item, argument, Argument(item.Context)));
+                    break;
                 case ParamRole.Object:
                     string cast = Node(parameter).Kind == TypeKind.Ptr && _raw.IsConstPointer(Node(parameter)) ? "@constCast(" + argument + ")" : argument;
                     prelude.Add("const " + self + ": *" + type + " = @ptrCast(@alignCast(" + cast + "));");

@@ -10,7 +10,7 @@ grep -q 'Area(in Box box)' obj/cdelta/imports/Sh.csz
 grep -q 'delegate void SaySink(CString message)' obj/cdelta/imports/Sh.csz
 grep -q 'ref T Cell<T>(int id) where T : struct' obj/cdelta/imports/Sh.csz
 grep -q 'Data<T>(this ref Stream self' obj/cdelta/imports/Sh.csz
-grep -q 'ReadOnlySpan<int> Items()' obj/cdelta/imports/Sh.csz
-grep -q 'List WithOn(bool value)' obj/cdelta/imports/Sh.csz
+grep -q 'ReadOnlySpan<int> Items$' obj/cdelta/imports/Sh.csz
+grep -q 'public bool On$' obj/cdelta/imports/Sh.csz
 grep -q 'StepSlot' obj/cdelta/imports/Sh.csz
 grep -q 'public DescUpdate Update' obj/cdelta/imports/Sh.csz

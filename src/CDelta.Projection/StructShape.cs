@@ -8,5 +8,7 @@ public sealed class StructShape
 
     public int ContextTable { get; set; } = -1;
 
+    public int ElementTable { get; set; } = -1;
+
     public List<StructFieldShape> Fields { get; } = [];
 }

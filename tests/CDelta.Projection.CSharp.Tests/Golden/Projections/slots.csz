@@ -47,7 +47,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class HookBridge
+    internal static unsafe class HookBridge
     {
         public static IHook FromRaw(Imports.C.hook_table* table, void* context)
         {
@@ -77,7 +77,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class HookSlots<T> where T : struct, IHook
+    internal static unsafe class HookSlots<T> where T : struct, IHook
     {
         internal static void fire(void* context, int value)
         {
@@ -86,7 +86,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class HookTables<T> where T : struct, IHook
+    internal static unsafe class HookTables<T> where T : struct, IHook
     {
         internal static Imports.C.hook_table Table = Build();
 
@@ -154,7 +154,7 @@ namespace Slots
         Hot = 2,
     }
 
-    public static unsafe class RaggedBridge
+    internal static unsafe class RaggedBridge
     {
         public static IRagged FromRaw(void* self)
         {
@@ -179,7 +179,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class RichBridge
+    internal static unsafe class RichBridge
     {
         public static IRich FromRaw(void* self)
         {
@@ -288,7 +288,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class RichSlots<T> where T : struct, IRich
+    internal static unsafe class RichSlots<T> where T : struct, IRich
     {
         internal static int sum(Imports.C.rich_table* self, int* items, nuint count)
         {
@@ -365,13 +365,13 @@ namespace Slots
         Unknown = 2,
     }
 
-    public unsafe struct TableBits
+    internal unsafe struct TableBits
     {
         public void* Self;
         public void* Table;
     }
 
-    public static unsafe class ViewBridge
+    internal static unsafe class ViewBridge
     {
         public static IView FromRaw(void* self)
         {
@@ -404,7 +404,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class ViewSlots<T> where T : struct, IView
+    internal static unsafe class ViewSlots<T> where T : struct, IView
     {
         internal static int size(Imports.C.view_table* self)
         {
@@ -414,7 +414,7 @@ namespace Slots
         }
     }
 
-    public static unsafe class WalkBridge
+    internal static unsafe class WalkBridge
     {
         public static IWalk FromRaw(void* self)
         {

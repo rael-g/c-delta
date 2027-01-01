@@ -57,7 +57,7 @@ internal partial class ProjectionEmitter
         }
 
         var bits = new ProjectionTypeBlock("struct", BitsName) { Surfaced = false };
-        bits.Source.Add(Indent + Access + " unsafe struct " + BitsName);
+        bits.Source.Add(Indent + "internal unsafe struct " + BitsName);
         bits.Source.Add(Indent + "{");
         bits.Source.Add(Indent + Indent + "public void* Self;");
         bits.Source.Add(Indent + Indent + "public void* Table;");
@@ -77,7 +77,7 @@ internal partial class ProjectionEmitter
             string raw = Raw(group.Key);
             var text = new StringBuilder();
             var surface = new List<string>();
-            text.Append(Indent).Append(Indent).Append("extension(").Append(raw).Append(" self)\n").Append(Indent).Append(Indent).Append("{\n");
+            text.Append(Indent).Append(Indent).Append("extension(ref ").Append(raw).Append(" self)\n").Append(Indent).Append(Indent).Append("{\n");
             bool first = true;
             foreach (TableField field in group)
             {
@@ -91,17 +91,27 @@ internal partial class ProjectionEmitter
                 }
 
                 first = false;
-                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(table.InterfaceName).Append(' ').Append(name).Append("()\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return ").Append(table.BridgeName).Append(".FromRaw(self.").Append(member).Append(");\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(raw).Append(" With").Append(name).Append('(').Append(table.InterfaceName).Append(" value)\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(member).Append(" = (").Append(pointer).Append(')').Append(table.BridgeName).Append(".RawSelf(value);\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return self;\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n");
-                surface.Add(name + "(this " + raw + " value) -> " + table.InterfaceName);
-                surface.Add("With" + name + "(this " + raw + " value, " + table.InterfaceName + " value) -> " + raw);
+                var property = new List<string>
+                {
+                    "public " + table.InterfaceName + " " + name,
+                    "{",
+                    Indent + "get",
+                    Indent + "{",
+                    Indent + Indent + "return " + table.BridgeName + ".FromRaw(self." + member + ");",
+                    Indent + "}",
+                    string.Empty,
+                    Indent + "set",
+                    Indent + "{",
+                    Indent + Indent + "self." + member + " = (" + pointer + ")" + table.BridgeName + ".RawSelf(value);",
+                    Indent + "}",
+                    "}",
+                };
+                foreach (string line in property)
+                {
+                    text.Append(line.Length == 0 ? string.Empty : Indent + Indent + Indent + line).Append('\n');
+                }
+
+                surface.Add(name + "(ref " + raw + ") -> " + table.InterfaceName);
             }
 
             text.Append(Indent).Append(Indent).Append("}");
@@ -253,7 +263,7 @@ internal partial class ProjectionEmitter
         string raw = Raw(table.Key);
         var tables = new ProjectionTypeBlock("class", table.TablesName) { Surfaced = false };
         List<string> lines = tables.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + "internal static unsafe class " + table.TablesName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
         lines.Add(Indent + Indent + "internal static " + raw + " Table = Build();");
         lines.Add(string.Empty);
@@ -349,7 +359,6 @@ internal partial class ProjectionEmitter
             }
         }
 
-        lines.AddRange(EmptiedExtras(shape));
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
@@ -369,8 +378,6 @@ internal partial class ProjectionEmitter
 
         return lines;
     }
-
-    protected virtual IEnumerable<string> EmptiedExtras(FunctionShape shape) => [];
 
     protected static string Emptied(ParamShape item) => item.Text && !item.Optional ? "\"\"" : "default";
 
@@ -401,7 +408,7 @@ internal partial class ProjectionEmitter
         string bits = BitsName;
         var block = new ProjectionTypeBlock("class", table.BridgeName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.BridgeName);
+        lines.Add(Indent + "internal static unsafe class " + table.BridgeName);
         lines.Add(Indent + "{");
         if (table.Form == TableForm.Context)
         {
@@ -565,7 +572,7 @@ internal partial class ProjectionEmitter
     {
         var block = new ProjectionTypeBlock("class", table.SlotsName) { Surfaced = false };
         List<string> lines = block.Source;
-        lines.Add(Indent + Access + " static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
+        lines.Add(Indent + "internal static unsafe class " + table.SlotsName + "<T> where T : struct, " + table.InterfaceName);
         lines.Add(Indent + "{");
         bool written = false;
         for (int i = 0; i < table.Slots.Count; i++)
@@ -716,7 +723,12 @@ internal partial class ProjectionEmitter
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
-        lines.Add(Indent + Indent + Indent + (receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");"));
+        string received = receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");";
+        if (received.Length > 0)
+        {
+            lines.Add(Indent + Indent + Indent + received);
+        }
+
         foreach (string line in before)
         {
             lines.Add(Indent + Indent + Indent + line);

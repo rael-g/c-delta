@@ -22,6 +22,62 @@ internal partial class ProjectionEmitter
 
     private bool HasCallbackCell(StructShape shape) => shape.Fields.Exists(field => IsCallbackField(shape, field));
 
+    private List<CallbackField> ElementFields(StructShape shape)
+    {
+        if (shape.ElementTable < 0)
+        {
+            return [];
+        }
+
+        TableShape table = Analysis.ElementTables[shape.ElementTable];
+        return [.. shape.Fields.Where(field => field.Role == StructFieldRole.ElementCallback).Select(field =>
+        {
+            SlotShape slot = table.Slots.Single(item => item.Field == field.Name);
+            return new CallbackField(new SlotField(field, slot, field.Member), shape.Name + field.Member, string.Empty);
+        })];
+    }
+
+    protected virtual List<(string Key, string Line)> ElementProperties(StructShape shape, List<string> lines)
+    {
+        var surface = new List<(string Key, string Line)>();
+        string member = Indent + Indent;
+        foreach (CallbackField item in ElementFields(shape))
+        {
+            TableShape table = Analysis.ElementTables[shape.ElementTable];
+            string storage = PrivatePrefix + item.Field.Name;
+            EmitElementDelegate(table, item);
+            lines.Add(string.Empty);
+            lines.AddRange(
+            [
+                member + "[Stored(CapturesNothing = true)]",
+                member + "public " + item.Delegate + " " + item.Field.Member,
+                member + "{",
+                member + Indent + "set => " + storage + " = (" + Raw(item.Field.Type) + ")CallbackCells.Function(value);",
+                member + "}",
+            ]);
+            surface.Add((shape.Key + "." + item.Field.Name, item.Field.Member + " -> " + item.Delegate));
+        }
+
+        return surface;
+    }
+
+    private void EmitElementDelegate(TableShape table, CallbackField item)
+    {
+        string trampolineName = item.Delegate + TrampolineSuffix;
+        _signatureOnly = Keeps(item.Field.Slot.Shape);
+        ProjectionMember forward = Build(item.Field.Slot.Shape, item.Field.Slot.Method, EnumerateMode.None, new SlotCall(_ => string.Empty, _ => string.Empty));
+        _signatureOnly = false;
+        var block = new ProjectionTypeBlock("delegate", item.Delegate);
+        block.Source.Add(Indent + "[CCallback(typeof(" + ApiName + "), \"" + trampolineName + "\")]");
+        block.Source.Add(Indent + Access + " unsafe delegate " + forward.Return + " " + item.Delegate + "(" + forward.Parameters + ");");
+        block.SurfaceLines.Add("Invoke(" + SurfaceParameters(forward.Parameters) + ") -> " + forward.Return);
+        _blocks.Add(block);
+        List<string> trampoline = SlotFunction(table, item.Field.Slot, forward, trampolineName, _ => string.Empty, CallbackLocal);
+        string opening = trampolineName + "(";
+        trampoline[0] = trampoline[0].Replace(opening, opening + item.Delegate + " " + CallbackLocal + ", ", StringComparison.Ordinal);
+        _apiMembers.Add((table.Key, string.Join("\n", trampoline), string.Empty));
+    }
+
     protected List<CallbackField> CallbackFields(StructShape shape, TableShape table) =>
         [.. shape.Fields.Where(field => IsCallbackField(shape, field)).Select(field =>
         {
@@ -41,7 +97,7 @@ internal partial class ProjectionEmitter
         string body = member + Indent;
         List<CallbackField> fields = CallbackFields(shape, table);
         ProjectionTypeBlock held = Hidden("struct", cell);
-        held.Source.Add(Indent + Access + " unsafe struct " + cell);
+        held.Source.Add(Indent + "internal unsafe struct " + cell);
         held.Source.Add(Indent + "{");
         held.Source.Add(member + "public CallbackHeader " + CellHeader + ";");
         held.Source.AddRange(fields.Select(item => member + "public " + item.Delegate + " " + item.Field.Member + ";"));
@@ -54,6 +110,11 @@ internal partial class ProjectionEmitter
             string read = "Unsafe.AsRef<" + cell + ">(" + context + ")." + item.Field.Member;
             ProjectionMember forward = EmitFieldDelegate(table, item, cell);
             lines.Add(string.Empty);
+            if (table.KeptPastCall)
+            {
+                lines.Add(member + "[Stored]");
+            }
+
             lines.AddRange(
             [
                 member + "public " + item.Delegate + " " + item.Field.Member,
@@ -71,7 +132,7 @@ internal partial class ProjectionEmitter
                 body + "set",
                 body + "{",
                 body + Indent + "bool " + OwnLocal + " = " + own + ";",
-                body + Indent + "if (" + context + " == null || !" + OwnLocal + ")",
+                body + Indent + "if (!" + OwnLocal + " || !CallbackCells.Holds(" + context + "))",
                 body + Indent + "{",
                 body + Indent + Indent + "throw Intrinsics.Panic(\"" + NoCell + "\"u8);",
                 body + Indent + "}",
@@ -90,7 +151,7 @@ internal partial class ProjectionEmitter
             member + "public " + shape.Name + "(IAllocator allocator)",
             member + "{",
             body + "this = default;",
-            body + "ref " + cell + " " + CellReference + " = ref CallbackCells.Allocate<" + cell + ">(allocator);",
+            body + "ref " + cell + " " + CellReference + " = ref CallbackCells.AllocateHeld<" + cell + ">(allocator);",
             body + context + " = Unsafe.AsPointer(ref " + CellReference + ");",
             member + "}",
             string.Empty,
@@ -99,7 +160,7 @@ internal partial class ProjectionEmitter
             body + "bool " + OwnLocal + " = " + own + ";",
             body + "if (" + OwnLocal + ")",
             body + "{",
-            body + Indent + "CallbackCells.Free(" + context + ");",
+            body + Indent + "CallbackCells.FreeHeld(" + context + ");",
             body + "}",
             string.Empty,
             body + context + " = null;",

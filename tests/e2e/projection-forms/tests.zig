@@ -153,18 +153,46 @@ test "scopes" {
     try expectEqual(-2, forms.poke(1));
 }
 
+fn seqOf(context: anytype, comptime called: fn (@TypeOf(context), []const u8) void) forms.CbSeq {
+    const Raw = struct {
+        fn call(user: ?*anyopaque, bytes: ?*const anyopaque, size: usize) callconv(.c) void {
+            const data: []const u8 = if (bytes) |pointer| @as([*]const u8, @ptrCast(pointer))[0..size] else &.{};
+            called(@ptrCast(@alignCast(user.?)), data);
+        }
+    };
+    return .{ .context = @ptrCast(context), .function = @ptrCast(&Raw.call) };
+}
+
+fn outOf(state: *State, comptime called: fn (*State, *bool, *i32, *forms.Mood, *forms.Pair) forms.Status) forms.CbOut {
+    const Raw = struct {
+        fn call(user: ?*anyopaque, runs: *bool, total: *i32, mood: *forms.Mood, pair: *forms.Pair) callconv(.c) forms.raw.fm_status {
+            return @intCast(@intFromEnum(called(@ptrCast(@alignCast(user.?)), runs, total, mood, pair)));
+        }
+    };
+    return .{ .context = @ptrCast(state), .function = @ptrCast(&Raw.call) };
+}
+
+fn tableOf(state: *State) forms.CbTable {
+    const Raw = struct {
+        fn call(user: ?*anyopaque, tab: *forms.raw.fm_tab) callconv(.c) void {
+            onTable(@ptrCast(@alignCast(user.?)), .{ .ptr = @ptrCast(tab), .vtable = tab });
+        }
+    };
+    return .{ .context = @ptrCast(state), .function = @ptrCast(&Raw.call) };
+}
+
 test "slots that take callbacks" {
     const host = forms.hostNew();
     var fed = State{};
-    host.feed(&fed, onBytes);
+    host.feed(seqOf(&fed, onBytes));
     try expectEqual(100, fed.total);
     var asked = State{};
-    try host.query(&asked, onOut);
+    try host.query(outOf(&asked, onOut));
     var later = State{};
-    host.later(&later, onStep);
+    host.later(seqOf(&later, onStep));
     try expectEqual(2, later.total);
     var seen = State{};
-    host.listen(&seen, onTable);
+    host.listen(tableOf(&seen));
     host.fire();
     try expectEqual(72, seen.total);
 }
@@ -581,19 +609,19 @@ test "a text replaced through a pointer to it" {
 
 var cmd_seen: ?*forms.raw.fm_cmd = null;
 
-fn onCmd(_: *i32, cmd: forms.CmdRef) void {
+fn onCmd(_: *i32, cmd: forms.CmdHandle) void {
     cmd_seen = cmd.handle;
 }
 
 const MyQueue = extern struct {
     table: forms.raw.fm_queue,
-    held: forms.CmdRef,
+    held: forms.CmdHandle,
 
-    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdRef {
+    pub fn current(self: *MyQueue) forms.StatusError!forms.CmdHandle {
         return self.held;
     }
 
-    pub fn submit(self: *MyQueue, cmds: []const forms.CmdRef) i32 {
+    pub fn submit(self: *MyQueue, cmds: []const forms.CmdHandle) i32 {
         return @as(i32, @intCast(cmds.len)) * 100 + @intFromBool(cmds[1].handle == self.held.handle);
     }
 };
@@ -601,7 +629,7 @@ const MyQueue = extern struct {
 test "lent handles of an owned type" {
     var owned = forms.cmdNew(4);
     defer owned.deinit();
-    var cmds = [_]forms.CmdRef{ .{ .handle = owned.handle }, forms.cmdMain() };
+    var cmds = [_]forms.CmdHandle{ .{ .handle = owned.handle }, forms.cmdMain() };
     try expectEqual(49, forms.cmdSum(&cmds));
     var batch: forms.Batch = undefined;
     batch.head = forms.cmdMain();
@@ -628,10 +656,10 @@ fn onEar(ear: *Ear, bytes: []const u8) void {
 test "a callback a slot keeps" {
     const keeper = forms.keeperNew();
     var ear = Ear{};
-    try std.testing.expectError(forms.StatusError.Bad, keeper.keep(&ear, onEar, 0));
-    try keeper.keep(&ear, onEar, 1);
+    try std.testing.expectError(forms.StatusError.Bad, keeper.keep(seqOf(&ear, onEar), 0));
+    try keeper.keep(seqOf(&ear, onEar), 1);
     keeper.fire();
-    keeper.maybe(&ear, onEar);
+    keeper.maybe(seqOf(&ear, onEar));
     try expectEqual(7, ear.total);
     var pass = std.mem.zeroes(forms.PassDesc);
     try expectEqual(5, forms.passRun(&pass));
@@ -680,8 +708,7 @@ test "a failed callback zeroes its outputs" {
     ok = forms.left(-1) == 1 and ok;
     forms.unwatch(2);
     const host = forms.hostNew();
-    ok = std.meta.isError(host.query(&state, failOutUnwritten)) and ok;
-    ok = forms.left(-1) == 1 and ok;
+    ok = std.meta.isError(host.query(outOf(&state, failOutUnwritten))) and ok;
     var context: i32 = 0;
     ok = forms.mint(&context, failMint) == -1 and ok;
     ok = forms.left(-1) == 1 and ok;
@@ -827,7 +854,15 @@ test "a command a callback hands C is ended once, by C or by the failure" {
     const ended = forms.cmdEnded();
     try expectEqual(7, forms.cmdTake(&state, give));
     try expectEqual(ended + 1, forms.cmdEnded());
-    try expectEqual(7, forms.feederNew().take(&state, give));
+    const Give = struct {
+        fn call(user: ?*anyopaque, cmd: *?*forms.raw.fm_cmd) callconv(.c) forms.raw.fm_status {
+            var made: forms.Cmd = undefined;
+            const status = give(@ptrCast(@alignCast(user.?)), &made);
+            cmd.* = @ptrCast(made.handle);
+            return @intCast(@intFromEnum(status));
+        }
+    };
+    try expectEqual(7, forms.feederNew().take(.{ .context = @ptrCast(&state), .function = @ptrCast(&Give.call) }));
     try expectEqual(ended + 2, forms.cmdEnded());
     try expectEqual(-1, forms.cmdTake(&state, abandon));
     try expectEqual(ended + 3, forms.cmdEnded());

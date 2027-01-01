@@ -33,6 +33,9 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
 
     public string KeyOf(IMethodSymbol lambda) => _keys[lambda];
 
+    private readonly Dictionary<(FunctionId, IMethodSymbol, string), FunctionId> _cFunctions = [];
+    private readonly Dictionary<FunctionId, (FunctionId Callback, IMethodSymbol Trampoline, List<TypeId> Arguments)> _cFunctionTargets = [];
+
     public bool IsThunk(FunctionId function) => _thunkTargets.ContainsKey(function);
 
     private readonly Dictionary<IMethodSymbol, ControlFlowGraph> _graphs = new(SymbolEqualityComparer.Default);
@@ -75,6 +78,81 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
         _thunkTargets.Add(id, target);
         frontend.ReserveSymbol();
         return id;
+    }
+
+    public FunctionId CFunction(FunctionId callback, IMethodSymbol trampoline, IReadOnlyList<string> typeParameters, List<TypeId> arguments, Location location)
+    {
+        string instantiation = string.Join(",", arguments.Select(argument => argument.Index));
+        if (_cFunctions.TryGetValue((callback, trampoline, instantiation), out FunctionId existing))
+        {
+            return existing;
+        }
+
+        Module module = frontend.Module;
+        string key = module.Text(module.Functions[callback.Index].Key) + "/ccallback/" + trampoline.Name + "/" + instantiation;
+        var parameters = trampoline.Parameters.Skip(1)
+            .Select(parameter => new ParamDecl(module.Intern(parameter.Name), frontend.Types.ParameterType(parameter, location), TypeMapper.ModeOf(parameter.RefKind)))
+            .ToList();
+        FunctionId id = frontend.Builder.DeclareFunction(
+            key,
+            key,
+            frontend.SpanOf(location),
+            Origin.FromSource(module.Intern("csharp")),
+            parameters,
+            false,
+            frontend.Types.Map(trampoline.ReturnType, location),
+            CallConv.Default,
+            LinkageKind.Internal,
+            null,
+            []);
+        if (typeParameters.Count > 0)
+        {
+            frontend.Builder.SetTypeParams(id, typeParameters);
+        }
+
+        frontend.ReserveSymbol();
+        _cFunctions.Add((callback, trampoline, instantiation), id);
+        _cFunctionTargets.Add(id, (callback, trampoline, arguments));
+        return id;
+    }
+
+    public bool IsCFunction(FunctionId function) => _cFunctionTargets.ContainsKey(function);
+
+    public Body CFunctionBody(FunctionId function)
+    {
+        (FunctionId callback, IMethodSymbol trampoline, List<TypeId> arguments) = _cFunctionTargets[function];
+        Module module = frontend.Module;
+        var body = new Body();
+        var builder = new FunctionBuilder(module, body);
+        FunctionDecl declaration = module.Functions[function.Index];
+        SourceSpan span = declaration.Span;
+        var locals = new List<LocalId>();
+        for (int i = 0; i < declaration.Params.Count; i++)
+        {
+            ParamDecl parameter = module.Params[declaration.Params.Start + i];
+            locals.Add(builder.NewLocal(module.Text(parameter.Name), parameter.Type, LocalKind.Param, span));
+        }
+
+        builder.SetBlock(builder.NewBlock());
+        RvalueId made = builder.ClosureMake(callback, builder.Const(frontend.Builder.NullConstant(ContextType())), arguments);
+        LocalId closure = builder.NewLocal(null, body.Rvalues[made.Index].Type, LocalKind.Temp, span);
+        builder.Assign(builder.LocalPlace(closure), made, span);
+        RvalueId call = builder.CallDirect(
+            frontend.Declare(trampoline),
+            [builder.Copy(builder.LocalPlace(closure)), .. locals.Select(local => builder.Copy(builder.LocalPlace(local)))]);
+        if (module.Types[declaration.Return.Index].Kind == TypeKind.Void)
+        {
+            builder.CallStatement(call, span);
+            builder.Return(OperandId.None, span);
+        }
+        else
+        {
+            LocalId result = builder.NewLocal(null, declaration.Return, LocalKind.Temp, span);
+            builder.Assign(builder.LocalPlace(result), call, span);
+            builder.Return(builder.Copy(builder.LocalPlace(result)), span);
+        }
+
+        return body;
     }
 
     public Body ThunkBody(FunctionId thunk)

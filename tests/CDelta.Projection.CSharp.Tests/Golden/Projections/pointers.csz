@@ -231,7 +231,7 @@ namespace Pointers
         }
     }
 
-    public static unsafe class ShelfBridge
+    internal static unsafe class ShelfBridge
     {
         public static IShelf FromRaw(void* self)
         {
@@ -325,7 +325,7 @@ namespace Pointers
         }
     }
 
-    public static unsafe class ShelfSlots<T> where T : struct, IShelf
+    internal static unsafe class ShelfSlots<T> where T : struct, IShelf
     {
         internal static Imports.C.pt_vec* at(Imports.C.pt_shelf* self, int key)
         {
@@ -385,7 +385,7 @@ namespace Pointers
         }
     }
 
-    public static unsafe class SignBridge
+    internal static unsafe class SignBridge
     {
         public static ISign FromRaw(void* self)
         {
@@ -424,7 +424,7 @@ namespace Pointers
         Unknown = 2,
     }
 
-    public static unsafe class StoreBridge
+    internal static unsafe class StoreBridge
     {
         public static IStore FromRaw(void* self)
         {
@@ -480,7 +480,7 @@ namespace Pointers
         }
     }
 
-    public static unsafe class StoreSlots<T> where T : struct, IStore
+    internal static unsafe class StoreSlots<T> where T : struct, IStore
     {
         internal static Imports.C.pt_item* take(Imports.C.pt_store* self, int key)
         {
@@ -516,7 +516,7 @@ namespace Pointers
         public float Y;
     }
 
-    public static unsafe class WallBridge
+    internal static unsafe class WallBridge
     {
         public static IWall FromRaw(void* self)
         {
@@ -548,7 +548,7 @@ namespace Pointers
         }
     }
 
-    public static unsafe class WallSlots<T> where T : struct, IWall
+    internal static unsafe class WallSlots<T> where T : struct, IWall
     {
         internal static void hang(Imports.C.pt_wall* self, Imports.C.pt_sign** signs, int count)
         {

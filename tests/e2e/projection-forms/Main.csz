@@ -191,11 +191,11 @@ struct MyRenamer : IRenamer
 
 unsafe struct MyQueue : IQueue
 {
-    public CmdRef Held;
+    public CmdHandle Held;
 
-    public Result<CmdRef, StatusError> Current() => Held;
+    public Result<CmdHandle, StatusError> Current() => Held;
 
-    public int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
+    public int Submit(ReadOnlySpan<CmdHandle> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
 struct MyMinter : IMinter
@@ -293,12 +293,12 @@ static unsafe class Program
     static int Links()
     {
         Api.LinksFill(out Links filled);
-        if (filled.First().Left != 1 || filled.Second().Right != 4 || !Unsafe.IsNullRef(in filled.Maybe()) || filled.Payload<int>() != 5)
+        if (filled.First.Left != 1 || filled.Second.Right != 4 || !Unsafe.IsNullRef(in filled.Maybe) || filled.Payload<int>() != 5)
         {
             return 110;
         }
 
-        if (filled.Window != 7 || filled.Cols()[1] != 2 || filled.Files().Length != 2 || Api.LinksSum(in filled) != 5375041)
+        if (filled.Window != 7 || filled.Cols[1] != 2 || filled.Files.Length != 2 || Api.LinksSum(in filled) != 5375041)
         {
             return 111;
         }
@@ -312,8 +312,12 @@ static unsafe class Program
         CString* files = stackalloc CString[1];
         files[0] = "xy";
         Links links = default;
-        links = links.WithFirst(ref first).WithSecond(ref second).WithMaybe(ref maybe).WithPayload(ref payload);
-        links = links.WithCols(new Span<nint>(cols, 1)).WithFiles(new ReadOnlySpan<CString>(files, 1));
+        links.SetFirst(ref first);
+        links.SetSecond(ref second);
+        links.SetMaybe(ref maybe);
+        links.SetPayload(ref payload);
+        links.Cols = new Span<nint>(cols, 1);
+        links.Files = new ReadOnlySpan<CString>(files, 1);
         links.Window = 6;
         return Api.LinksSum(in links) == 2364132 ? 0 : 112;
     }
@@ -540,14 +544,14 @@ static unsafe class Program
         }
 
         using Cmd owned = Api.CmdNew(4);
-        CmdRef* cmds = stackalloc CmdRef[2];
-        cmds[0] = new CmdRef { Handle = owned.Handle };
+        CmdHandle* cmds = stackalloc CmdHandle[2];
+        cmds[0] = new CmdHandle { Handle = owned.Handle };
         cmds[1] = Api.CmdMain();
-        ReadOnlySpan<CmdRef> span = new ReadOnlySpan<CmdRef>(cmds, 2);
+        ReadOnlySpan<CmdHandle> span = new ReadOnlySpan<CmdHandle>(cmds, 2);
         Batch batch = default;
         batch.Head = Api.CmdMain();
-        batch = batch.WithItems(span);
-        if (Api.CmdSum(span) != 49 || Api.BatchSum(in batch) != 949 || batch.Items()[0].Handle != owned.Handle)
+        batch.Items = span;
+        if (Api.CmdSum(span) != 49 || Api.BatchSum(in batch) != 949 || batch.Items[0].Handle != owned.Handle)
         {
             return 118;
         }
@@ -555,7 +559,7 @@ static unsafe class Program
         int seen = 0;
         Api.CmdEach(cmd => seen = cmd.Handle == cmds[1].Handle ? 1 : 0);
         IQueue queue = Api.QueueNew();
-        Result<CmdRef, StatusError> current = queue.Current();
+        Result<CmdHandle, StatusError> current = queue.Current();
         MyQueue mine = new MyQueue { Held = cmds[1] };
         if (seen != 1 || current.IsError || current.Value.Handle != cmds[1].Handle)
         {
@@ -697,12 +701,12 @@ static unsafe class Program
     static unsafe int Palettes()
     {
         Api.PaletteFill(out Palette filled);
-        if (filled.Moods().Length != 3 || filled.Moods()[2] != Mood.Wild || filled.Pairs().Length != 2 || filled.Pairs()[1].Left != 3)
+        if (filled.Moods.Length != 3 || filled.Moods[2] != Mood.Wild || filled.Pairs.Length != 2 || filled.Pairs[1].Left != 3)
         {
             return 124;
         }
 
-        filled.Pairs()[1].Left = 7;
+        filled.Pairs[1].Left = 7;
         if (Api.PaletteSum(in filled) != 3228)
         {
             return 125;
@@ -717,8 +721,10 @@ static unsafe class Program
         pairs[2] = default;
         pairs[2].Left = 5;
         Palette empty = default;
-        Palette built = empty.WithMoods(new ReadOnlySpan<Mood>(moods, 2)).WithPairs(new ReadOnlySpan<Pair>(pairs, 3));
-        if (empty.Moods().Length != 0 || built.Moods().Length != 2 || Api.PaletteSum(in built) != 2315)
+        Palette built = empty;
+        built.Moods = new Span<Mood>(moods, 2);
+        built.Pairs = new Span<Pair>(pairs, 3);
+        if (empty.Moods.Length != 0 || built.Moods.Length != 2 || Api.PaletteSum(in built) != 2315)
         {
             return 126;
         }
@@ -1129,8 +1135,8 @@ static unsafe class Program
         }
 
         Group group = default;
-        group = group.WithItems(span);
-        if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+        group.Items = span;
+        if (Api.GroupSum(group) != 56 || group.Items[0].KeyId() != 5)
         {
             return 82;
         }

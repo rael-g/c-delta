@@ -431,16 +431,18 @@ static unsafe class Program
     static int Structs()
     {
         Api.ItemFill(out Item item);
-        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled()
-            || item.Values().Length != 2 || item.Values()[1] != 20 || item.Slots[3] != 4
-            || item.Name() != "filled" || item.Note() != null)
+        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled
+            || item.Values.Length != 2 || item.Values[1] != 20 || item.Slots[3] != 4
+            || item.Name != "filled" || item.Note != null)
         {
             return 22;
         }
 
         int* values = stackalloc int[1];
         values[0] = 100;
-        Item changed = item.WithValues(new ReadOnlySpan<int>(values, 1)).WithEnabled(false);
+        Item changed = item;
+        changed.Values = new ReadOnlySpan<int>(values, 1);
+        changed.Enabled = false;
         if (Api.ItemTotal(in item) != 2 * 40 || Api.ItemTotal(in changed) != -2 * 110
             || Api.ItemLabel(in item) != "filled")
         {
@@ -495,8 +497,9 @@ static unsafe class Program
         Api.Paint(colors, painted);
         fixed (Color* pinned = painted)
         {
-            Palette palette = default(Palette).WithColors(new ReadOnlySpan<Color>(pinned, 2));
-            if (painted[1] != Color.Blue || palette.Colors()[1] != Color.Blue || Api.PaletteSum(in palette) != 3)
+            Palette palette = default;
+            palette.Colors = new ReadOnlySpan<Color>(pinned, 2);
+            if (painted[1] != Color.Blue || palette.Colors[1] != Color.Blue || Api.PaletteSum(in palette) != 3)
             {
                 return 39;
             }
@@ -750,8 +753,9 @@ static unsafe class Program
         }
 
         Api.HolderMake(out Holder holder);
-        if (holder.Tag != 6 || holder.Shape().Area() != 6
-            || holder.WithShape(square).Shape().Area() != 4)
+        Holder reshaped = holder;
+        reshaped.Shape = square;
+        if (holder.Tag != 6 || holder.Shape.Area() != 6 || reshaped.Shape.Area() != 4)
         {
             return 34;
         }
@@ -793,6 +797,20 @@ static unsafe class Program
 
         int total = 0;
         int finished = 0;
+        Handler* handlers = stackalloc Handler[1];
+        handlers[0] = default;
+        handlers[0].On = &Heard;
+        Group group = default;
+        group.Boot = () => 5;
+        Group wired = group;
+        wired.Handlers = new ReadOnlySpan<Handler>(handlers, 1);
+        int booted = Api.GroupEmit(in wired, 10);
+        group.Dispose();
+        if (booted != 5 || s_heard != 10)
+        {
+            throw new InvalidOperationException("group");
+        }
+
         Node node = default;
         node.Update = (ref NodeCtx state, int dt) =>
         {
@@ -806,6 +824,11 @@ static unsafe class Program
         node.Dispose();
         return run == 3 && ctx.Tick == 3 && finished == 1 ? 0 : 40;
     }
+
+    static int s_heard;
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Heard(nint user, int value) => s_heard += value;
 
     static int Registry()
     {

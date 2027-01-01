@@ -20,4 +20,5 @@ public enum StructFieldRole
     TypedPointer,
     Address,
     ArraySequence,
+    ElementCallback,
 }

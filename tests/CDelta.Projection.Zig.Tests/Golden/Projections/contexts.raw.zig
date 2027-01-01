@@ -11,4 +11,19 @@ pub const node_desc = extern struct {
     user: ?*anyopaque,
 };
 
+pub const node_group = extern struct {
+    name: [*c]const u8,
+    user: ?*anyopaque,
+    handlers: [*c]const node_handler,
+    handler_count: c_int,
+    boot: ?*const fn (?*anyopaque) callconv(.c) c_int,
+};
+
+pub const node_handler = extern struct {
+    signal: [*c]const u8,
+    on: ?*const fn (?*anyopaque, c_int) callconv(.c) void,
+};
+
+pub extern fn node_group_boot(@"type": [*c]const node_group) c_int;
+
 pub extern fn node_run(desc: [*c]const node_desc, ctx: [*c]node_ctx) c_int;

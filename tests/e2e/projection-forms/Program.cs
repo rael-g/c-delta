@@ -24,11 +24,11 @@ sealed class MyPlaces : PlacesBase
 
 sealed unsafe class MyQueue : QueueBase
 {
-    public CmdRef Held;
+    public CmdHandle Held;
 
-    public override CmdRef Current() => Held;
+    public override CmdHandle Current() => Held;
 
-    public override int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
+    public override int Submit(ReadOnlySpan<CmdHandle> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
 }
 
 sealed class MyMinter : MinterBase
@@ -329,13 +329,13 @@ static unsafe class Program
     static int Links()
     {
         Api.LinksFill(out Links filled);
-        if (filled.First().Left != 1 || filled.Second().Right != 4 || !Unsafe.IsNullRef(in filled.Maybe()) || filled.Payload<int>() != 5)
+        if (filled.First.Left != 1 || filled.Second.Right != 4 || !Unsafe.IsNullRef(in filled.Maybe) || filled.Payload<int>() != 5)
         {
             return 110;
         }
 
-        string?[] files = filled.Files();
-        if (filled.Window != 7 || filled.Cols()[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
+        string?[] files = filled.Files;
+        if (filled.Window != 7 || filled.Cols[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
         {
             return 111;
         }
@@ -349,8 +349,11 @@ static unsafe class Program
         byte* text = stackalloc byte[3] { (byte)'x', (byte)'y', 0 };
         byte** written = &text;
         Links links = default;
-        links = links.WithFirst(ref first).WithSecond(ref second).WithMaybe(ref maybe).WithPayload(ref payload);
-        links = links.WithCols(new Span<nint>(cols, 1));
+        links.SetFirst(ref first);
+        links.SetSecond(ref second);
+        links.SetMaybe(ref maybe);
+        links.SetPayload(ref payload);
+        links.Cols = new Span<nint>(cols, 1);
         links.Window = 6;
         ref global::Raw.fm_links raw = ref Unsafe.As<Links, global::Raw.fm_links>(ref links);
         raw.files = written;
@@ -376,22 +379,22 @@ static unsafe class Program
     static int Lent()
     {
         using Cmd owned = Api.CmdNew(4);
-        Span<CmdRef> cmds = stackalloc CmdRef[2];
-        cmds[0] = new CmdRef { Handle = owned.Handle };
+        Span<CmdHandle> cmds = stackalloc CmdHandle[2];
+        cmds[0] = new CmdHandle { Handle = owned.Handle };
         cmds[1] = Api.CmdMain();
         Batch batch = default;
         batch.Head = Api.CmdMain();
-        fixed (CmdRef* pinned = cmds)
+        fixed (CmdHandle* pinned = cmds)
         {
-            batch = batch.WithItems(new ReadOnlySpan<CmdRef>(pinned, 2));
-            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items()[0].Handle != owned.Handle)
+            batch.Items = new ReadOnlySpan<CmdHandle>(pinned, 2);
+            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items[0].Handle != owned.Handle)
             {
                 return 118;
             }
         }
 
         int seen = 0;
-        CmdRef main = cmds[1];
+        CmdHandle main = cmds[1];
         Api.CmdEach(cmd => seen = cmd.Handle == main.Handle ? 1 : 0);
         IQueue queue = Api.QueueNew();
         using var mine = new MyQueue { Held = main };
@@ -542,7 +545,7 @@ static unsafe class Program
     {
         IKeeper keeper = Api.KeeperNew();
         WeakReference refused = Refused(keeper);
-        (WeakReference accepted, KeptCallback kept, int[] total) = Accepted(keeper);
+        (WeakReference accepted, int[] total) = Accepted(keeper);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -552,34 +555,25 @@ static unsafe class Program
             return 121;
         }
 
-        KeptCallback same = kept;
-        kept.Dispose();
-        (WeakReference next, KeptCallback nextKept, int[] _) = Accepted(keeper);
-        same.Dispose();
-        kept.Dispose();
+        ((IDisposable)keeper).Dispose();
+        ((IDisposable)keeper).Dispose();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        if (!next.IsAlive)
+        if (accepted.IsAlive)
         {
             return 129;
         }
 
-        nextKept.Dispose();
-        nextKept.Dispose();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        keeper.Maybe(_ => { }, out KeptCallback absent);
-        absent.Dispose();
-        absent.Dispose();
+        keeper.Maybe(_ => { });
+        ((IDisposable)keeper).Dispose();
         PassDesc pass = default;
         PassDesc recorded = default;
         recorded.Record = value => value + 10;
         int unrecorded = Api.PassRun(pass);
         int ran = Api.PassRun(recorded);
         recorded.Dispose();
-        return accepted.IsAlive ? 122 : unrecorded != 5 ? 123 : ran == 11 ? 0 : 130;
+        return unrecorded != 5 ? 123 : ran == 11 ? 0 : 130;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -589,7 +583,7 @@ static unsafe class Program
         CbSeq listener = bytes => total[0] += bytes[0];
         try
         {
-            keeper.Keep(listener, 0, out _);
+            keeper.Keep(listener, 0);
         }
         catch (StatusException)
         {
@@ -600,12 +594,12 @@ static unsafe class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static (WeakReference, KeptCallback, int[]) Accepted(IKeeper keeper)
+    static (WeakReference, int[]) Accepted(IKeeper keeper)
     {
         int[] total = new int[1];
         CbSeq listener = bytes => total[0] += bytes[0];
-        keeper.Keep(listener, 1, out KeptCallback kept);
-        return (new WeakReference(listener), kept, total);
+        keeper.Keep(listener, 1);
+        return (new WeakReference(listener), total);
     }
 
     static int Failed()
@@ -726,12 +720,12 @@ static unsafe class Program
     static unsafe int Palettes()
     {
         Api.PaletteFill(out Palette filled);
-        if (filled.Moods().Length != 3 || filled.Moods()[2] != Mood.Wild || filled.Pairs().Length != 2 || filled.Pairs()[1].Left != 3)
+        if (filled.Moods.Length != 3 || filled.Moods[2] != Mood.Wild || filled.Pairs.Length != 2 || filled.Pairs[1].Left != 3)
         {
             return 124;
         }
 
-        filled.Pairs()[1].Left = 7;
+        filled.Pairs[1].Left = 7;
         if (Api.PaletteSum(in filled) != 3228)
         {
             return 125;
@@ -746,8 +740,10 @@ static unsafe class Program
         pairs[2] = default;
         pairs[2].Left = 5;
         Palette empty = default;
-        Palette built = empty.WithMoods(new ReadOnlySpan<Mood>(moods, 2)).WithPairs(new ReadOnlySpan<Pair>(pairs, 3));
-        if (empty.Moods().Length != 0 || built.Moods().Length != 2 || Api.PaletteSum(in built) != 2315)
+        Palette built = empty;
+        built.Moods = new Span<Mood>(moods, 2);
+        built.Pairs = new Span<Pair>(pairs, 3);
+        if (empty.Moods.Length != 0 || built.Moods.Length != 2 || Api.PaletteSum(in built) != 2315)
         {
             return 126;
         }
@@ -1159,8 +1155,8 @@ static unsafe class Program
         Group group = default;
         fixed (Key* pinned = keys)
         {
-            group = group.WithItems(new ReadOnlySpan<Key>(pinned, 2));
-            if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+            group.Items = new ReadOnlySpan<Key>(pinned, 2);
+            if (Api.GroupSum(group) != 56 || group.Items[0].KeyId() != 5)
             {
                 return 82;
             }

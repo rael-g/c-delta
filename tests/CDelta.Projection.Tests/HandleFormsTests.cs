@@ -30,7 +30,7 @@ public sealed class HandleFormsTests
         Assert.Equal(analysis.OwnerOf("hd_key"), analysis.Functions.Single(function => function.Key == "hd_key_drop").Receiver);
         Assert.Equal(ReturnRole.Owned, analysis.Functions.Single(function => function.Key == "hd_key_main").Return);
         FunctionShape peek = analysis.Functions.Single(function => function.Key == "hd_box_peek");
-        Assert.Equal((ReturnRole.Owned, "BoxRef"), (peek.Return, analysis.OwnerName(peek.ReturnOwner)));
+        Assert.Equal((ReturnRole.Owned, "BoxHandle"), (peek.Return, analysis.OwnerName(peek.ReturnOwner)));
     }
 
     [Fact]

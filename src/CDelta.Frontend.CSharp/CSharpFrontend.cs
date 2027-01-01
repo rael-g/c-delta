@@ -339,6 +339,11 @@ public sealed partial class CSharpFrontend : IBodyProvider
             return Events.Lower(function);
         }
 
+        if (Closures.IsCFunction(function))
+        {
+            return Closures.CFunctionBody(function);
+        }
+
         if (Closures.IsThunk(function))
         {
             return Closures.ThunkBody(function);
