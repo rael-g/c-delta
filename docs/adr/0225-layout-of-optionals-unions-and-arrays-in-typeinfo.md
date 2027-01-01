@@ -6,6 +6,8 @@ Date: 2026-12-04
 
 Accepted
 
+Amended by [394. TypeInfo lists the attributes of the corelib](0394-typeinfo-lists-the-attributes-of-the-corelib.md)
+
 ## Context
 
 Generic code reads values by offset, so every kind it must read needs offsets; giving them as

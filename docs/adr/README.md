@@ -269,3 +269,4 @@
 * [391. The helper types of a projection are internal](0391-the-helper-types-of-a-projection-are-internal.md)
 * [392. Operators, conversions, indexers and Deconstruct as in C#](0392-operators-conversions-indexers-and-deconstruct-as-in-c.md)
 * [393. Events over handlers an allocator gives](0393-events-over-handlers-an-allocator-gives.md)
+* [394. TypeInfo lists the attributes of the corelib](0394-typeinfo-lists-the-attributes-of-the-corelib.md)
