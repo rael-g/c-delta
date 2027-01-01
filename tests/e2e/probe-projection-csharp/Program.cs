@@ -793,6 +793,19 @@ static unsafe class Program
 
         int total = 0;
         int finished = 0;
+        Handler* handlers = stackalloc Handler[1];
+        handlers[0] = default;
+        handlers[0].On = &Heard;
+        Group group = default;
+        group.Boot = () => 5;
+        Group wired = group.WithHandlers(new ReadOnlySpan<Handler>(handlers, 1));
+        int booted = Api.GroupEmit(in wired, 10);
+        group.Dispose();
+        if (booted != 5 || s_heard != 10)
+        {
+            throw new InvalidOperationException("group");
+        }
+
         Node node = default;
         node.Update = (ref NodeCtx state, int dt) =>
         {
@@ -806,6 +819,11 @@ static unsafe class Program
         node.Dispose();
         return run == 3 && ctx.Tick == 3 && finished == 1 ? 0 : 40;
     }
+
+    static int s_heard;
+
+    [System.Runtime.InteropServices.UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    static void Heard(nint user, int value) => s_heard += value;
 
     static int Registry()
     {

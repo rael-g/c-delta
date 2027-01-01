@@ -61,6 +61,8 @@ internal partial class ProjectionEmitter
             surface.AddRange(CallbackProperties(shape, lines));
         }
 
+        surface.AddRange(ElementProperties(shape, lines));
+
         surface.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
         foreach ((string _, string line) in surface)
         {
@@ -92,6 +94,9 @@ internal partial class ProjectionEmitter
                 return string.Empty;
             case StructFieldRole.Count:
                 lines.Add(member + "private " + Mapped(field.Type) + " " + privateName + ";");
+                return string.Empty;
+            case StructFieldRole.ElementCallback:
+                lines.Add(member + "private " + Raw(field.Type) + " " + privateName + ";");
                 return string.Empty;
             case StructFieldRole.Function:
                 lines.Add(member + "public " + Raw(field.Type) + " " + field.Member + ";");

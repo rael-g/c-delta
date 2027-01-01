@@ -35,6 +35,7 @@ class Api
   GalleryUse(IGallery gallery) -> int
   GapsNative() -> IGaps
   Greeting() -> string
+  GroupEmit(in Group group, int value) -> int
   GrowerDrive(IGrower grower) -> int
   GrownTake(GrownGive give) -> int
   GrownVisit(GrownVisitFill fill) -> int
@@ -160,6 +161,15 @@ delegate Done
   Invoke(JobState state) -> void
 delegate EachVisit
   Invoke(int value) -> bool
+struct Group
+  Group(IAllocator allocator)
+  Dispose() -> void
+  Boot -> GroupBoot
+  Handlers() -> ReadOnlySpan<Handler>
+  WithHandlers(ReadOnlySpan<Handler> value) -> Group
+  Name -> CString
+delegate GroupBoot
+  Invoke() -> int
 struct Grown
   First -> int
   Second -> int
@@ -167,6 +177,11 @@ delegate GrownGive
   Invoke() -> Grown
 delegate GrownVisitFill
   Invoke(out Grown @out) -> void
+struct Handler
+  On -> HandlerOn
+  Signal -> CString
+delegate HandlerOn
+  Invoke(int value) -> void
 struct Hold
   Inner -> Grown
   Tail -> int

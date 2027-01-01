@@ -1,3 +1,4 @@
+using CDelta.Ir;
 namespace CDelta.Projection.CSharp;
 
 internal sealed partial class DotNetEmitter
@@ -44,6 +45,34 @@ internal sealed partial class DotNetEmitter
         """;
 
     private const string CellClassSuffix = "Cell";
+
+    protected override List<(string Key, string Line)> ElementProperties(StructShape shape, List<string> lines)
+    {
+        var surface = new List<(string Key, string Line)>();
+        if (shape.ElementTable < 0)
+        {
+            return surface;
+        }
+
+        TableShape table = Analysis.ElementTables[shape.ElementTable];
+        foreach (StructFieldShape field in shape.Fields.Where(item => item.Role == StructFieldRole.ElementCallback))
+        {
+            string type = ContextAsInteger(field.Type, table.Slots.Single(slot => slot.Field == field.Name).ObjectIndex);
+            lines.Add(string.Empty);
+            lines.Add(Indent + Indent + "public " + type + " " + field.Member + ";");
+            surface.Add((shape.Key + "." + field.Name, field.Member + " -> " + type));
+        }
+
+        return surface;
+    }
+
+    private string ContextAsInteger(TypeId function, int context)
+    {
+        SigNode sig = _module.Sigs[_module.Types[function.Index].A];
+        List<string> parts = [.. _module.TypeLists[sig.Params.Index].Select((encoded, i) => i == context ? "nint" : Raw(SigParam.Decode(encoded).Type))];
+        parts.Add(Raw(sig.Return));
+        return "delegate* unmanaged[Cdecl]<" + string.Join(", ", parts) + ">";
+    }
 
     protected override List<(string Key, string Line)> CallbackProperties(StructShape shape, List<string> lines)
     {

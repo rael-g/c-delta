@@ -561,6 +561,16 @@ void pr_node_blank(pr_node* node)
     node->user = own;
 }
 
+int32_t pr_group_emit(const pr_group* group, int32_t value)
+{
+    int32_t result = group->boot(group->user);
+    for (int32_t i = 0; i < group->handler_count; i++) {
+        group->handlers[i].on(group->user, value);
+    }
+
+    return result;
+}
+
 static void* registry_mine;
 
 static pr_source* registry_source(void)

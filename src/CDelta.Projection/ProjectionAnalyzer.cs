@@ -56,6 +56,7 @@ public static class ProjectionAnalyzer
         private readonly List<HashSet<Int128>> _successes = [];
         private readonly List<bool> _nonNegative = [];
         private readonly Dictionary<string, (string Context, HashSet<string> Callbacks)> _contextFields = [];
+        private readonly Dictionary<(string Struct, string Field), long> _elementIndexes = [];
 
         public void Execute()
         {
@@ -468,9 +469,21 @@ public static class ProjectionAnalyzer
         {
             List<ConstNode> named = contextSet.Arguments("ann.context", "callback");
             var callbacks = new HashSet<string>();
-            var table = new TableShape { Key = key, Form = TableForm.Context, SizeField = string.Empty, Name = analysis.TypeName(key) };
+            var table = new TableShape { Key = key, Form = TableForm.Context, SizeField = string.Empty, Name = analysis.TypeName(key), KeptPastCall = contextSet.Word("ann.context", "scope") != ScopeCall };
+            var elements = new List<(ElementList List, SlotShape? Slot, string Reason)>();
             foreach (ConstNode argument in named)
             {
+                if (ElementPathOf(argument) is var (listName, elementName))
+                {
+                    if (ElementSlotOf(declaration, listName, elementName, index) is not { } element)
+                    {
+                        return null;
+                    }
+
+                    elements.Add(element);
+                    continue;
+                }
+
                 int position = FieldSibling(declaration, argument);
                 if (position < 0)
                 {
@@ -502,14 +515,96 @@ public static class ProjectionAnalyzer
                 }
             }
 
-            if (table.Slots.Count == 0)
+            if (table.Slots.Count == 0 && elements.Count == 0)
             {
                 analysis.Refusals.AddRange(table.Refused);
                 return null;
             }
 
+            foreach ((ElementList list, SlotShape? slot, string reason) in elements)
+            {
+                AddElement(table, list, slot, reason, index);
+            }
+
             _contextFields[key] = (contextName, callbacks);
             return table;
+        }
+
+        private (string List, string Element)? ElementPathOf(ConstNode argument)
+        {
+            if (argument.Kind != ConstKind.Bytes)
+            {
+                return null;
+            }
+
+            string path = System.Text.Encoding.UTF8.GetString(module.Bytes[argument.Bytes.Index]);
+            int separator = path.IndexOf('.', StringComparison.Ordinal);
+            return separator < 0 ? null : (path[..separator], path[(separator + 1)..]);
+        }
+
+        private (ElementList List, SlotShape? Slot, string Reason)? ElementSlotOf(StructDecl declaration, string listName, string elementName, int index)
+        {
+            for (int i = 0; i < declaration.Fields.Count; i++)
+            {
+                FieldDecl list = module.Fields[declaration.Fields.Start + i];
+                if (module.Text(list.Name) != listName)
+                {
+                    continue;
+                }
+
+                TypeNode pointer = module.Types[list.Type.Index];
+                if (!new AnnotationSet(module, list.Attributes).Has("ann.sequence") || pointer.Kind != TypeKind.Ptr || module.Types[pointer.A].Kind != TypeKind.Struct)
+                {
+                    return null;
+                }
+
+                StructDecl element = module.Structs[module.Types[pointer.A].A];
+                string elementKey = module.Text(element.Key);
+                for (int j = 0; j < element.Fields.Count; j++)
+                {
+                    FieldDecl callback = module.Fields[element.Fields.Start + j];
+                    if (module.Text(callback.Name) != elementName || module.Types[callback.Type.Index].Kind != TypeKind.Fn)
+                    {
+                        continue;
+                    }
+
+                    SlotShape? slot = BuildSlot(elementKey, callback, new AnnotationSet(module, callback.Attributes), index, out string reason);
+                    return slot is null && reason == ReasonTable ? null : (new ElementList(listName, elementKey, elementName), slot, reason);
+                }
+
+                return null;
+            }
+
+            return null;
+        }
+
+        private void AddElement(TableShape holder, ElementList list, SlotShape? slot, string reason, int index)
+        {
+            string key = list.ElementKey + "." + list.ElementField;
+            if (slot is null || _elementIndexes.TryGetValue((list.ElementKey, list.ElementField), out long taken) && taken != index)
+            {
+                if (!holder.Refused.Exists(refusal => refusal.Key == key))
+                {
+                    holder.Refused.Add(new Refusal(key, slot is null ? reason : ReasonContext));
+                }
+
+                return;
+            }
+
+            holder.Elements.Add(list);
+            if (!_elementIndexes.TryAdd((list.ElementKey, list.ElementField), index))
+            {
+                return;
+            }
+
+            TableShape? table = analysis.ElementTables.Find(item => item.Key == list.ElementKey);
+            if (table is null)
+            {
+                table = new TableShape { Key = list.ElementKey, Form = TableForm.Context, SizeField = string.Empty, Name = analysis.TypeName(list.ElementKey), KeptPastCall = true };
+                analysis.ElementTables.Add(table);
+            }
+
+            table.Slots.Add(slot);
         }
 
         private void FindStructs()
@@ -577,9 +672,11 @@ public static class ProjectionAnalyzer
                 }
             }
 
+            analysis.ElementTables.RemoveAll(table => analysis.StructOf(table.Key) < 0);
             foreach (StructShape shape in analysis.Structs)
             {
                 shape.ContextTable = analysis.ContextTables.FindIndex(table => table.Key == shape.Key);
+                shape.ElementTable = analysis.ElementTables.FindIndex(table => table.Key == shape.Key);
                 foreach (StructFieldShape field in shape.Fields)
                 {
                     TypeNode node = module.Types[field.Type.Index];
@@ -677,6 +774,13 @@ public static class ProjectionAnalyzer
                 if (_contextFields.TryGetValue(key, out (string Context, HashSet<string> Callbacks) contextual) && (contextual.Callbacks.Contains(item.Name) || contextual.Context == item.Name))
                 {
                     item.Role = contextual.Context == item.Name ? StructFieldRole.ContextPointer : StructFieldRole.ContextSlot;
+                    shape.Fields[i] = item;
+                    continue;
+                }
+
+                if (_elementIndexes.ContainsKey((key, item.Name)))
+                {
+                    item.Role = StructFieldRole.ElementCallback;
                     shape.Fields[i] = item;
                     continue;
                 }
@@ -931,7 +1035,7 @@ public static class ProjectionAnalyzer
                 {
                     FieldDecl field = module.Fields[declaration.Fields.Start + i];
                     var fieldSet = new AnnotationSet(module, field.Attributes);
-                    if (module.Types[field.Type.Index].Kind != TypeKind.Fn || fieldSet.Has("ann.hidden") || _contextFields.TryGetValue(key, out (string Context, HashSet<string> Callbacks) contextual) && contextual.Callbacks.Contains(module.Text(field.Name)))
+                    if (module.Types[field.Type.Index].Kind != TypeKind.Fn || fieldSet.Has("ann.hidden") || _elementIndexes.ContainsKey((key, module.Text(field.Name))) || _contextFields.TryGetValue(key, out (string Context, HashSet<string> Callbacks) contextual) && contextual.Callbacks.Contains(module.Text(field.Name)))
                     {
                         continue;
                     }

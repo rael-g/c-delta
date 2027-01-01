@@ -564,6 +564,7 @@ namespace Orbit
         private delegate*<void*, Imports.C.orbit_options*, Imports.C.orbit_status> _boot;
         private delegate*<void*, void> _halt;
 
+        [Stored]
         public ModuleBoot Boot
         {
             get
@@ -589,6 +590,7 @@ namespace Orbit
             }
         }
 
+        [Stored]
         public ModuleHalt Halt
         {
             get

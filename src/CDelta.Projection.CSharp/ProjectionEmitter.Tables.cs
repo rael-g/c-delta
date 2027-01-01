@@ -716,7 +716,12 @@ internal partial class ProjectionEmitter
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
-        lines.Add(Indent + Indent + Indent + (receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");"));
+        string received = receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");";
+        if (received.Length > 0)
+        {
+            lines.Add(Indent + Indent + Indent + received);
+        }
+
         foreach (string line in before)
         {
             lines.Add(Indent + Indent + Indent + line);

@@ -31,6 +31,59 @@ pub const Desc = extern struct {
     }
 };
 
+pub const Group = extern struct {
+    name: [*:0]const u8,
+    user: ?*anyopaque,
+    handlers_raw: [*c]const raw.node_handler,
+    handler_count: c_int,
+    boot: ?*const fn (?*anyopaque) callconv(.c) c_int,
+
+    pub fn handlers(self: Group) []const Handler {
+        if (self.handlers_raw == null) {
+            return &.{};
+        }
+        return @as([*]const Handler, @ptrCast(self.handlers_raw))[0..@intCast(self.handler_count)];
+    }
+
+    pub fn withHandlers(self: Group, value: []const Handler) Group {
+        var cd_copy = self;
+        cd_copy.handlers_raw = @ptrCast(value.ptr);
+        cd_copy.handler_count = @intCast(value.len);
+        return cd_copy;
+    }
+
+    pub fn withUser(self: Group, comptime T: type, value: *T, items: []const HandlerOf(T)) Group {
+        const CdTrampolines = struct {
+            fn cd_boot(cd_a0: ?*anyopaque) callconv(.c) c_int {
+                const cd_self: *T = @ptrCast(@alignCast(cd_a0));
+                return cd_self.boot();
+            }
+        };
+        var cd_copy = self;
+        cd_copy.user = @ptrCast(value);
+        cd_copy.boot = if (@hasDecl(T, "boot")) &CdTrampolines.cd_boot else null;
+        cd_copy.handlers_raw = @ptrCast(items.ptr);
+        cd_copy.handler_count = @intCast(items.len);
+        return cd_copy;
+    }
+};
+
+pub const Handler = extern struct {
+    signal: [*:0]const u8,
+    on: ?*const fn (?*anyopaque, c_int) callconv(.c) void,
+};
+
+pub fn HandlerOf(comptime T: type) type {
+    return extern struct {
+        signal: [*:0]const u8,
+        on: ?*const fn (*T, c_int) callconv(.c) void,
+    };
+}
+
+pub fn groupBoot(@"type": *const Group) c_int {
+    return raw.node_group_boot(@ptrCast(@"type"));
+}
+
 pub fn run(desc: *const Desc, ctx: *Ctx) c_int {
     return raw.node_run(@ptrCast(desc), @ptrCast(ctx));
 }

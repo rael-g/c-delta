@@ -568,6 +568,26 @@ const Tally = extern struct {
     }
 };
 
+const Emitter = struct {
+    heard: i32 = 0,
+
+    pub fn boot(_: *Emitter) i32 {
+        return 5;
+    }
+
+    fn on(self: *Emitter, value: i32) callconv(.c) void {
+        self.heard += value;
+    }
+};
+
+test "callbacks of the items of a list receive the context" {
+    var emitter = Emitter{};
+    const items = [_]probe.HandlerOf(Emitter){.{ .signal = "first", .on = &Emitter.on }};
+    const group = std.mem.zeroInit(probe.Group, .{ .name = "group" }).withUser(Emitter, &emitter, &items);
+    try expectEqual(5, probe.groupEmit(&group, 10));
+    try expectEqual(10, emitter.heard);
+}
+
 const Ticker = struct {
     total: i32 = 0,
     finished: i32 = 0,

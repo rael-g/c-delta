@@ -86,6 +86,55 @@ namespace Contexts
             };
         }
 
+        [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+        internal static int GroupBootTrampoline(void* user)
+        {
+            try
+            {
+                GroupBoot callback = ((GroupCell)GCHandle.FromIntPtr((nint)user).Target!).Boot!;
+                int cdResult = callback();
+                return cdResult;
+            }
+            catch (Exception exception)
+            {
+                CdCalls.Caught(exception);
+                return default;
+            }
+        }
+
+        internal static GroupBoot? GroupBootOver(delegate* unmanaged[Cdecl]<void*, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            nint address = (nint)function;
+            nint data = (nint)context;
+            return () =>
+            {
+                delegate* unmanaged[Cdecl]<void*, int> function = (delegate* unmanaged[Cdecl]<void*, int>)address;
+                void* context = (void*)data;
+                CdCalls.Enter();
+                int raw = ((delegate* unmanaged[Cdecl]<void*, int>)function)((void*)context);
+                CdCalls.Leave();
+                CdCalls.Rethrow();
+                return raw;
+            };
+        }
+
+        public static int GroupBoot(in Group type)
+        {
+            fixed (Group* typePin = &Unsafe.AsRef(in type))
+            {
+                CdCalls.Enter();
+                int raw = Imports.C.node_group_boot((Imports.C.node_group*)typePin);
+                CdCalls.Leave();
+                CdCalls.Rethrow();
+                return raw;
+            }
+        }
+
         public static int Run(in Desc desc, ref Ctx ctx)
         {
             fixed (Desc* descPin = &Unsafe.AsRef(in desc))
@@ -281,4 +330,99 @@ namespace Contexts
     public unsafe delegate void DescFinish();
 
     public unsafe delegate int DescUpdate(ref Ctx ctx, int dt);
+
+    public unsafe struct Group : IDisposable
+    {
+        private byte* _name;
+
+        public readonly string Name()
+        {
+            return Api.ToText(_name);
+        }
+
+        private void* _user;
+
+        private Handler* _handlers;
+
+        public ReadOnlySpan<Handler> Handlers()
+        {
+            return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
+        }
+
+        public Group WithHandlers(ReadOnlySpan<Handler> value)
+        {
+            Group copy = this;
+            fixed (Handler* pin = value)
+            {
+                copy._handlers = pin;
+            }
+
+            copy._handler_count = checked((int)value.Length);
+            return copy;
+        }
+
+        private int _handler_count;
+        private delegate* unmanaged[Cdecl]<void*, int> _boot;
+
+        public GroupBoot? Boot
+        {
+            readonly get
+            {
+                if (_boot == (delegate* unmanaged[Cdecl]<void*, int>)&Api.GroupBootTrampoline)
+                {
+                    return ((GroupCell)GCHandle.FromIntPtr((nint)_user).Target!).Boot;
+                }
+
+                return Api.GroupBootOver(_boot, _user);
+            }
+
+            set
+            {
+                bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, int>)&Api.GroupBootTrampoline);
+                if (!cdOwn || (_user != null && !CdCells.Holds((nint)_user)))
+                {
+                    throw new InvalidOperationException("no callback cell");
+                }
+
+                if (_user == null)
+                {
+                    _user = (void*)CdCells.Hold(new GroupCell());
+                }
+
+                ((GroupCell)GCHandle.FromIntPtr((nint)_user).Target!).Boot = value;
+                _boot = value == null ? null : (delegate* unmanaged[Cdecl]<void*, int>)&Api.GroupBootTrampoline;
+            }
+        }
+
+        public void Dispose()
+        {
+            bool cdOwn = (_boot == null || _boot == (delegate* unmanaged[Cdecl]<void*, int>)&Api.GroupBootTrampoline);
+            if (cdOwn && _user != null)
+            {
+                CdCells.Free((nint)_user);
+            }
+
+            _user = null;
+            _boot = null;
+        }
+    }
+
+    public unsafe delegate int GroupBoot();
+
+    internal sealed class GroupCell
+    {
+        public GroupBoot? Boot;
+    }
+
+    public unsafe struct Handler
+    {
+        private byte* _signal;
+
+        public readonly string Signal()
+        {
+            return Api.ToText(_signal);
+        }
+
+        public delegate* unmanaged[Cdecl]<nint, int, void> On;
+    }
 }

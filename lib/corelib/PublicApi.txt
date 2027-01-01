@@ -319,6 +319,7 @@ public bool CDelta.Result<T, E>.IsError { get; }
 public bool CDelta.Result<T, E>.TryGet(out T value, out E error)
 public bool CDelta.Result<T>.IsError { get; }
 public bool CDelta.Result<T>.TryGet(out T value, out CDelta.Error error)
+public bool CDelta.StoredAttribute.CapturesNothing { get; set; }
 public bool CDelta.TypeInfo.Implements(System.Type interfaceType)
 public bool System.AttributeUsageAttribute.AllowMultiple { get; set; }
 public bool System.AttributeUsageAttribute.Inherited { get; set; }

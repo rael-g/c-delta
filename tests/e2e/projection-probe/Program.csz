@@ -531,7 +531,32 @@ static unsafe class Program
         node.Dispose();
         Api.NodeBlank(out Node blank);
         blank.Dispose();
+        if (Emitting() != 0)
+        {
+            return 41;
+        }
+
         return run == 3 && state.Tick == 3 && TickFinished == 1 ? 0 : 40;
+    }
+
+    static int Heard;
+
+    static void Twice(int value) => Heard += 2 * value;
+
+    static int Emitting()
+    {
+        Group group = new Group(Heap.C);
+        group.Boot = () => 5;
+        Handler* handlers = stackalloc Handler[2];
+        handlers[0] = default;
+        handlers[1] = default;
+        handlers[0].Signal = "first";
+        handlers[0].On = value => Heard += value;
+        handlers[1].On = Twice;
+        Group wired = group.WithHandlers(new ReadOnlySpan<Handler>(handlers, 2));
+        int booted = Api.GroupEmit(in wired, 10);
+        group.Dispose();
+        return booted == 5 && Heard == 30 ? 0 : 1;
     }
 
     static int Registry()

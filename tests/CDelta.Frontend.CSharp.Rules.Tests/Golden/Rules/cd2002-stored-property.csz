@@ -1,0 +1,47 @@
+using System;
+using CDelta;
+
+struct Enemy
+{
+    public int Health;
+}
+
+struct Node
+{
+    private Action held;
+    private Action bare;
+
+    [Stored]
+    public Action Update
+    {
+        get => held;
+        set => held = value;
+    }
+
+    [Stored(CapturesNothing = true)]
+    public Action On
+    {
+        get => bare;
+        set => bare = value;
+    }
+
+    public Action Plain { get; set; }
+}
+
+static class M
+{
+    static void Set(Handle<Enemy> enemy, int value)
+    {
+        Node node = default;
+        node.Update = () => Use(enemy, 0);
+        node.Update = () => Use(default, value);
+        node.On = () => Use(default, 0);
+        node.On = () => Use(enemy, 0);
+        node.Plain = () => Use(default, value);
+        node = new Node { On = () => Use(default, value) };
+    }
+
+    static void Use(Handle<Enemy> enemy, int value)
+    {
+    }
+}

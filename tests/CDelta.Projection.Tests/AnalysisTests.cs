@@ -230,7 +230,7 @@ public sealed class AnalysisTests
     public void TheSlotsOneContextFieldNamesAreAnInterfaceOnTheStruct()
     {
         ProjectionAnalysis analysis = Fixtures.Contexts.Analyze(Fixtures.Contexts.Import());
-        TableShape table = Assert.Single(analysis.ContextTables);
+        TableShape table = Assert.Single(analysis.ContextTables, item => item.Key == "node_desc");
         Assert.Equal("node_desc", table.Key);
         Assert.Equal("IDesc", table.InterfaceName);
         Assert.Equal(TableForm.Context, table.Form);

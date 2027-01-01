@@ -11,6 +11,8 @@ internal sealed partial class ZigEmitter
     private const string SlotSuffix = "_slot";
     private const string RawSuffix = "_raw";
     private const string WithPrefix = "with";
+    private const string ElementSuffix = "Of";
+    private const string ItemsName = "items";
 
     private void EmitStruct(StructShape shape)
     {
@@ -119,6 +121,42 @@ internal sealed partial class ZigEmitter
 
         lines.Add("};");
         _types.Add((name, Block(lines, 0)));
+        if (shape.ElementTable >= 0)
+        {
+            EmitElementOf(shape, name, fields, fieldNames);
+        }
+    }
+
+    private void EmitElementOf(StructShape shape, string name, List<string> fields, Dictionary<string, string> fieldNames)
+    {
+        TableShape table = _analysis.ElementTables[shape.ElementTable];
+        string typed = name + ElementSuffix;
+        string parameter = Unique(TypedName, []);
+        var lines = new List<string>
+        {
+            "pub fn " + typed + "(comptime " + parameter + ": type) type {",
+            Indent + "return extern struct {",
+        };
+        for (int i = 0; i < shape.Fields.Count; i++)
+        {
+            StructFieldShape field = shape.Fields[i];
+            string line = field.Role == StructFieldRole.ElementCallback
+                ? Indent + fieldNames[field.Name] + ": " + ReceivingType(field.Type, table.Slots.Single(slot => slot.Field == field.Name).ObjectIndex, parameter) + ","
+                : fields[i];
+            lines.Add(Indent + line);
+        }
+
+        lines.Add(Indent + "};");
+        lines.Add("}");
+        _types.Add((typed, Block(lines, 0)));
+    }
+
+    private string ReceivingType(TypeId function, int context, string receiver)
+    {
+        SigNode sig = _module.Sigs[_module.Types[function.Index].A];
+        IEnumerable<string> parameters = _module.TypeLists[sig.Params.Index]
+            .Select((encoded, i) => i == context ? "*" + receiver : Raw(SigParam.Decode(encoded).Type));
+        return "?*const fn (" + string.Join(", ", parameters) + ") callconv(.c) " + Raw(sig.Return);
     }
 
     private static string Capitalize(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name[1..];
@@ -275,7 +313,7 @@ internal sealed partial class ZigEmitter
         var scope = new HashSet<string>(reserved, StringComparer.Ordinal);
         string type = Unique(TypedName, scope);
         string value = Unique(ValueName, scope);
-        List<string> body = Trampolines(table, type, false);
+        List<string> body = table.Slots.Count > 0 ? Trampolines(table, type, false) : [];
         body.Add("var " + LocalPrefix + "copy = " + SelfName + ";");
         foreach (StructFieldShape field in shape.Fields)
         {
@@ -294,9 +332,19 @@ internal sealed partial class ZigEmitter
             }
         }
 
+        var items = new List<string>();
+        foreach (ElementList list in table.Elements)
+        {
+            StructFieldShape held = shape.Fields.Single(field => field.Name == list.ListField);
+            string item = Unique(ItemsName, scope);
+            items.Add(", " + item + ": []const " + ZigNames.Of(_analysis.TypeName(list.ElementKey)) + ElementSuffix + "(" + type + ")");
+            body.Add(LocalPrefix + "copy." + fieldNames[held.Name] + " = @ptrCast(" + item + ".ptr);");
+            body.Add(LocalPrefix + "copy." + fieldNames[shape.Fields[held.Count].Name] + " = @intCast(" + item + ".len);");
+        }
+
         body.Add("return " + LocalPrefix + "copy;");
         return Function(
-            "pub fn " + WithPrefix + Capitalize(ContextMethod(shape)) + "(" + SelfName + ": " + name + ", comptime " + type + ": type, " + value + ": *" + type + ") " + name,
+            "pub fn " + WithPrefix + Capitalize(ContextMethod(shape)) + "(" + SelfName + ": " + name + ", comptime " + type + ": type, " + value + ": *" + type + string.Concat(items) + ") " + name,
             body);
     }
 }

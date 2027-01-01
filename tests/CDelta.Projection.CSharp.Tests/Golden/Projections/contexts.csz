@@ -51,6 +51,39 @@ namespace Contexts
             };
         }
 
+        internal static int GroupBootTrampoline(void* user)
+        {
+            GroupBoot callback = Unsafe.AsRef<GroupCell>(user).Boot;
+            int cdResult = callback();
+            return cdResult;
+        }
+
+        internal static GroupBoot GroupBootOver(delegate*<void*, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return () =>
+            {
+                int raw = ((delegate*<void*, int>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair));
+                return raw;
+            };
+        }
+
+        public static int GroupBoot(in Group type)
+        {
+            int raw = Imports.C.node_group_boot((Imports.C.node_group*)Unsafe.AsPointer(in type));
+            return raw;
+        }
+
+        internal static void HandlerOnTrampoline(HandlerOn callback, void* user, int value)
+        {
+            callback(value);
+        }
+
         public static int Run(in Desc desc, ref Ctx ctx)
         {
             int raw = Imports.C.node_run((Imports.C.node_desc*)Unsafe.AsPointer(in desc), (Imports.C.node_ctx*)Unsafe.AsPointer(in ctx));
@@ -70,6 +103,7 @@ namespace Contexts
         private delegate*<void*, void> _finish;
         private void* _user;
 
+        [Stored]
         public DescUpdate Update
         {
             get
@@ -95,6 +129,7 @@ namespace Contexts
             }
         }
 
+        [Stored]
         public DescFinish Finish
         {
             get
@@ -153,4 +188,101 @@ namespace Contexts
 
     [CCallback]
     public unsafe delegate int DescUpdate(ref Ctx ctx, int dt);
+
+    public unsafe struct Group : IDisposable
+    {
+        public CString Name;
+        private void* _user;
+
+        private Handler* _handlers;
+
+        public ReadOnlySpan<Handler> Handlers()
+        {
+            return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
+        }
+
+        public Group WithHandlers(ReadOnlySpan<Handler> value)
+        {
+            Group copy = this;
+            fixed (Handler* pin = value)
+            {
+                copy._handlers = pin;
+            }
+
+            copy._handler_count = checked((int)value.Length);
+            return copy;
+        }
+
+        private int _handler_count;
+        private delegate*<void*, int> _boot;
+
+        [Stored]
+        public GroupBoot Boot
+        {
+            get
+            {
+                if (_boot == (delegate*<void*, int>)&Api.GroupBootTrampoline)
+                {
+                    return Unsafe.AsRef<GroupCell>(_user).Boot;
+                }
+
+                return Api.GroupBootOver(_boot, _user);
+            }
+
+            set
+            {
+                bool cdOwn = (_boot == null || _boot == (delegate*<void*, int>)&Api.GroupBootTrampoline);
+                if (!cdOwn || !CallbackCells.Holds(_user))
+                {
+                    throw Intrinsics.Panic("no callback cell"u8);
+                }
+
+                Unsafe.AsRef<GroupCell>(_user).Boot = value;
+                _boot = value == null ? null : (delegate*<void*, int>)&Api.GroupBootTrampoline;
+            }
+        }
+
+        public Group(IAllocator allocator)
+        {
+            this = default;
+            ref GroupCell cdRef = ref CallbackCells.AllocateHeld<GroupCell>(allocator);
+            _user = Unsafe.AsPointer(ref cdRef);
+        }
+
+        public void Dispose()
+        {
+            bool cdOwn = (_boot == null || _boot == (delegate*<void*, int>)&Api.GroupBootTrampoline);
+            if (cdOwn)
+            {
+                CallbackCells.FreeHeld(_user);
+            }
+
+            _user = null;
+            _boot = null;
+        }
+    }
+
+    [CCallback]
+    public unsafe delegate int GroupBoot();
+
+    public unsafe struct GroupCell
+    {
+        public CallbackHeader cdHeader;
+        public GroupBoot Boot;
+    }
+
+    public unsafe struct Handler
+    {
+        public CString Signal;
+        private delegate*<void*, int, void> _on;
+
+        [Stored(CapturesNothing = true)]
+        public HandlerOn On
+        {
+            set => _on = (delegate*<void*, int, void>)CallbackCells.Function(value);
+        }
+    }
+
+    [CCallback(typeof(Api), "HandlerOnTrampoline")]
+    public unsafe delegate void HandlerOn(int value);
 }

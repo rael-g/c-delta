@@ -25,6 +25,9 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public List<TableShape> ContextTables { get; } = [];
 
+    /// <summary>The callbacks of the elements of sequences that receive the context of the struct holding them, by element struct.</summary>
+    public List<TableShape> ElementTables { get; } = [];
+
     public List<FunctionShape> Functions { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];
@@ -139,7 +142,7 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
     public void LeaveCallbackSlotsUnanswered(Func<ParamShape, bool>? passedBack = null)
     {
-        foreach (SlotShape slot in Tables.Concat(ContextTables).SelectMany(table => table.Slots))
+        foreach (SlotShape slot in Tables.Concat(ContextTables).Concat(ElementTables).SelectMany(table => table.Slots))
         {
             if (slot.ReverseRefusal.Length == 0 && slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback && passedBack?.Invoke(item) != true))
             {

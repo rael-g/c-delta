@@ -413,6 +413,8 @@ internal sealed partial class DotNetEmitter
                 lines.Add(member + Indent + "return " + ApiName + "." + helper + "(" + privateName + ");");
                 lines.Add(member + "}");
                 return field.Member + "() -> string";
+            case StructFieldRole.ElementCallback:
+                return string.Empty;
             case StructFieldRole.Table:
                 TableShape table = Analysis.Tables[field.Table];
                 string pointer = Raw(field.Type);
