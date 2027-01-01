@@ -16,10 +16,10 @@ $CDC build "$work/denied/app.csproj" -o "$work/denied/program" > "$work/denied/o
 status=$?
 set -e
 test "$status" = 1
-for line in 10 11 12 13 14 15 16 17 18 19 20; do
+for line in 10 11 12 13 14 15 16 17 18 19 20 21; do
     grep -q "Program.csz($line,.*CD2011" "$work/denied/out" || { cat "$work/denied/out"; exit 1; }
 done
-test "$(grep -c 'error CD2011' "$work/denied/out")" = 11 || { cat "$work/denied/out"; exit 1; }
+test "$(grep -c 'error CD2011' "$work/denied/out")" = 12 || { cat "$work/denied/out"; exit 1; }
 
 stage reserved reserved.csz
 $CDC build "$work/reserved/app.csproj" -o "$work/reserved/program"

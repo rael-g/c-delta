@@ -14,7 +14,7 @@ static class Program
 
         Mem.FreeSpan<int>(allocator, span);
         using var pool = new Pool<int>(allocator);
-        if (pool.EnsureCapacity(1).IsError || pool.AddWithinCapacity(1).IsError)
+        if (pool.TryEnsureCapacity(1).IsError || pool.AddWithinCapacity(1).IsError)
         {
             return 1;
         }

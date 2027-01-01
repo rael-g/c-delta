@@ -11,6 +11,7 @@ static class Program
         string joined = Path.Combine(allocator, "a", "b");
         string upper = "a".ToUpper(allocator);
         int capacity = list.EnsureCapacity(8);
+        int reached = pool.EnsureCapacity(8);
         Handle<int> handle = pool.Add(capacity);
         Span<int> copy = Mem.Dupe<int>(allocator, span);
         Span<int> one = Mem.AllocSpan<int>(allocator, 1);
@@ -18,6 +19,6 @@ static class Program
         string formatted = string.Format(allocator, $"{capacity}");
         string both = string.Concat(allocator, joined, upper);
         string? home = Environment.GetEnvironmentVariable(allocator, "HOME");
-        return copy.Length + one[0] + text.AsSpan().Length + formatted.Bytes.Length + both.Bytes.Length + (home.HasValue ? 1 : 0);
+        return reached + copy.Length + one[0] + text.AsSpan().Length + formatted.Bytes.Length + both.Bytes.Length + (home.HasValue ? 1 : 0);
     }
 }

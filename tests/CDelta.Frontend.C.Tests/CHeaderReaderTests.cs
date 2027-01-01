@@ -113,6 +113,15 @@ public sealed class CHeaderReaderTests
     }
 
     [Fact]
+    public void ALoanThatNoCompletionEndsIsRefused()
+    {
+        var manifest = new AnnotationManifest("loans.ann", "loan_read.dst ann.lent(until: done)\nloan_read.user ann.context(callback: done, index: 0, scope: once)\nloan_write.src ann.lent(until: done)\nloan_write.user ann.context(callback: done, index: 0, scope: call)\nloan_seek.dst ann.lent(until: count)\n", true);
+        var diagnostics = new DiagnosticBag();
+        CHeaderReader.Read("probe", [new ImportRequest(["loans.h"], [], [], [])], new ReadOptions(Target, [], [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Frontend.C.Tests", "Headers")], [], [manifest]), diagnostics);
+        Assert.Equal([3, 5], diagnostics.Items.Where(item => item.Code == DiagnosticCode.CD6017).Select(item => item.Location.Line).Order());
+    }
+
+    [Fact]
     public void ReadsTheAnnotationsOfDocTags()
     {
         CImportResult result = ReadSample("annotated.h");

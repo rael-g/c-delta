@@ -29,6 +29,8 @@ public static class ProjectionAnalyzer
     private const string ScopeOwner = "owner";
     private const string ScopeKept = "kept";
     private const string ScopeOnce = "once";
+    private const string ScopeCopied = "copied";
+    private const string ScopeReplaced = "replaced";
     private const string TypedTableWord = "table";
     private const string ReasonTyped = "ann.typed";
     private const string SlotSuffix = "Slot";
@@ -73,6 +75,7 @@ public static class ProjectionAnalyzer
 
             FinishStatusTypes();
             FindCallbackStatuses();
+            HoldCallbacks();
             RefuseSkippedTypes();
             RefuseDuplicates();
             analysis.Constants.AddRange(_constants);
@@ -1092,6 +1095,11 @@ public static class ProjectionAnalyzer
             }
 
             shape.ReturnBytes = dispatched && shape.Return == ReturnRole.Typed;
+            if (shape.Params.Exists(item => item.Role == ParamRole.Callback && item.Scope == CallbackScope.Copied))
+            {
+                Refuse(ref shape, ReasonContext);
+            }
+
             if (shape.Refusal.Length > 0)
             {
                 reason = shape.Refusal;
@@ -1141,7 +1149,7 @@ public static class ProjectionAnalyzer
             {
                 bool visible = item.Role switch
                 {
-                    ParamRole.Receiver or ParamRole.Count or ParamRole.ReturnCount or ParamRole.Written or ParamRole.Context or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
+                    ParamRole.Receiver or ParamRole.Count or ParamRole.ReturnCount or ParamRole.Written or ParamRole.Context or ParamRole.ContextSize or ParamRole.TableContext or ParamRole.Object or ParamRole.Dropped => false,
                     ParamRole.Out => !folded || item.PointerOut,
                     _ => true,
                 };
@@ -1188,8 +1196,8 @@ public static class ProjectionAnalyzer
             {
                 switch (item.Role)
                 {
-                    case ParamRole.Callback or ParamRole.Context:
-                        return "callback";
+                    case ParamRole.Callback when item.Scope == CallbackScope.Copied:
+                        return ReasonContext;
                     case ParamRole.TextSequence or ParamRole.TextArray:
                         return "text sequence";
                     case ParamRole.Plain when item.Owner >= 0 && EndsElsewhere(analysis.Owners[item.Owner], table, slot):
@@ -1627,9 +1635,11 @@ public static class ProjectionAnalyzer
                 return;
             }
 
+            List<ParamShape> callbacks = shape.Params.FindAll(item => item.Role == ParamRole.Callback);
+            bool held = callbacks.Exists(item => item.TypedTableCallbackParams > 0 && (item.Scope != CallbackScope.Call || callbacks.Count(other => other.Context == item.Context) > 1));
             bool others = shape.IsTyped || shape.Return == ReturnRole.TypedTable
                 || shape.Params.Exists(item => item.Role == ParamRole.TypedTable || item.TypedTable);
-            if (generic > 1 || others || shape.Params.Exists(item => item.Held && item.TypedTableCallbackParams > 0))
+            if (generic > 1 || others || held)
             {
                 Refuse(ref shape, ReasonTyped);
             }
@@ -1715,6 +1725,8 @@ public static class ProjectionAnalyzer
                     Typedef = string.Empty,
                     TagField = string.Empty,
                     Table = ParamShape.None,
+                    Holder = ParamShape.None,
+                    LentUntil = ParamShape.None,
                 });
             }
 
@@ -1851,15 +1863,24 @@ public static class ProjectionAnalyzer
                     continue;
                 }
 
-                string? scope = set.Word("ann.context", "scope");
-                bool keptForRelease = scope == ScopeKept && set.Has("ann.kept");
-                if (scope != ScopeCall && scope != ScopeOwner && scope != ScopeOnce && !keptForRelease)
+                CallbackScope? scope = set.Word("ann.context", "scope") switch
+                {
+                    ScopeCall => CallbackScope.Call,
+                    ScopeOwner => CallbackScope.Owner,
+                    ScopeKept when set.Has("ann.kept") => CallbackScope.Kept,
+                    ScopeOnce => CallbackScope.Once,
+                    ScopeCopied => CallbackScope.Copied,
+                    ScopeReplaced => CallbackScope.Replaced,
+                    _ => null,
+                };
+                int size = Sibling(sig, set.Argument("ann.context", "size"));
+                if (scope is null || scope == CallbackScope.Copied && size < 0)
                 {
                     Refuse(ref shape, ReasonContext);
                     continue;
                 }
 
-                List<int> callbacks = ContextCallbacks(sig, set, scope == ScopeOnce);
+                List<int> callbacks = ContextCallbacks(sig, set);
                 if (callbacks.Count == 0 || set.Integer("ann.context", "index") is not { } index)
                 {
                     continue;
@@ -1877,6 +1898,14 @@ public static class ProjectionAnalyzer
                 context.Role = ParamRole.Context;
                 context.Callback = last;
                 shape.Params[i] = context;
+                if (scope == CallbackScope.Copied)
+                {
+                    ParamShape sized = shape.Params[size];
+                    sized.Role = ParamRole.ContextSize;
+                    sized.Callback = last;
+                    shape.Params[size] = sized;
+                }
+
                 foreach (int callback in callbacks)
                 {
                     AnnotationSet callbackSet = sig.Sets[callback];
@@ -1887,9 +1916,8 @@ public static class ProjectionAnalyzer
                     item.Stop = callbackSet.Word("ann.stop", "when") ?? string.Empty;
                     item.Typedef = callbackSet.FirstUnnamedText(AnnotationSet.TypedefName) ?? string.Empty;
                     item.Annotated = callbackSet.Has(AnnotationSet.AnnotatedName);
-                    item.Held = scope != ScopeCall;
-                    item.Once = scope == ScopeOnce;
-                    if (scope == ScopeKept)
+                    item.Scope = scope.Value;
+                    if (scope == CallbackScope.Kept)
                     {
                         int key = Sibling(sig, set.Argument("ann.kept", "key"));
                         if (key < 0 || set.FunctionArgument("ann.kept", "release") is not { } release)
@@ -1907,7 +1935,7 @@ public static class ProjectionAnalyzer
             }
         }
 
-        private List<int> ContextCallbacks(Sig sig, AnnotationSet set, bool all)
+        private List<int> ContextCallbacks(Sig sig, AnnotationSet set)
         {
             var callbacks = new List<int>();
             foreach (ConstNode named in set.Arguments("ann.context", "callback"))
@@ -1919,10 +1947,6 @@ public static class ProjectionAnalyzer
                 }
 
                 callbacks.Add(callback);
-                if (!all)
-                {
-                    break;
-                }
             }
 
             return callbacks;
@@ -2166,7 +2190,13 @@ public static class ProjectionAnalyzer
             }
 
             item.ConstPointee = type.Kind == TypeKind.Ptr && module.Types[type.A].Flags.HasFlag(TypeFlags.Const) || type.Kind == TypeKind.Ptr && type.Flags.HasFlag(TypeFlags.Const);
-            if (set.Has("ann.kept") && !(item.Role == ParamRole.Context && set.Word("ann.context", "scope") == ScopeKept))
+            if (set.Has("ann.lent"))
+            {
+                item.Lent = true;
+                item.LentUntil = Sibling(function, set.Argument("ann.lent", "until"));
+            }
+
+            if (set.Has("ann.kept") && !item.Lent && !(item.Role == ParamRole.Context && set.Word("ann.context", "scope") == ScopeKept))
             {
                 return ReasonKept;
             }
@@ -2176,7 +2206,7 @@ public static class ProjectionAnalyzer
                 return ReasonContext;
             }
 
-            if (item.Role == ParamRole.Context)
+            if (item.Role is ParamRole.Context or ParamRole.ContextSize)
             {
                 return null;
             }
@@ -2858,6 +2888,64 @@ public static class ProjectionAnalyzer
 
         private bool NonNegative(AnnotationSet source) =>
             source.Arguments("ann.status", "success").Any(success => success.Kind == ConstKind.Bytes && System.Text.Encoding.UTF8.GetString(module.Bytes[success.Bytes.Index]) == SuccessNonNegative);
+
+        private void HoldCallbacks()
+        {
+            foreach (FunctionShape shape in analysis.Functions.Where(shape => shape.IsProjected && !shape.Release)
+                .Concat(analysis.StructMethods.SelectMany(set => set.Methods).Select(slot => slot.Shape)))
+            {
+                Hold(shape);
+            }
+        }
+
+        private void Hold(FunctionShape shape)
+        {
+            for (int i = 0; i < shape.Params.Count; i++)
+            {
+                ParamShape item = shape.Params[i];
+                if (item.Role != ParamRole.Callback || item.Scope is not (CallbackScope.Owner or CallbackScope.Kept or CallbackScope.Replaced))
+                {
+                    continue;
+                }
+
+                item.Holder = item.Scope == CallbackScope.Kept ? KeyHolder(shape, shape.Params[item.KeptKey]) : OwnerHolder(shape, item.Scope);
+                shape.Params[i] = item;
+            }
+        }
+
+        private bool Ends(int owner) => owner >= 0 && !analysis.Owners[owner].IsHandle && !analysis.Owners[owner].ValueOwner;
+
+        private int OwnerHolder(FunctionShape shape, CallbackScope scope)
+        {
+            foreach (ParamShape item in shape.Params)
+            {
+                if (item.Role == ParamRole.Receiver && Ends(shape.Receiver))
+                {
+                    return item.Index;
+                }
+            }
+
+            if (scope == CallbackScope.Replaced)
+            {
+                return ParamShape.None;
+            }
+
+            if (shape.Return == ReturnRole.Owned && Ends(shape.ReturnOwner))
+            {
+                return ParamShape.Returned;
+            }
+
+            List<ParamShape> written = [.. shape.Params.Where(item => item.Role == ParamRole.Out && Ends(item.Owner))];
+            return written.Count == 1 ? written[0].Index : ParamShape.None;
+        }
+
+        private int KeyHolder(FunctionShape shape, ParamShape key) => key.Role switch
+        {
+            ParamRole.Receiver when Ends(shape.Receiver) => key.Index,
+            ParamRole.Out when Ends(key.Owner) => key.Index,
+            ParamRole.Plain when Ends(key.Owner) && !key.Optional => key.Index,
+            _ => ParamShape.None,
+        };
 
         private void RefuseSkippedTypes()
         {

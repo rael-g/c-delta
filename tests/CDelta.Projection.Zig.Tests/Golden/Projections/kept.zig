@@ -10,6 +10,17 @@ pub const Hub = extern struct {
         self.* = undefined;
     }
 
+    pub fn hubLog(self: Hub, context: anytype, comptime hook: fn (@typeInfo(@TypeOf(context)).optional.child, value: c_int) void) void {
+        const CdHookContext = @typeInfo(@TypeOf(context)).optional.child;
+        const CdHookTrampoline = struct {
+            fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) void {
+                const cd_box: CdHookContext = @ptrCast(@alignCast(cd_context.?));
+                hook(cd_box, cd_arg0);
+            }
+        };
+        raw.kept_hub_log(self.handle, if (context == null) null else &CdHookTrampoline.call, if (context) |cd_kept| @ptrCast(@constCast(cd_kept)) else null);
+    }
+
     pub fn hubOn(self: Hub, context: anytype, comptime hook: fn (@TypeOf(context), value: c_int) void) void {
         const CdHookContext = @TypeOf(context);
         const CdHookTrampoline = struct {
@@ -20,7 +31,35 @@ pub const Hub = extern struct {
         };
         raw.kept_hub_on(self.handle, &CdHookTrampoline.call, @ptrCast(@constCast(context)));
     }
+
+    pub fn hubUnwatch(self: Hub) void {
+        raw.kept_hub_unwatch(self.handle);
+    }
+
+    pub fn hubWatch(self: Hub, context: anytype, comptime watch: fn (@TypeOf(context), value: c_int) c_int) void {
+        const CdWatchContext = @TypeOf(context);
+        const CdWatchTrampoline = struct {
+            fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
+                const cd_box: CdWatchContext = @ptrCast(@alignCast(cd_context.?));
+                return watch(cd_box, cd_arg0);
+            }
+        };
+        raw.kept_hub_watch(self.handle, &CdWatchTrampoline.call, @ptrCast(@constCast(context)));
+    }
 };
+
+pub fn @"defer"(context: anytype, comptime watch: fn (@TypeOf(context), value: c_int) c_int) void {
+    const CdWatchContext = @TypeOf(context);
+    const CdWatchHeld = struct { value: CdWatchContext, sized: u8 = 0 };
+    var cd_watch_held = CdWatchHeld{ .value = context };
+    const CdWatchTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
+            const cd_box: *CdWatchHeld = @ptrCast(@alignCast(cd_context.?));
+            return watch(cd_box.value, cd_arg0);
+        }
+    };
+    raw.kept_defer(&CdWatchTrampoline.call, @ptrCast(&cd_watch_held), @intCast(@sizeOf(@TypeOf(cd_watch_held))));
+}
 
 pub fn hubNew() Hub {
     return .{ .handle = raw.kept_hub_new().? };
@@ -35,6 +74,17 @@ pub fn hubOpen(context: anytype, comptime hook: fn (@TypeOf(context), value: c_i
         }
     };
     return .{ .handle = raw.kept_hub_open(&CdHookTrampoline.call, @ptrCast(@constCast(context))).? };
+}
+
+pub fn log(context: anytype, comptime watch: fn (@typeInfo(@TypeOf(context)).optional.child, value: c_int) c_int) void {
+    const CdWatchContext = @typeInfo(@TypeOf(context)).optional.child;
+    const CdWatchTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
+            const cd_box: CdWatchContext = @ptrCast(@alignCast(cd_context.?));
+            return watch(cd_box, cd_arg0);
+        }
+    };
+    raw.kept_log(if (context == null) null else &CdWatchTrampoline.call, if (context) |cd_kept| @ptrCast(@constCast(cd_kept)) else null);
 }
 
 pub fn loose(context: anytype, comptime hook: fn (@TypeOf(context), value: c_int) void) void {
@@ -59,6 +109,35 @@ pub fn once(context: anytype, comptime watch: fn (@TypeOf(context), value: c_int
     raw.kept_once(&CdWatchTrampoline.call, @ptrCast(@constCast(context)));
 }
 
+pub fn pair(context: anytype, comptime hook: fn (@TypeOf(context), value: c_int) void, comptime watch: fn (@TypeOf(context), value: c_int) c_int) Hub {
+    const CdHookContext = @TypeOf(context);
+    const CdHookTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) void {
+            const cd_box: CdHookContext = @ptrCast(@alignCast(cd_context.?));
+            hook(cd_box, cd_arg0);
+        }
+    };
+    const CdWatchContext = @TypeOf(context);
+    const CdWatchTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
+            const cd_box: CdWatchContext = @ptrCast(@alignCast(cd_context.?));
+            return watch(cd_box, cd_arg0);
+        }
+    };
+    return .{ .handle = raw.kept_pair(&CdHookTrampoline.call, @ptrCast(@constCast(context)), &CdWatchTrampoline.call).? };
+}
+
+pub fn read(dst: []u8, context: anytype, comptime done: fn (@TypeOf(context), value: c_int) void) void {
+    const CdDoneContext = @TypeOf(context);
+    const CdDoneTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) void {
+            const cd_box: CdDoneContext = @ptrCast(@alignCast(cd_context.?));
+            done(cd_box, cd_arg0);
+        }
+    };
+    raw.kept_read(@ptrCast(dst.ptr), @intCast(dst.len), &CdDoneTrampoline.call, @ptrCast(@constCast(context)));
+}
+
 pub fn watchClear(slot: c_int) void {
     raw.kept_watch_clear(slot);
 }
@@ -72,4 +151,15 @@ pub fn watchSet(slot: c_int, context: anytype, comptime watch: fn (@TypeOf(conte
         }
     };
     raw.kept_watch_set(slot, &CdWatchTrampoline.call, @ptrCast(@constCast(context)));
+}
+
+pub fn write(src: []const u8, context: anytype, comptime done: fn (@TypeOf(context), value: c_int) c_int) void {
+    const CdDoneContext = @TypeOf(context);
+    const CdDoneTrampoline = struct {
+        fn call(cd_arg0: c_int, cd_context: ?*anyopaque) callconv(.c) c_int {
+            const cd_box: CdDoneContext = @ptrCast(@alignCast(cd_context.?));
+            return done(cd_box, cd_arg0);
+        }
+    };
+    raw.kept_write(@ptrCast(src.ptr), @intCast(src.len), &CdDoneTrampoline.call, @ptrCast(@constCast(context)));
 }

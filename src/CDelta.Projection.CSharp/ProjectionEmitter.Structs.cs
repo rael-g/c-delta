@@ -26,7 +26,7 @@ internal partial class ProjectionEmitter
         var block = new ProjectionTypeBlock("struct", shape.Name);
         List<string> lines = block.Source;
         lines.AddRange(DocLines(shape.Key).Select(line => Indent + line));
-        lines.Add(Indent + Access + " unsafe struct " + shape.Name);
+        lines.Add(Indent + Access + " unsafe struct " + shape.Name + (HasCallbackCell(shape) ? " : IDisposable" : string.Empty));
         lines.Add(Indent + "{");
         var surface = new List<(string Key, string Line)>();
         bool previousBlock = false;
@@ -56,9 +56,9 @@ internal partial class ProjectionEmitter
             first = false;
         }
 
-        if (shape.ContextTable >= 0)
+        if (HasCallbackCell(shape))
         {
-            surface.Add((shape.Key + ".", ContextWith(shape, lines)));
+            surface.AddRange(CallbackProperties(shape, lines));
         }
 
         surface.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
@@ -81,6 +81,9 @@ internal partial class ProjectionEmitter
             case StructFieldRole.Hidden:
                 lines.Add(node.Kind == TypeKind.Array ? member + "private " + ArrayField(node, Mapped(new TypeId(node.A)), privateName) : member + "private " + FieldTypeName(field) + " " + privateName + ";");
                 return string.Empty;
+            case StructFieldRole.ContextSlot when !IsCallbackField(shape, field):
+                lines.Add(member + "public " + Raw(field.Type) + " " + field.Member + ";");
+                return field.Member + " -> " + Raw(field.Type);
             case StructFieldRole.ContextSlot:
                 lines.Add(member + "private " + Raw(field.Type) + " " + privateName + ";");
                 return string.Empty;
@@ -195,35 +198,6 @@ internal partial class ProjectionEmitter
             default:
                 return IsMappedValue(field.Type) ? Mapped(field.Type) : Projected(field.Type);
         }
-    }
-
-    protected virtual string ContextWith(StructShape shape, List<string> lines)
-    {
-        TableShape table = Analysis.ContextTables[shape.ContextTable];
-        string raw = Raw(shape.Key);
-        string indent = Indent + Indent;
-        string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
-        string tableLocal = "table";
-        lines.Add(string.Empty);
-        lines.Add(indent + "public " + shape.Name + " " + method + "(" + table.InterfaceName + " " + ValueParameterName + ")");
-        lines.Add(indent + "{");
-        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
-        lines.Add(indent + Indent + raw + "* " + tableLocal + " = " + table.BridgeName + ".RawTable(" + ValueParameterName + ");");
-        foreach (StructFieldShape field in shape.Fields)
-        {
-            if (field.Role == StructFieldRole.ContextSlot)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + tableLocal + "->" + Identifier(field.Name) + ";");
-            }
-            else if (field.Role == StructFieldRole.ContextPointer)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + table.BridgeName + ".RawSelf(" + ValueParameterName + ");");
-            }
-        }
-
-        lines.Add(indent + Indent + "return " + CopyLocal + ";");
-        lines.Add(indent + "}");
-        return method + "(" + table.InterfaceName + " " + ValueParameterName + ") -> " + shape.Name;
     }
 
     protected string SequenceProperty(StructShape shape, StructFieldShape field, string element, List<string> lines)

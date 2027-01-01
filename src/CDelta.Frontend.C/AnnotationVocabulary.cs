@@ -36,7 +36,7 @@ internal static class AnnotationVocabulary
 
     private static readonly string[] _outWhen = ["success", "always"];
     private static readonly string[] _scopes = ["static", "call", "owner", "next"];
-    private static readonly string[] _closureScopes = ["call", "once", "owner", "kept"];
+    private static readonly string[] _closureScopes = ["call", "once", "owner", "kept", "copied", "replaced"];
     private static readonly string[] _stopWhen = ["nonzero", "true"];
     private static readonly string[] _statusSuccess = ["zero", "nonnegative"];
     private static readonly string[] _typedWords = ["table"];
@@ -66,7 +66,8 @@ internal static class AnnotationVocabulary
         new("kept", AnnotationTargets.Parameter, [new("release", ArgumentKind.Function), new("key", ArgumentKind.Sibling)]),
         new("pinned", AnnotationTargets.Struct, []),
         new("status", AnnotationTargets.Function | AnnotationTargets.Enum, [new("type", ArgumentKind.TypeOrPrefix), new("success", ArgumentKind.WordOrMember, false, _statusSuccess), new("mask", ArgumentKind.Integer, true)]),
-        new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes), new("last", ArgumentKind.Sibling, true)]),
+        new("context", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("callback", ArgumentKind.Sibling), new("index", ArgumentKind.Integer), new("scope", ArgumentKind.Word, false, _closureScopes), new("last", ArgumentKind.Sibling, true), new("size", ArgumentKind.Sibling, true)]),
+        new("lent", AnnotationTargets.Parameter, [new("until", ArgumentKind.Sibling)]),
         new("stop", AnnotationTargets.Parameter | AnnotationTargets.Field, [new("when", ArgumentKind.Word, false, _stopWhen)]),
         new("table", AnnotationTargets.Struct, [new("self", ArgumentKind.Plain, true), new("context", ArgumentKind.Plain, true), new("object", ArgumentKind.Plain, true), new("size", ArgumentKind.Sibling, true)]),
         new("typed", Pointer, [], _typedWords),

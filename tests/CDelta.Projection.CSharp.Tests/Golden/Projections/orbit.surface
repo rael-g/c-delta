@@ -53,12 +53,14 @@ class Api
   LimitsDefault() -> Limits
   ModuleBuiltin(CString kind, out Module* outModule) -> Result<Void, StatusError>
   ProbeAverage(IProbeTable probe, int rounds) -> int
+  Watch(this ISchedule self, IAllocator allocator, [Stored] SinkFn sink) -> SinkFn
   ScheduleCreate(Limits? limits, IJournal journal) -> Result<Imports.C.orbit_schedule_owner, StatusError>
   Dispose(this Imports.C.orbit_schedule_owner value) -> void
   Ref(this Imports.C.orbit_schedule_owner value) -> ISchedule
   WithRef(this Imports.C.orbit_schedule_owner value, ISchedule value) -> Imports.C.orbit_schedule_owner
   ScheduleRegister(ISchedule schedule, ReadOnlySpan<Module> modules) -> Result<Void, StatusError>
   StatusName(Status status) -> string
+  OnDone(this ITicket self, IAllocator allocator, [Stored] DoneFn done) -> void
   TicketClose(ITicket ticket) -> void
 enum Channel
   Console = 1
@@ -66,16 +68,13 @@ enum Channel
   Downlink = 4
 struct Clock
   ClockTicks() -> ulong
+delegate DoneFn
+  Invoke(Status outcome) -> void
 delegate FindingFn
   Invoke(Severity severity, CString subject, CString? detail) -> void
-interface IDoneFn
-  Invoke(Status outcome) -> void
 interface IJournal
   Append(Severity severity, CString line) -> void
   Sync() -> int
-interface IModule
-  Boot(in Options options) -> Result<Void, StatusError>
-  Halt() -> void
 interface IProbeTable
   Sample() -> int
   Calibrate(float offset) -> void
@@ -86,19 +85,17 @@ interface ISchedule
   Precede(CString unit, CString port, CString earlier, CString later) -> Result<Void, StatusError>
   Prefer(CString protocol, CString unit) -> Result<Void, StatusError>
   Find(CString name, CString protocol, out byte* outUnit) -> Result<Void, StatusError>
-  Watch(ISinkFn sink) -> void
+  Watch([Stored] SinkFn sink) -> void
   Audit(FindingFn report) -> Result<Void, StatusError>
   EachUnit(UnitFn visit) -> void
   Capture() -> Result<Snapshot, StatusError>
   Discard(Snapshot snapshot) -> void
   Launch() -> Result<ITicket, StatusError>
   Clock() -> Clock
-interface ISinkFn
-  Invoke(Severity severity, CString line) -> void
 interface ITicket
   Poll() -> Result<Status, StatusError>
   Await(uint timeoutMs) -> Result<Void, StatusError>
-  OnDone(IDoneFn done) -> void
+  OnDone([Stored] DoneFn done) -> void
   Cancel() -> bool
 struct Limits
   Channels -> Channel
@@ -108,12 +105,19 @@ struct Limits
   StructSize -> nuint
   UnitCapacity -> uint
 struct Module
-  WithState(IModule value) -> Module
+  Module(IAllocator allocator)
+  Dispose() -> void
+  Boot -> ModuleBoot
+  Halt -> ModuleHalt
   Kind -> CString
   Ports() -> ReadOnlySpan<Port>
   WithPorts(ReadOnlySpan<Port> value) -> Module
   Protocols() -> ReadOnlySpan<CString>
   WithProtocols(ReadOnlySpan<CString> value) -> Module
+delegate ModuleBoot
+  Invoke(in Options options) -> Result<Void, StatusError>
+delegate ModuleHalt
+  Invoke() -> void
 struct Option
   Key -> CString
   Kind -> ValueKind
@@ -130,6 +134,8 @@ enum Severity
   Trace = 0
   Notice = 1
   Alert = 2
+delegate SinkFn
+  Invoke(Severity severity, CString line) -> void
 struct Snapshot
   Dispose() -> void
 enum Status
@@ -156,7 +162,3 @@ enum ValueKind
   Ratio = 2
   Label = 3
 skip orbit_probe: raw pointer
-no implementation orbit_schedule.watch: callback
-no implementation orbit_schedule.audit: callback
-no implementation orbit_schedule.each_unit: callback
-no implementation orbit_ticket.on_done: callback

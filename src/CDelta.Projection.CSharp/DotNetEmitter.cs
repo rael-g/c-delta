@@ -19,6 +19,10 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private const string BytesSuffix = "Bytes";
     private const string PinSuffix = "Pin";
     private const string HandleSuffix = "Handle";
+    private const string HeldSuffix = "Held";
+    private const string PreviousSuffix = "Previous";
+    private const string CopiedSuffix = "Copied";
+    private const string LentSuffix = "Lent";
     private const string TextsSuffix = "Texts";
     private const string ExceptionSuffix = "Exception";
     private const string CallbackLocalName = "cdCallback";
@@ -87,7 +91,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
         {
             foreach (ParamShape item in HeldCallbacks.Of(shape))
             {
-                ParamShape? holder = item.KeptRelease is null ? HeldCallbacks.OwnerOf(Analysis, shape) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
+                ParamShape? holder = item.KeptRelease is null ? item.Holder == ParamShape.None ? null : HeldCallbacks.HolderOf(shape, item) : item.KeptRelease == owner.Release ? shape.Params[item.KeptKey] : null;
                 if (holder is { } held && (held.Role == ParamRole.Receiver ? shape.Receiver : held.Owner) is var index && index >= 0 && Analysis.Owners[index] == owner)
                 {
                     return true;
@@ -121,13 +125,101 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
             }
             else
             {
-                KeepForOwner(shape, HeldCallbacks.OwnerOf(Analysis, shape)!.Value, handle, pre, onSuccess, onFailure);
+                KeepForOwner(shape, HeldCallbacks.HolderOf(shape, item), handle, pre, onSuccess, onFailure);
             }
         }
 
         ReleaseKept(shape, pre, onSuccess);
+        EndLoans(shape, pre, onFailure);
         HandToLastCallback(shape, pre, onFailure);
+        CopyCallbacks(shape, pre, onFailure);
+        ReplaceCallbacks(shape, pre, onSuccess, onFailure);
     }
+
+    protected override bool LentSequence(ParamShape item, string local, List<string> visible, List<string> pre, List<string> args)
+    {
+        string element = ElementOf(item.Type);
+        visible.Add((item.ConstPointee ? "ReadOnlyMemory<" : "Memory<") + element + "> " + local);
+        pre.Add("System.Buffers.MemoryHandle " + local + PinSuffix + " = " + local + ".Pin();");
+        args.Add(ElementsToRaw(item.Type, "(" + element + "*)" + local + PinSuffix + ".Pointer"));
+        return true;
+    }
+
+    private void EndLoans(FunctionShape shape, List<string> pre, List<string> onFailure)
+    {
+        foreach (IGrouping<int, ParamShape> loans in shape.Params.Where(item => item.Lent).GroupBy(item => item.LentUntil))
+        {
+            ParamShape until = shape.Params[loans.Key];
+            string callback = Local(shape, until);
+            string lent = callback + LentSuffix;
+            TrampolineShape declared = ShapeTrampoline(until);
+            string[] passed = [.. declared.Visible.Select(Passing)];
+            bool voidReturn = declared.ReturnType == "void";
+            pre.Add(CallbackName(shape, until) + " " + lent + " = " + callback + ";");
+            pre.Add(callback + " = (" + string.Join(", ", declared.Visible) + ") =>");
+            pre.Add("{");
+            pre.Add(Indent + "try");
+            pre.Add(Indent + "{");
+            pre.Add(Indent + Indent + (voidReturn ? string.Empty : "return ") + lent + "(" + string.Join(", ", passed) + ");");
+            pre.Add(Indent + "}");
+            pre.Add(Indent + "finally");
+            pre.Add(Indent + "{");
+            pre.AddRange(loans.Select(item => Indent + Indent + Local(shape, item) + PinSuffix + ".Dispose();"));
+            pre.Add(Indent + "}");
+            pre.Add("};");
+            onFailure.AddRange(loans.Select(item => Local(shape, item) + PinSuffix + ".Dispose();"));
+        }
+    }
+
+    private static string Passing(string declared)
+    {
+        string[] parts = declared.Split(' ');
+        return parts[0] is "out" or "ref" or "in" ? parts[0] + " " + parts[^1] : parts[^1];
+    }
+
+    private void CopyCallbacks(FunctionShape shape, List<string> pre, List<string> onFailure)
+    {
+        foreach (ParamShape item in shape.Params.Where(item => item.Role == ParamRole.Callback && item.Scope == CallbackScope.Copied))
+        {
+            EmitKept();
+            string handle = Local(shape, item) + HandleSuffix;
+            pre.Add("nint " + handle + " = " + KeptName + ".Hold(" + Local(shape, item) + ");");
+            onFailure.Add(KeptName + ".Free(" + handle + ");");
+        }
+    }
+
+    private void ReplaceCallbacks(FunctionShape shape, List<string> pre, List<string> onSuccess, List<string> onFailure)
+    {
+        foreach (ParamShape item in shape.Params.Where(item => item.Role == ParamRole.Callback && item.Scope == CallbackScope.Replaced))
+        {
+            EmitKept();
+            string local = Local(shape, item);
+            string handle = local + HandleSuffix;
+            string held = CallbackOwner(shape).Replace(".", string.Empty, StringComparison.Ordinal) + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index)) + HeldSuffix;
+            if (_helpers.Add(HeldSuffix + ":" + held))
+            {
+                _apiMembers.Add((shape.Key, Indent + Indent + "internal static nint " + held + ";", string.Empty));
+            }
+
+            pre.Add("nint " + handle + " = " + local + " == null ? 0 : " + KeptName + ".Hold(" + local + ");");
+            string previous = local + PreviousSuffix;
+            onSuccess.Add("nint " + previous + " = System.Threading.Interlocked.Exchange(ref " + ApiName + "." + held + ", " + handle + ");");
+            onSuccess.Add("if (" + previous + " != 0)");
+            onSuccess.Add("{");
+            onSuccess.Add(Indent + KeptName + ".Free(" + previous + ");");
+            onSuccess.Add("}");
+            onFailure.Add("if (" + handle + " != 0)");
+            onFailure.Add("{");
+            onFailure.Add(Indent + KeptName + ".Free(" + handle + ");");
+            onFailure.Add("}");
+        }
+    }
+
+    protected override bool ChainsInto(FunctionShape shape, ParamShape item) => false;
+
+    protected override IEnumerable<string> CellFields(int owner) => [];
+
+    protected override string CopiedSize(FunctionShape shape, ParamShape item) => "(" + Raw(item.Type) + ")sizeof(nint)";
 
     private void KeepForCaller(FunctionShape shape, List<string> visible, List<string> onSuccess, List<string> onFailure)
     {
@@ -176,7 +268,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     private void HandToLastCallback(FunctionShape shape, List<string> pre, List<string> onFailure)
     {
         IEnumerable<ParamShape> contexts = shape.Params.Where(item =>
-            item.Role == ParamRole.Context && shape.Params[item.Callback].Once);
+            item.Role == ParamRole.Context && shape.Params[item.Callback].Scope == CallbackScope.Once);
         foreach (ParamShape context in contexts)
         {
             string handle = Local(shape, shape.Params[context.Callback]) + HandleSuffix;
@@ -336,7 +428,7 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override string Header() =>
         "// <auto-generated> by cdc from C headers; changes are lost. </auto-generated>\n"
-        + "#nullable enable\n#pragma warning disable CS0649, CS0169, CS8981, CS1591\n"
+        + "#nullable enable\n#pragma warning disable CS0649, CS0169, CS8981, CS8909, CS1591\n"
         + "using System;\nusing System.Buffers;\nusing System.Runtime.CompilerServices;\nusing System.Runtime.ExceptionServices;\n"
         + "using System.Runtime.InteropServices;\nusing System.Text;\n";
 
@@ -594,7 +686,15 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
     protected override void CallbackParameter(FunctionShape shape, ParamShape item, string local, List<string> visible, List<string> pre, List<string> args, List<string> fixes)
     {
-        if (item.Once)
+        if (item.Scope == CallbackScope.Copied)
+        {
+            string copiedDelegate = EmitDelegate(shape, item);
+            visible.Add(copiedDelegate + " " + local);
+            args.Add("&" + ApiName + "." + EmitCopiedTrampoline(shape, item, copiedDelegate));
+            return;
+        }
+
+        if (item.Scope == CallbackScope.Once)
         {
             string onceDelegate = EmitDelegate(shape, item);
             visible.Add(onceDelegate + " " + local);
@@ -605,7 +705,13 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
 
         string delegateName = EmitCallback(shape, item);
         visible.Add(Spelled(delegateName, item) + " " + local);
-        if (item.Held)
+        if (item.Scope == CallbackScope.Replaced)
+        {
+            args.Add(local + " == null ? null : (" + Raw(item.Type) + ")&" + ApiName + "." + delegateName + TrampolineSuffix);
+            return;
+        }
+
+        if (item.KeptPastCall)
         {
             EmitKept();
             pre.Add("nint " + local + HandleSuffix + " = " + KeptName + ".Hold(" + local + ");");
@@ -623,7 +729,12 @@ internal sealed partial class DotNetEmitter(ProjectionAnalysis analysis, Project
     protected override string ContextArgument(FunctionShape shape, ParamShape item)
     {
         ParamShape called = shape.Params[item.Callback];
-        return called.Held ? "(void*)" + Local(shape, called) + HandleSuffix : Local(shape, called) + HandleSuffix + ".Context";
+        if (called.Scope == CallbackScope.Copied)
+        {
+            return "&" + Local(shape, called) + HandleSuffix;
+        }
+
+        return called.KeptPastCall ? "(void*)" + Local(shape, called) + HandleSuffix : Local(shape, called) + HandleSuffix + ".Context";
     }
 
     protected override string StructAddress(TypeId pointer, string expression, string local, List<string> fixes)

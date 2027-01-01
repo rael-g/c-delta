@@ -1,0 +1,36 @@
+using System;
+using Std;
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+}
+
+struct Counter
+{
+    public int Total;
+
+    public void Keep([Stored] Action<int> action) => action(1);
+}
+
+public static class Program
+{
+    static void Run(Action<int> action) => action(5);
+
+    public static void Main()
+    {
+        using var enemies = new Pool<Enemy>(Heap.General);
+        Handle<Enemy> boss = enemies.Add(new Enemy { Health = 100 });
+        int hits = 0;
+        Run(amount =>
+        {
+            boss.Health -= amount;
+            hits++;
+        });
+        Run(amount => boss.Health -= amount + hits);
+        Counter counter = default;
+        counter.Keep(amount => boss.Health -= amount);
+        Console.WriteLine($"{boss.Health} {hits}");
+    }
+}

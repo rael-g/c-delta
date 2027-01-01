@@ -26,4 +26,5 @@ public enum ParamRole
     ReturnCount,
     TableSequence,
     TextInOut,
+    ContextSize,
 }

@@ -5,6 +5,7 @@ namespace CDelta.Projection;
 public sealed class ProjectionAnalysis(Module module, ProjectionOptions options, string projectNamespace)
 {
     private const string LentSuffix = "Ref";
+    private const string CallbackRefusal = "callback";
 
     public Module Module { get; } = module;
 
@@ -106,6 +107,45 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
 
         int owner = OwnerOf(Module.Text(pointee.Kind == TypeKind.Opaque ? Module.Opaques[pointee.A].Key : Module.Structs[pointee.A].Key));
         return owner >= 0 && Owners[owner].IsHandle ? owner : -1;
+    }
+
+    public void RefuseUnheldCallbacks()
+    {
+        bool Unheld(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.Callback && item.Scope is CallbackScope.Owner or CallbackScope.Kept && item.Holder == ParamShape.None);
+
+        for (int i = 0; i < Functions.Count; i++)
+        {
+            FunctionShape shape = Functions[i];
+            if (shape.IsProjected && !shape.Release && Unheld(shape))
+            {
+                shape.Refusal = ProjectionAnalyzer.ReasonContext;
+                Functions[i] = shape;
+                Refusals.Add(new Refusal(shape.Key, ProjectionAnalyzer.ReasonContext));
+            }
+        }
+
+        foreach (StructMethods set in StructMethods)
+        {
+            foreach (SlotShape slot in set.Methods.Where(slot => Unheld(slot.Shape)).ToList())
+            {
+                set.Methods.Remove(slot);
+                Refusals.Add(new Refusal(slot.Shape.Key, ProjectionAnalyzer.ReasonContext));
+            }
+        }
+
+        StructMethods.RemoveAll(set => set.Methods.Count == 0);
+        Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+    }
+
+    public void LeaveCallbackSlotsUnanswered(Func<ParamShape, bool>? passedBack = null)
+    {
+        foreach (SlotShape slot in Tables.Concat(ContextTables).SelectMany(table => table.Slots))
+        {
+            if (slot.ReverseRefusal.Length == 0 && slot.Shape.Params.Exists(item => item.Role == ParamRole.Callback && passedBack?.Invoke(item) != true))
+            {
+                slot.ReverseRefusal = CallbackRefusal;
+            }
+        }
     }
 
     public int LentOf(TypeId pointer)

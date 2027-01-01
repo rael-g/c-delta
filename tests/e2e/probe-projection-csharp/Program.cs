@@ -217,21 +217,6 @@ sealed class Tally : LoggerBase
     public override void Write(int value) => Total += value;
 }
 
-sealed class Ticker : NodeBase
-{
-    public int Total;
-    public int Finished;
-
-    public override int Update(ref NodeCtx ctx, int dt)
-    {
-        ctx.Tick += dt;
-        Total += dt;
-        return Total;
-    }
-
-    public override void Finish() => Finished++;
-}
-
 static unsafe class Program
 {
     private const int Success = 42;
@@ -806,10 +791,20 @@ static unsafe class Program
             return 39;
         }
 
-        using Ticker ticker = new();
-        Node node = default(Node).WithUser(ticker);
+        int total = 0;
+        int finished = 0;
+        Node node = default;
+        node.Update = (ref NodeCtx state, int dt) =>
+        {
+            state.Tick += dt;
+            total += dt;
+            return total;
+        };
+        node.Finish = () => finished++;
         NodeCtx ctx = default;
-        return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
+        int run = Api.NodeRun(in node, ref ctx);
+        node.Dispose();
+        return run == 3 && ctx.Tick == 3 && finished == 1 ? 0 : 40;
     }
 
     static int Registry()

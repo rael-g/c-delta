@@ -17,38 +17,32 @@ static class M
         stored = () => _ = enemy;
     }
 
-    static void Mixed(Handle<Enemy> enemy, int value)
+    static void MixedPassed(Handle<Enemy> enemy, int value)
     {
-        Action mixed = () => Use(enemy, value);
+        Run(() => Use(enemy, value));
     }
 
-    static void Rewritten(Handle<Enemy> enemy)
+    static void MixedStored(Handle<Enemy> enemy, int value)
+    {
+        stored = () => Use(enemy, value);
+    }
+
+    static Action Rewritten(Handle<Enemy> enemy)
     {
         Action stale = () => Use(enemy, 0);
         enemy = default;
+        return stale;
     }
 
     static void Inside(Handle<Enemy> enemy)
     {
         Action writes = () => enemy = default;
-    }
-
-    static void Loop(Handle<Enemy> enemy)
-    {
-        for (int i = 0; i < 2; i++)
-        {
-            enemy = default;
-            Action fine = () => Use(enemy, 0);
-        }
-    }
-
-    static void Before(Handle<Enemy> enemy)
-    {
-        enemy = default;
-        Action fine = () => Use(enemy, 0);
+        writes();
     }
 
     static void Use(Handle<Enemy> enemy, int value)
     {
     }
+
+    static void Run(Action action) => action();
 }

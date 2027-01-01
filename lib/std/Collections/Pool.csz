@@ -126,7 +126,7 @@ public unsafe struct Pool<T> : IDisposable
     [AllocationPanic]
     public Handle<T> Add(T item)
     {
-        if (_free == null && !EnsureCapacity(_capacity + 1).TryGet(out _, out _))
+        if (_free == null && !TryEnsureCapacity(_capacity + 1).TryGet(out _, out _))
         {
             Storage.OutOfMemory();
         }
@@ -195,8 +195,20 @@ public unsafe struct Pool<T> : IDisposable
         return true;
     }
 
+    /// <summary>Reserves room for <c>capacity</c> live slots and returns the capacity reached; panics when memory runs out.</summary>
+    [AllocationPanic]
+    public int EnsureCapacity(int capacity)
+    {
+        if (!TryEnsureCapacity(capacity).TryGet(out int reached, out _))
+        {
+            Storage.OutOfMemory();
+        }
+
+        return reached;
+    }
+
     /// <summary>Reserves room for <c>capacity</c> live slots and returns the capacity reached, or <c>OutOfMemory</c>.</summary>
-    public Result<int, AllocError> EnsureCapacity(int capacity)
+    public Result<int, AllocError> TryEnsureCapacity(int capacity)
     {
         while (_capacity < capacity)
         {
@@ -493,7 +505,7 @@ static unsafe class PoolTests
     {
         var counting = new FailingAllocator(Testing.Allocator, 1);
         var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
-        int reached = Assert.Ok(pool.EnsureCapacity(100)).Try();
+        int reached = pool.EnsureCapacity(100);
         Assert.True(reached >= 100).Try();
         int allocations = counting.Allocations;
         for (int i = 0; i < 100; i++)
@@ -512,7 +524,7 @@ static unsafe class PoolTests
         var counting = new FailingAllocator(Testing.Allocator, 1);
         var pool = new Pool<long>(Interface<IAllocator>.Of(ref counting));
         Assert.Error(CollectionError.CapacityExceeded, pool.AddWithinCapacity(1)).Try();
-        int reached = Assert.Ok(pool.EnsureCapacity(1)).Try();
+        int reached = pool.EnsureCapacity(1);
         int allocations = counting.Allocations;
         Handle<long> first = Assert.Ok(pool.AddWithinCapacity(0)).Try();
         for (int i = 1; i < reached; i++)
@@ -529,13 +541,21 @@ static unsafe class PoolTests
     }
 
     [Test]
-    static Result EnsureCapacityReportsOutOfMemory()
+    static Result TryEnsureCapacityReportsOutOfMemory()
     {
         var failing = new FailingAllocator(Testing.Allocator, 0);
         var pool = new Pool<long>(Interface<IAllocator>.Of(ref failing));
-        Assert.True(pool.EnsureCapacity(1).IsError).Try();
+        Assert.True(pool.TryEnsureCapacity(1).IsError).Try();
         pool.Dispose();
         return default;
+    }
+
+    [Test(Panics = "out of memory")]
+    static void EnsureCapacityPanicsWhenMemoryRunsOut()
+    {
+        var failing = new FailingAllocator(Testing.Allocator, 0);
+        var pool = new Pool<long>(Interface<IAllocator>.Of(ref failing));
+        _ = pool.EnsureCapacity(1);
     }
 
     [Test(Panics = "out of memory")]

@@ -135,68 +135,6 @@ struct Tally : ILogger
     public void Write(int value) => Total += value;
 }
 
-struct Ticker : INode
-{
-    public int Total;
-    public int Finished;
-
-    public int Update(ref NodeCtx ctx, int dt)
-    {
-        ctx.Tick += dt;
-        Total += dt;
-        return Total;
-    }
-
-    public void Finish() => Finished++;
-}
-
-struct Recorder : IHook
-{
-    public int Total;
-
-    public void Invoke(int arg0) => Total += arg0;
-}
-
-struct Factor : IWatch
-{
-    public int By;
-
-    public int Invoke(int arg0) => arg0 * By;
-}
-
-struct Job : IDone
-{
-    public int Calls;
-    public JobState State;
-
-    public void Invoke(JobState state)
-    {
-        State = state;
-        Interlocked.Increment(ref Calls);
-    }
-}
-
-struct Batch : IBody, IDone
-{
-    public int Items;
-    public int Sum;
-    public int Finished;
-    public int Late;
-
-    public void Invoke(int item)
-    {
-        if (Volatile.Read(ref Finished) != 0)
-        {
-            Interlocked.Increment(ref Late);
-        }
-
-        Interlocked.Add(ref Sum, item);
-        Interlocked.Increment(ref Items);
-    }
-
-    public void Invoke(JobState state) => Interlocked.Increment(ref Finished);
-}
-
 unsafe struct Shelf : IVault
 {
     public Vec* Data;
@@ -580,11 +518,18 @@ static unsafe class Program
             return 39;
         }
 
-        Ticker ticker = default;
-        Node node = default;
-        node = node.WithUser(Interface<INode>.Of(ref ticker));
-        NodeCtx ctx = default;
-        return Api.NodeRun(in node, ref ctx) == 3 && ctx.Tick == 3 && ticker.Finished == 1 ? 0 : 40;
+        Node node = new Node(Heap.C);
+        node.Update = (ref NodeCtx ctx, int dt) =>
+        {
+            ctx.Tick += dt;
+            TickTotal += dt;
+            return TickTotal;
+        };
+        node.Finish = () => TickFinished++;
+        NodeCtx state = default;
+        int run = Api.NodeRun(in node, ref state);
+        node.Dispose();
+        return run == 3 && state.Tick == 3 && TickFinished == 1 ? 0 : 40;
     }
 
     static int Registry()
@@ -609,49 +554,92 @@ static unsafe class Program
         return !found.IsError && found.Value.Area() == 6 && missing.IsError && missing.Error == StatusError.Gone ? 0 : 46;
     }
 
-    static void Subscribe(Hub hub, ref Recorder recorder) => hub.HubOn(Interface<IHook>.Of(ref recorder));
-
-    static void Watch(ref Factor factor) => Api.WatchSet(1, Interface<IWatch>.Of(ref factor));
+    static int TickTotal;
+    static int TickFinished;
+    static int FirstHeard;
+    static int SecondHeard;
+    static int NowCalls;
+    static int LaterCalls;
+    static int CancelledCalls;
+    static int RejectedCalls;
+    static int PostedCalls;
+    static JobState NowState;
+    static JobState LaterState;
+    static JobState CancelledState;
+    static int Items;
+    static int Sum;
+    static int Finished;
+    static int Late;
 
     static int Kept()
     {
-        using Hub hub = Api.HubNew();
-        Recorder first = default;
-        Recorder second = default;
-        Subscribe(hub, ref first);
-        Subscribe(hub, ref second);
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Hub hub = Api.HubNew();
+        hub.HubOn(allocator, value => FirstHeard += value);
+        hub.HubOn(allocator, value => SecondHeard += value);
         hub.HubEmit(3);
         hub.HubEmit(4);
-        IHook hook = Interface<IHook>.Of(ref first);
-        hook.Invoke(10);
-        if (first.Total != 17 || second.Total != 7)
+        if (FirstHeard != 7 || SecondHeard != 7 || debug.LiveCount != 2)
         {
             return 47;
         }
 
-        Factor factor = default;
-        factor.By = 6;
-        Watch(ref factor);
-        int fired = Api.WatchFire(1, 7);
-        Api.WatchClear(1);
-        return fired == 42 && Api.WatchFire(1, 7) == -1 ? 0 : 48;
+        hub.Dispose();
+        int live = debug.LiveCount;
+        debug.Dispose();
+        return live == 0 ? 0 : 48;
     }
+
+    static int Deferred()
+    {
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Api.Defer(value => value * 3);
+        if (Api.DeferRun(14) != 42)
+        {
+            return 54;
+        }
+
+        Api.SetLog(allocator, value => value + 1);
+        Api.SetLog(allocator, value => value + 2);
+        if (Api.LogValue(40) != 42 || debug.LiveCount != 1)
+        {
+            return 55;
+        }
+
+        Api.SetLog(allocator, null);
+        int live = debug.LiveCount;
+        debug.Dispose();
+        return Api.LogValue(1) == -1 && live == 0 ? 0 : 56;
+    }
+
+    static void Item(int item)
+    {
+        if (Volatile.Read(ref Finished) != 0)
+        {
+            Interlocked.Increment(ref Late);
+        }
+
+        Interlocked.Add(ref Sum, item);
+        Interlocked.Increment(ref Items);
+    }
+
+    static void End(JobState state) => Interlocked.Increment(ref Finished);
 
     static int Once()
     {
-        Job now = default;
-        if (Api.Submit(0, Interface<IDone>.Of(ref now)).IsError || now.Calls != 1 || now.State != JobState.Done)
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        if (Api.Submit(allocator, 0, state => { NowState = state; Interlocked.Increment(ref NowCalls); }).IsError || NowCalls != 1 || NowState != JobState.Done)
         {
             return 49;
         }
 
-        Job later = default;
-        Job cancelled = default;
-        Job rejected = default;
-        Result<Void, StatusError> pending = Api.Submit(1, Interface<IDone>.Of(ref later));
-        Result<Void, StatusError> dropped = Api.Submit(3, Interface<IDone>.Of(ref cancelled));
-        Result<Void, StatusError> refused = Api.Submit(-1, Interface<IDone>.Of(ref rejected));
-        if (pending.IsError || dropped.IsError || !refused.IsError || refused.Error != StatusError.Bad || later.Calls != 0)
+        Result<Void, StatusError> pending = Api.Submit(allocator, 1, state => { LaterState = state; Interlocked.Increment(ref LaterCalls); });
+        Result<Void, StatusError> dropped = Api.Submit(allocator, 3, state => { CancelledState = state; Interlocked.Increment(ref CancelledCalls); });
+        Result<Void, StatusError> refused = Api.Submit(allocator, -1, state => Interlocked.Increment(ref RejectedCalls));
+        if (pending.IsError || dropped.IsError || !refused.IsError || refused.Error != StatusError.Bad || LaterCalls != 0 || debug.LiveCount != 2)
         {
             return 50;
         }
@@ -659,26 +647,27 @@ static unsafe class Program
         Api.JobCancel(3);
         Api.JobsRun();
         Api.JobsRun();
-        if (later.Calls != 1 || later.State != JobState.Done || cancelled.Calls != 1 || cancelled.State != JobState.Cancelled || rejected.Calls != 0)
+        if (LaterCalls != 1 || LaterState != JobState.Done || CancelledCalls != 1 || CancelledState != JobState.Cancelled || RejectedCalls != 0 || debug.LiveCount != 0)
         {
             return 51;
         }
 
-        Batch batch = default;
-        Api.ForEach(100, Interface<IBody>.Of(ref batch), Interface<IDone>.Of(ref batch));
+        Api.ForEach(allocator, 100, Item, End);
         Api.JobsWait();
-        if (batch.Items != 100 || batch.Sum != 4950 || batch.Finished != 1 || batch.Late != 0)
+        if (Items != 100 || Sum != 4950 || Finished != 1 || Late != 0 || debug.LiveCount != 0)
         {
             return 52;
         }
 
+        Items = 0;
+        Finished = 0;
         IPool pool = Api.PoolNative();
-        Job posted = default;
-        Batch pooled = default;
-        Result<Void, StatusError> accepted = pool.Submit(2, Interface<IDone>.Of(ref posted));
-        pool.ForEach(10, Interface<IBody>.Of(ref pooled), Interface<IDone>.Of(ref pooled));
+        Result<Void, StatusError> accepted = pool.Submit(allocator, 2, state => Interlocked.Increment(ref PostedCalls));
+        pool.ForEach(allocator, 10, Item, End);
         Api.JobsWait();
-        return !accepted.IsError && posted.Calls == 1 && pooled.Items == 10 && pooled.Finished == 1 && pooled.Late == 0 ? 0 : 53;
+        int live = debug.LiveCount;
+        debug.Dispose();
+        return !accepted.IsError && PostedCalls == 1 && Items == 10 && Finished == 1 && Late == 0 && live == 0 ? 0 : 53;
     }
 
     static int Views()
@@ -915,6 +904,7 @@ static unsafe class Program
         failed = failed != 0 ? failed : Registry();
         failed = failed != 0 ? failed : Kept();
         failed = failed != 0 ? failed : Once();
+        failed = failed != 0 ? failed : Deferred();
         failed = failed != 0 ? failed : Views();
         failed = failed != 0 ? failed : Sizes();
         failed = failed != 0 ? failed : Refs();

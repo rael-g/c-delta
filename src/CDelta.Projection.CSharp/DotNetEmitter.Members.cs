@@ -24,7 +24,9 @@ internal sealed partial class DotNetEmitter
         List<string> After,
         List<string> Emptied);
 
-    protected override string EmitCallback(FunctionShape shape, ParamShape item)
+    protected override string EmitDelegateType(FunctionShape shape, ParamShape item) => EmitDelegate(shape, item);
+
+    private string EmitCallback(FunctionShape shape, ParamShape item)
     {
         string name = EmitDelegate(shape, item);
         string target = "GCHandle.FromIntPtr((nint)" + ContextLocal + ").Target!";
@@ -119,12 +121,26 @@ internal sealed partial class DotNetEmitter
         return name;
     }
 
+    private string EmitCopiedTrampoline(FunctionShape shape, ParamShape item, string delegateName)
+    {
+        string owner = CallbackOwner(shape).Replace(".", string.Empty, StringComparison.Ordinal);
+        string name = owner + Capitalize(Analysis.ParameterName(shape.Key, item.Name, item.Index)) + CopiedSuffix + TrampolineSuffix;
+        EmitTrampoline(
+            shape,
+            item,
+            name,
+            [Cast(delegateName, HandleLocal + ".Target!")],
+            [HandleLocal + ".Free();"],
+            "GCHandle " + HandleLocal + " = GCHandle.FromIntPtr(*(nint*)" + ContextLocal + ");");
+        return name;
+    }
+
     private static string Cast(string delegateName, string target) =>
         delegateName + " " + CallbackLocalName + " = (" + delegateName + ")" + target + ";";
 
     private static List<ParamShape> OnceCallbacks(FunctionShape shape, int context) =>
         [.. shape.Params.Where(item =>
-            item.Role == ParamRole.Callback && item.Once && item.Context == context)];
+            item.Role == ParamRole.Callback && item.Scope == CallbackScope.Once && item.Context == context)];
 
     private TrampolineShape ShapeTrampoline(ParamShape item, bool erased = false)
     {
@@ -329,8 +345,6 @@ internal sealed partial class DotNetEmitter
         return text.ToString();
     }
 
-    protected override bool DeclaresInterface(ParamShape item) => false;
-
     protected override string CallbackProjection(ParamShape item)
     {
         TrampolineShape declared = ShapeTrampoline(item);
@@ -475,35 +489,6 @@ internal sealed partial class DotNetEmitter
         lines.Add(indent + Indent + "private " + element + " _element0;");
         lines.Add(indent + "}");
         return member;
-    }
-
-    protected override string ContextWith(StructShape shape, List<string> lines)
-    {
-        TableShape table = Analysis.ContextTables[shape.ContextTable];
-        string raw = Raw(shape.Key);
-        string indent = Indent + Indent;
-        string method = WithPrefix + shape.Fields.Single(field => field.Role == StructFieldRole.ContextPointer).Member;
-        string tableLocal = "table";
-        lines.Add(string.Empty);
-        lines.Add(indent + "public readonly " + shape.Name + " " + method + "(" + BaseName(table) + " " + ValueParameterName + ")");
-        lines.Add(indent + "{");
-        lines.Add(indent + Indent + shape.Name + " " + CopyLocal + " = this;");
-        lines.Add(indent + Indent + raw + "* " + tableLocal + " = " + ValueParameterName + "." + TableProperty + ";");
-        foreach (StructFieldShape field in shape.Fields)
-        {
-            if (field.Role == StructFieldRole.ContextSlot)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + tableLocal + "->" + Identifier(field.Name) + ";");
-            }
-            else if (field.Role == StructFieldRole.ContextPointer)
-            {
-                lines.Add(indent + Indent + CopyLocal + "." + PrivatePrefix + field.Name + " = " + ValueParameterName + "." + SelfProperty + ";");
-            }
-        }
-
-        lines.Add(indent + Indent + "return " + CopyLocal + ";");
-        lines.Add(indent + "}");
-        return method;
     }
 
     protected override void EmitStructMethods()

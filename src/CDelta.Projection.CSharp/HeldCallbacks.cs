@@ -5,45 +5,18 @@ namespace CDelta.Projection.CSharp;
 internal static class HeldCallbacks
 {
     public static IEnumerable<ParamShape> Of(FunctionShape shape) =>
-        shape.Params.Where(item => item.Role == ParamRole.Callback && item.Held && !item.Once);
+        shape.Params.Where(item => item.Role == ParamRole.Callback && item.Scope is CallbackScope.Owner or CallbackScope.Kept);
 
     public static bool OnSlot(FunctionShape shape) =>
         Of(shape).Take(2).ToList() is [{ KeptRelease: null }];
 
-    public static bool CanFree(ProjectionAnalysis analysis, FunctionShape shape)
-    {
-        Module module = analysis.Module;
-        foreach (ParamShape item in Of(shape))
-        {
-            if (item.KeptRelease is null ? OwnerOf(analysis, shape) is null : !IsKey(module, shape.Params[item.KeptKey]))
-            {
-                return false;
-            }
-        }
+    public static bool CanFree(ProjectionAnalysis analysis, FunctionShape shape) =>
+        Of(shape).All(item => item.KeptRelease is null ? item.Holder != ParamShape.None : IsKey(analysis.Module, shape.Params[item.KeptKey]));
 
-        return true;
-    }
-
-    public static ParamShape? OwnerOf(ProjectionAnalysis analysis, FunctionShape shape)
-    {
-        bool Ends(int owner) => !analysis.Owners[owner].IsHandle;
-
-        foreach (ParamShape item in shape.Params)
-        {
-            if (item.Role == ParamRole.Receiver && Ends(shape.Receiver))
-            {
-                return item;
-            }
-        }
-
-        if (shape.Return == ReturnRole.Owned && Ends(shape.ReturnOwner))
-        {
-            return new ParamShape { Index = ParamShape.None, Role = ParamRole.Plain, Owner = shape.ReturnOwner };
-        }
-
-        List<ParamShape> written = [.. shape.Params.Where(item => item.Role == ParamRole.Out && item.Owner >= 0 && Ends(item.Owner))];
-        return written.Count == 1 ? written[0] : null;
-    }
+    public static ParamShape HolderOf(FunctionShape shape, ParamShape item) =>
+        item.Holder == ParamShape.Returned
+            ? new ParamShape { Index = ParamShape.None, Role = ParamRole.Plain, Owner = shape.ReturnOwner }
+            : shape.Params[item.Holder];
 
     public static bool IsKey(Module module, ParamShape item) => item.Role switch
     {

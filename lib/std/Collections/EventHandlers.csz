@@ -102,7 +102,11 @@ internal static unsafe class EventStorage
         }
     }
 
-    public static void Dispose<TDelegate>(TDelegate held, TDelegate marker) => Free<TDelegate>(StateOf(held, marker));
+    public static void Dispose<TDelegate>(TDelegate held, TDelegate marker)
+    {
+        CallbackCells.Release(held);
+        Free<TDelegate>(StateOf(held, marker));
+    }
 
     public static void Free<TDelegate>(void* state)
     {

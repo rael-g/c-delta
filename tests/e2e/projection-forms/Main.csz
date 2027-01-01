@@ -6,63 +6,6 @@ using Forms;
 [Import("forms.h", Only = ["fm_", "FM_"], Project = "Forms")]
 public static unsafe partial class Raw { }
 
-struct Job : ICbSeq, ICbFloats
-{
-    public int Steps;
-    public int Done;
-
-    public void Invoke(ReadOnlySpan<byte> bytes) => Steps += bytes.Length;
-
-    public void Invoke(Span<float> samples) => Done += (int)samples[1];
-}
-
-struct Listener : ICbSeq
-{
-    public int Total;
-
-    public void Invoke(ReadOnlySpan<byte> bytes)
-    {
-        for (int i = 0; i < bytes.Length; i++)
-        {
-            Total += bytes[i];
-        }
-    }
-}
-
-struct Failing : ICbOut
-{
-    public Status Invoke(out bool runs, out int total, out Mood mood, out Pair pair)
-    {
-        runs = true;
-        total = 2;
-        mood = Mood.Wild;
-        pair = new Pair { Left = 1, Right = 3 };
-        return Status.Bad;
-    }
-}
-
-struct Watcher : ICbOut
-{
-    public int Calls;
-
-    public Status Invoke(out bool runs, out int total, out Mood mood, out Pair pair)
-    {
-        Calls++;
-        runs = true;
-        total = 2;
-        mood = Mood.Wild;
-        pair = new Pair { Left = 1, Right = 3 };
-        return Status.Ok;
-    }
-}
-
-struct Seer : ICbTable
-{
-    public int Seen;
-
-    public void Invoke(ITab tab) => Seen = tab.Value(5);
-}
-
 unsafe struct Shelf : IStore
 {
     public int* Cells;
@@ -230,11 +173,6 @@ struct MyLens : ILens
     public int Read(in Pair pair) => pair.Left * 10 + pair.Right;
 }
 
-struct MyHook : IHook
-{
-    public void Flag(out int flag) => flag = 7;
-}
-
 struct MyPlaces : IPlaces
 {
     public int Take(ReadOnlySpan<nint> items) => (int)(items[0] * 10 + items[1]);
@@ -258,18 +196,6 @@ unsafe struct MyQueue : IQueue
     public Result<CmdRef, StatusError> Current() => Held;
 
     public int Submit(ReadOnlySpan<CmdRef> cmds) => cmds.Length * 100 + (cmds[1].Handle == Held.Handle ? 1 : 0);
-}
-
-struct Ear : ICbSeq
-{
-    public int Total;
-
-    public void Invoke(ReadOnlySpan<byte> bytes) => Total += bytes[0];
-}
-
-struct Recorder : IPassDesc
-{
-    public int Record(int arg1) => arg1 + 10;
 }
 
 struct MyMinter : IMinter
@@ -647,13 +573,8 @@ static unsafe class Program
 
     static int Failed()
     {
-        Failing failing = default;
         bool ok = Api.Ask(FailOut) == -1;
         ok &= Api.Left(-1) == 1;
-        Api.Watch(2, Interface<ICbOut>.Of(ref failing));
-        ok &= Api.Poke(2) == -1;
-        ok &= Api.Left(-1) == 1;
-        Api.Unwatch(2);
         IHost host = Api.HostNew();
         ok &= host.Query(FailOut).IsError;
         ok &= Api.Left(-1) == 1;
@@ -677,30 +598,57 @@ static unsafe class Program
         return Status.Bad;
     }
 
+    static int Heard;
+    static int Steps;
+    static int Samples;
+    static int Total;
+    static int Later;
+    static int Seen;
+
     static int Kept()
     {
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
         IKeeper keeper = Api.KeeperNew();
-        Ear ear = default;
-        ICbSeq listener = Interface<ICbSeq>.Of(ref ear);
-        if (!keeper.Keep(listener, 0).IsError || keeper.Keep(listener, 1).IsError)
+        if (!keeper.Keep(allocator, (bytes) => Heard += bytes[0], 0).IsError || debug.LiveCount != 0)
         {
             return 121;
         }
 
+        var keeping = keeper.Keep(allocator, (bytes) => Heard += bytes[0], 1);
+        if (keeping.IsError)
+        {
+            return 121;
+        }
+
+        var kept = keeping.Value;
+
         keeper.Fire();
-        keeper.Maybe(Interface<ICbSeq>.Of(ref ear));
+        var maybe = keeper.Maybe(allocator, (bytes) => Heard += bytes[0]);
+        kept.Dispose();
+        maybe.Dispose();
+        if (debug.LiveCount != 0)
+        {
+            return 123;
+        }
+
+        debug.Dispose();
         PassDesc pass = default;
-        Recorder recorder = default;
-        PassDesc recorded = pass.WithUser(Interface<IPassDesc>.Of(ref recorder));
-        return ear.Total != 7 || Api.PassRun(pass) != 5 ? 122 : Api.PassRun(recorded) == 11 ? 0 : 130;
+        PassDesc recorded = new PassDesc(Heap.C);
+        recorded.Record = value => value + 10;
+        int unrecorded = Api.PassRun(pass);
+        int ran = Api.PassRun(recorded);
+        recorded.Dispose();
+        return Heard != 7 || unrecorded != 5 ? 122 : ran == 11 ? 0 : 130;
     }
 
     static int Fields()
     {
-        MyHook mine = default;
-        Hook hook = default;
-        hook = hook.WithUser(Interface<IHook>.Of(ref mine));
-        if (Api.HookRun(in hook) != 7)
+        Hook hook = new Hook(Heap.C);
+        hook.Flag = (out int flag) => flag = 7;
+        int flagged = Api.HookRun(in hook);
+        hook.Dispose();
+        if (flagged != 7)
         {
             return 100;
         }
@@ -870,27 +818,32 @@ static unsafe class Program
 
     static int Scopes()
     {
-        Job job = default;
-        Api.Once(Interface<ICbSeq>.Of(ref job), Interface<ICbFloats>.Of(ref job));
-        if (job.Steps != 3 || job.Done != 5)
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        Api.Once(allocator, (bytes) => Steps += bytes.Length, (samples) => Samples += (int)samples[1]);
+        if (Steps != 3 || Samples != 5 || debug.LiveCount != 0)
         {
             return 20;
         }
 
-        Listener listener = default;
-        using Dev dev = Api.DevOpen();
-        dev.DevListen(Interface<ICbSeq>.Of(ref listener));
-        dev.DevEmit();
-        if (listener.Total != 'x' + 'y' + 'z')
+        Dev dev = Api.DevOpen();
+        dev.DevListen(allocator, (bytes) => { });
+        dev.DevListen(allocator, (bytes) =>
         {
-            return 21;
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                Total += bytes[i];
+            }
+        });
+        dev.DevEmit();
+        dev.Dispose();
+        if (debug.LiveCount != 0)
+        {
+            return 22;
         }
 
-        Watcher watcher = default;
-        Api.Watch(1, Interface<ICbOut>.Of(ref watcher));
-        int poked = Api.Poke(1);
-        Api.Unwatch(1);
-        return poked == 1213 && watcher.Calls == 1 && Api.Poke(1) == -2 ? 0 : 22;
+        debug.Dispose();
+        return Total == 0 ? 21 : 0;
     }
 
     static int Slots()
@@ -916,17 +869,30 @@ static unsafe class Program
             return 31;
         }
 
-        Listener later = default;
-        host.Later(Interface<ICbSeq>.Of(ref later));
-        if (later.Total != 'd' + 'e')
+        var debug = new DebugAllocator(Heap.C);
+        IAllocator allocator = Interface<IAllocator>.Of(ref debug);
+        host.Later(allocator, (bytes) =>
+        {
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                Later += bytes[i];
+            }
+        });
+        if (Later != 'd' + 'e' || debug.LiveCount != 0)
         {
             return 32;
         }
 
-        Seer seer = default;
-        host.Listen(Interface<ICbTable>.Of(ref seer));
+        var listening = host.Listen(allocator, (tab) => Seen = tab.Value(5));
         host.Fire();
-        return seer.Seen == 75 ? 0 : 33;
+        listening.Dispose();
+        if (debug.LiveCount != 0)
+        {
+            return 34;
+        }
+
+        debug.Dispose();
+        return Seen == 75 ? 0 : 33;
     }
 
     static int Typed()

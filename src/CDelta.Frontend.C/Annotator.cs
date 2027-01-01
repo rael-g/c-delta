@@ -74,6 +74,10 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
     private const string LastArgument = "last";
     private const string ScopeArgument = "scope";
     private const string ScopeOnce = "once";
+    private const string ScopeCopied = "copied";
+    private const string SizeArgument = "size";
+    private const string LentAnnotation = AnnotationVocabulary.Namespace + "lent";
+    private const string UntilArgument = "until";
     private const string CAttributePrefix = "c.";
     private const string AnnotatedMark = "annotated";
 
@@ -139,6 +143,7 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
         }
 
         ReachPointees(pending);
+        CheckLoans();
 
         foreach ((Place place, List<Applied> list) in _applied)
         {
@@ -345,7 +350,54 @@ internal sealed class Annotator(ModuleBuilder builder, DiagnosticBag diagnostics
             return false;
         }
 
+        if (Given(arguments, ScopeArgument).Contains(ScopeCopied) != (Given(arguments, SizeArgument).Count > 0))
+        {
+            Report(pending, "the argument size of " + pending.Annotation.Name + " comes with scope: copied, and only with it");
+            return false;
+        }
+
         return true;
+    }
+
+    private void CheckLoans()
+    {
+        foreach ((Place place, List<Applied> list) in _applied)
+        {
+            if (place.Kind != PlaceKind.Parameter || list.Find(item => item.Name == LentAnnotation) is not { } lent)
+            {
+                continue;
+            }
+
+            FunctionDecl function = Module.Functions[place.Index];
+            string until = Given(lent.Arguments, UntilArgument) is [var named, ..] ? named : string.Empty;
+            int position = Position(function, until);
+            bool ends = position >= 0 && Module.Types[Module.Params[function.Params.Start + position].Type.Index].Kind == Ir.TypeKind.Fn
+                && _applied.Any(entry => entry.Key.Kind == PlaceKind.Parameter && entry.Key.Index == place.Index
+                    && entry.Value.Exists(item => item.Name == ContextAnnotation && Given(item.Arguments, ScopeArgument).Contains(ScopeOnce)
+                        && Given(item.Arguments, CallbackArgument).Exists(callback => Position(function, callback) == position)));
+            if (!ends && _reported.Add((lent.Where.Path, lent.Where.Line, lent.Where.Column, LentAnnotation)))
+            {
+                diagnostics.Add(DiagnosticCode.CD6017, lent.Where, new Note(null, "the argument until of " + LentAnnotation + " names a callback whose context has scope: once"));
+            }
+        }
+    }
+
+    private int Position(FunctionDecl function, string parameter)
+    {
+        if (int.TryParse(parameter, NumberStyles.None, CultureInfo.InvariantCulture, out int position))
+        {
+            return position < function.Params.Count ? position : -1;
+        }
+
+        for (int i = 0; i < function.Params.Count; i++)
+        {
+            if (Module.Text(Module.Params[function.Params.Start + i].Name) == parameter)
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     private List<string> Given(List<(string? Name, ConstId Value)> arguments, string name) =>

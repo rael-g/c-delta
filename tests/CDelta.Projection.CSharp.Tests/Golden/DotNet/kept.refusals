@@ -1,2 +1,3 @@
 skip kept_loose: ann.context
+skip kept_stash: raw pointer
 skip kept_unnamed: ann.context

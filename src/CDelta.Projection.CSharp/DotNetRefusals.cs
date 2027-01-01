@@ -7,6 +7,7 @@ internal static class DotNetRefusals
 {
     private const string ReasonText = "ann.text";
     private const string ReasonContext = "ann.context";
+    private const string ReasonKept = "ann.kept";
 
     public static void Apply(ProjectionAnalysis analysis)
     {
@@ -18,6 +19,12 @@ internal static class DotNetRefusals
                 shape.Refusal = ReasonText;
                 analysis.Functions[i] = shape;
                 analysis.Refusals.Add(new Refusal(shape.Key, ReasonText));
+            }
+            else if (shape.IsProjected && !shape.Release && !Bounded(analysis, shape))
+            {
+                shape.Refusal = ReasonKept;
+                analysis.Functions[i] = shape;
+                analysis.Refusals.Add(new Refusal(shape.Key, ReasonKept));
             }
             else if (shape.IsProjected && !shape.Release && !HeldCallbacks.CanFree(analysis, shape))
             {
@@ -42,8 +49,15 @@ internal static class DotNetRefusals
             table.Refused.AddRange(Remove(analysis, table.Key, table.Slots, false));
         }
 
+        analysis.LeaveCallbackSlotsUnanswered(DotNetEmitter.CanPassBackCallback);
         analysis.Refusals.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
     }
+
+    private static bool Bounded(ProjectionAnalysis analysis, FunctionShape shape) =>
+        shape.Params.Where(item => item.Lent).All(item =>
+            item.Role == ParamRole.Sequence && item.Written < 0 && item.LentUntil >= 0
+            && analysis.Module.Types[shape.Params[item.Count].Type.Index].Kind != TypeKind.Ptr
+            && shape.Params[item.LentUntil] is { Role: ParamRole.Callback, Scope: CallbackScope.Once });
 
     private static bool WritesText(FunctionShape shape) => shape.Params.Exists(item => item.Role == ParamRole.TextInOut || item.Role == ParamRole.TextArray && !item.ConstPointee);
 

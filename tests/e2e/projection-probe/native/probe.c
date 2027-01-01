@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "probe.h"
 
 #include <pthread.h>
@@ -618,6 +619,40 @@ void pr_hub_emit(pr_hub* hub, int32_t value)
     for (int i = 0; i < hub->count; i++) {
         hub->hooks[i](value, hub->users[i]);
     }
+}
+
+#define DEFERRED_BYTES 64
+
+static pr_watch deferred;
+static _Alignas(max_align_t) unsigned char deferred_user[DEFERRED_BYTES];
+static pr_watch logger;
+static void* logger_user;
+
+void pr_defer(pr_watch watch, void* user, int32_t size)
+{
+    if (size > DEFERRED_BYTES) {
+        abort();
+    }
+
+    deferred = watch;
+    memcpy(deferred_user, user, (size_t)size);
+    memset(user, 0, (size_t)size);
+}
+
+int32_t pr_defer_run(int32_t value)
+{
+    return deferred == NULL ? -1 : deferred(value, deferred_user);
+}
+
+void pr_set_log(pr_watch watch, void* user)
+{
+    logger = watch;
+    logger_user = user;
+}
+
+int32_t pr_log_value(int32_t value)
+{
+    return logger == NULL ? -1 : logger(value, logger_user);
 }
 
 static pr_watch watches[WATCH_SLOTS];

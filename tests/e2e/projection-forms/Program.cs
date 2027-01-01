@@ -52,11 +52,6 @@ sealed class MyMinter : MinterBase
     public override Cmd Take(int id) => Api.CmdNew(id);
 }
 
-sealed class MyHook : HookBase
-{
-    public override void Flag(out int flag) => flag = 7;
-}
-
 sealed unsafe class Sinks : SinkBase
 {
     public int Calls;
@@ -579,9 +574,12 @@ static unsafe class Program
         absent.Dispose();
         absent.Dispose();
         PassDesc pass = default;
-        using Recorder recorder = new();
-        PassDesc recorded = pass.WithUser(recorder);
-        return accepted.IsAlive ? 122 : Api.PassRun(pass) != 5 ? 123 : Api.PassRun(recorded) == 11 ? 0 : 130;
+        PassDesc recorded = default;
+        recorded.Record = value => value + 10;
+        int unrecorded = Api.PassRun(pass);
+        int ran = Api.PassRun(recorded);
+        recorded.Dispose();
+        return accepted.IsAlive ? 122 : unrecorded != 5 ? 123 : ran == 11 ? 0 : 130;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -676,10 +674,11 @@ static unsafe class Program
 
     static int Fields()
     {
-        using var mine = new MyHook();
         Hook hook = default;
-        hook = hook.WithUser(mine);
-        if (Api.HookRun(in hook) != 7)
+        hook.Flag = (out int flag) => flag = 7;
+        int flagged = Api.HookRun(in hook);
+        hook.Dispose();
+        if (flagged != 7)
         {
             return 100;
         }
@@ -1189,11 +1188,6 @@ static unsafe class Program
         using var stepper = new MyStepper();
         return Api.StepperDrive(stepper) == 12 ? 0 : 91;
     }
-}
-
-sealed class Recorder : PassDescBase
-{
-    public override int Record(int arg1) => arg1 + 10;
 }
 
 sealed unsafe class MyBinder : BinderBase

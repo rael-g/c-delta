@@ -179,22 +179,20 @@ public sealed class ProjectionWriterTests
     [Fact]
     public void AnOptionalSlotNoStructCanAnswerLeavesTheTableItsOf()
     {
-        Fixture fixture = Fixtures.Slots with { Manifest = Fixtures.Slots.Manifest + "\nwalk_table.labels ann.optional\nwalk_table.each ann.optional" };
+        Fixture fixture = Fixtures.Slots with { Manifest = Fixtures.Slots.Manifest + "\nwalk_table.labels ann.optional" };
         (ProjectionOutput output, _) = Generate(fixture);
         Assert.DoesNotContain("no implementation walk_table", output.Surface);
         Assert.Contains("public static IWalk Of<T>(ref T", output.Source);
-        Assert.Contains("typeof(WalkBridge), LeftNull = [\"Labels\", \"Each\"])]", output.Source);
+        Assert.Contains("typeof(WalkBridge), LeftNull = [\"Labels\"])]", output.Source);
         Assert.DoesNotContain("cdTable->labels = ", output.Source);
-        Assert.DoesNotContain("cdTable->each = ", output.Source);
+        Assert.Contains("cdTable->each = ", output.Source);
     }
 
     [Fact]
     public void ARequiredSlotNoStructCanAnswerStillLeavesTheTableWithNoOf()
     {
-        Fixture fixture = Fixtures.Slots with { Manifest = Fixtures.Slots.Manifest + "\nwalk_table.labels ann.optional" };
-        (ProjectionOutput output, _) = Generate(fixture);
-        Assert.Contains("no implementation walk_table.each: callback", output.Surface);
-        Assert.DoesNotContain("no implementation walk_table.labels", output.Surface);
+        (ProjectionOutput output, _) = Generate(Fixtures.Slots);
+        Assert.Contains("no implementation walk_table.labels: text sequence", output.Surface);
         Assert.DoesNotContain("public static IWalk Of<T>(ref T", output.Source);
     }
 
@@ -276,7 +274,8 @@ public sealed class ProjectionWriterTests
             : Generate(fixture).Output.Source;
         string[] delegates = [.. source.Split('\n').Where(line => line.Contains(" delegate ", StringComparison.Ordinal) && line.EndsWith(");", StringComparison.Ordinal) && !line.Contains("delegate*", StringComparison.Ordinal)).Select(line => line.Trim()[line.Trim().IndexOf(" delegate ", StringComparison.Ordinal)..].Trim())];
         string text = dotNet ? "string" : "CString";
-        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", "delegate void DescRunLog(" + text + " message);", "delegate void Note(" + text + " message);", "delegate void TableTellLog(" + text + "? message);"], delegates.Order(StringComparer.Ordinal));
+        string[] field = ["delegate void DescRun(DescRunLog log);", "delegate void DescRunLog(" + text + " message);"];
+        Assert.Equal(["delegate bool AllVisit(int value);", "delegate bool StopVisit(int value);", "delegate int Step(int value);", .. field, "delegate void Note(" + text + " message);", "delegate void TableTellLog(" + text + "? message);"], delegates.Order(StringComparer.Ordinal));
         Assert.Contains("StopVisitTrampoline", source, StringComparison.Ordinal);
     }
 
@@ -293,7 +292,7 @@ public sealed class ProjectionWriterTests
             """
             names_each.data ann.context(callback: visit, index: 1, scope: call)
             names_inline.data ann.context(callback: report, index: 2, scope: call)
-            names_listen.data ann.context(callback: note, index: 2, scope: owner)
+            names_listen.data ann.context(callback: note, index: 2, scope: once)
             names_desc.user ann.context(callback: run, index: 0, scope: owner)
             names_desc.run.data ann.context(callback: step, index: 1, scope: call)
             names_table ann.table(self: self)
@@ -311,7 +310,7 @@ public sealed class ProjectionWriterTests
         Assert.Contains(" delegate void TableTickLog(" + (dotNet ? "string" : "CString") + " message);", source, StringComparison.Ordinal);
         if (!dotNet)
         {
-            Assert.Contains("void Invoke(int self, int @params);", source, StringComparison.Ordinal);
+            Assert.Contains(" delegate void ListenNote(int self, int @params);", source, StringComparison.Ordinal);
             Assert.DoesNotContain("void* self, int self", source, StringComparison.Ordinal);
         }
     }
@@ -372,13 +371,15 @@ public sealed class ProjectionWriterTests
     }
 
     [Fact]
-    public void ACallbackKeptPastTheCallIsAnInterfaceValue()
+    public void ACallbackKeptPastTheCallIsADelegateWhoseCellItsOwnerFrees()
     {
         (ProjectionOutput output, _) = Generate(Fixtures.Kept);
-        Assert.Contains("public void HubOn(IHook hook)", output.Source);
-        Assert.Contains("public static void WatchSet(int slot, IWatch watch)", output.Source);
-        Assert.Contains("HookBridge.RawTable(hook)->invoke", output.Source);
-        Assert.Contains("interface IHook\n  Invoke(int value) -> void", output.Surface);
+        Assert.Contains("[AllocationPanic]\n        public void HubOn(IAllocator allocator, [Stored] Hook hook)", output.Source);
+        Assert.Contains("CallbackCells.Chain(ref _callbacks, cdCell2);", output.Source);
+        Assert.Contains("CallbackCells.FreeChain(ref _callbacks);", output.Source);
+        Assert.Contains("return new Hub { Handle = raw, _callbacks = cdCell1 };", output.Source);
+        Assert.Contains("skip kept_loose: ann.context\n", output.Surface);
+        Assert.Contains("skip kept_watch_set: ann.context\n", output.Surface);
     }
 
     private static string InterfaceBody(string source, string name)

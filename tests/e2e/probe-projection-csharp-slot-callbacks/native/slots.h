@@ -5,3 +5,4 @@ struct sl_teller {
 };
 
 sl_teller* sl_teller_native(void);
+int sl_teller_drive(sl_teller* self);

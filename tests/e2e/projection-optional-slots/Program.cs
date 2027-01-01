@@ -19,11 +19,6 @@ sealed class Worker : JobsBase
     }
 }
 
-sealed class Stepper : HooksBase
-{
-    public override int Run(int value) => value + 1;
-}
-
 static class Program
 {
     private const int Success = 42;
@@ -38,14 +33,16 @@ static class Program
             return 1;
         }
 
-        using var stepper = new Stepper();
-        Hooks hooks = default(Hooks).WithUser(stepper);
-        if (Api.Run(in hooks) != Driven)
+        Hooks hooks = default;
+        hooks.Run = value => value + 1;
+        int stepped = Api.Run(in hooks);
+        hooks.Dispose();
+        if (stepped != Driven)
         {
             return 3;
         }
 
-        (Type, string)[] leftNull = [(typeof(JobsBase), "Each"), (typeof(JobsBase), "Tags"), (typeof(JobsBase), "Drain"), (typeof(JobsBase), "Label"), (typeof(HooksBase), "Label"), (typeof(HooksBase), "Each")];
+        (Type, string)[] leftNull = [(typeof(JobsBase), "Tags"), (typeof(JobsBase), "Drain"), (typeof(JobsBase), "Label")];
         foreach ((Type type, string name) in leftNull)
         {
             MethodInfo method = type.GetMethod(name)!;

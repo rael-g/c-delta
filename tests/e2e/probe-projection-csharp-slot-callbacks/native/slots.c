@@ -12,3 +12,14 @@ sl_teller* sl_teller_native(void)
 {
     return &teller;
 }
+
+static int add(int value, void* user)
+{
+    return value + *(int*)user;
+}
+
+int sl_teller_drive(sl_teller* self)
+{
+    int offset = 1;
+    return self->tell(self, add, &offset);
+}

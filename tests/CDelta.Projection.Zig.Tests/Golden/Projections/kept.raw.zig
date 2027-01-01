@@ -2,7 +2,11 @@
 
 pub const kept_hub = opaque {};
 
+pub extern fn kept_defer(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque, size: c_int) void;
+
 pub extern fn kept_hub_free(hub: ?*kept_hub) void;
+
+pub extern fn kept_hub_log(hub: ?*kept_hub, hook: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
 
 pub extern fn kept_hub_new() ?*kept_hub;
 
@@ -10,12 +14,26 @@ pub extern fn kept_hub_on(hub: ?*kept_hub, hook: ?*const fn (c_int, ?*anyopaque)
 
 pub extern fn kept_hub_open(hook: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) ?*kept_hub;
 
+pub extern fn kept_hub_unwatch(hub: ?*kept_hub) void;
+
+pub extern fn kept_hub_watch(hub: ?*kept_hub, watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
+
+pub extern fn kept_log(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
+
 pub extern fn kept_loose(hook: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
 
 pub extern fn kept_once(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
+
+pub extern fn kept_pair(hook: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque, watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int) ?*kept_hub;
+
+pub extern fn kept_read(dst: [*c]u8, count: c_int, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
+
+pub extern fn kept_stash(dst: [*c]u8, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) void, user: ?*anyopaque) void;
 
 pub extern fn kept_unnamed(watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
 
 pub extern fn kept_watch_clear(slot: c_int) void;
 
 pub extern fn kept_watch_set(slot: c_int, watch: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;
+
+pub extern fn kept_write(src: [*c]const u8, count: c_int, done: ?*const fn (c_int, ?*anyopaque) callconv(.c) c_int, user: ?*anyopaque) void;

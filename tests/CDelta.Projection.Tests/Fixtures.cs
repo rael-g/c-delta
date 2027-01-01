@@ -421,11 +421,23 @@ internal static class Fixtures
         kept_hub_new ann.owned(release: kept_hub_free)
         kept_hub_on.user ann.context(callback: hook, index: 1, scope: owner)
         kept_hub_open ann.owned(release: kept_hub_free)
+        kept_pair ann.owned(release: kept_hub_free)
         kept_hub_open.user ann.context(callback: hook, index: 1, scope: owner)
         kept_loose.user ann.context(callback: hook, index: 1, scope: owner)
         kept_watch_set.user ann.context(callback: watch, index: 1, scope: kept) ann.kept(release: kept_watch_clear, key: slot)
+        kept_hub_watch.user ann.context(callback: watch, index: 1, scope: kept) ann.kept(release: kept_hub_unwatch, key: hub)
+        kept_defer.user ann.context(callback: watch, index: 1, scope: copied, size: size)
+        kept_log.user ann.context(callback: watch, index: 1, scope: replaced)
+        kept_hub_log.user ann.context(callback: hook, index: 1, scope: replaced)
+        kept_pair.user ann.context(callback: hook, callback: watch, index: 1, scope: owner)
         kept_unnamed.user ann.context(callback: watch, index: 1, scope: kept)
         kept_once.user ann.context(callback: watch, index: 1, scope: once)
+        kept_read.dst ann.sequence(count: count) ann.lent(until: done)
+        kept_read.user ann.context(callback: done, index: 1, scope: once)
+        kept_write.src ann.sequence(count: count) ann.lent(until: done)
+        kept_write.user ann.context(callback: done, index: 1, scope: once)
+        kept_stash.dst ann.lent(until: done)
+        kept_stash.user ann.context(callback: done, index: 1, scope: once)
         """,
         "prefix kept_",
         [Path.Combine(GoldenFile.RepositoryRoot(), "tests", "CDelta.Projection.Tests", "Headers")]);

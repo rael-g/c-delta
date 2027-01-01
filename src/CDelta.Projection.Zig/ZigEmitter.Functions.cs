@@ -414,7 +414,11 @@ internal sealed partial class ZigEmitter
                     .Where(callback => callback.Role == ParamRole.Callback && callback.Context == item.Index)
                     .Min(callback => callback.Index);
                 draft.Parameters.Add((Math.Min(item.Index, first), 0, name + ": anytype"));
-                draft.Arguments.Add(called.Held ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")");
+                string boxed = !Boxed(called) ? "@ptrCast(@constCast(" + name + "))" : "@ptrCast(&" + HeldLocal(names[called.Index]) + ")";
+                draft.Arguments.Add(called.Scope == CallbackScope.Replaced ? "if (" + name + ") |cd_kept| @ptrCast(@constCast(cd_kept)) else null" : boxed);
+                break;
+            case ParamRole.ContextSize:
+                draft.Arguments.Add("@intCast(@sizeOf(@TypeOf(" + HeldLocal(names[item.Callback]) + ")))");
                 break;
             case ParamRole.Out:
                 Out(shape, item, name, names, item.Index == folded, draft);
@@ -883,6 +887,8 @@ internal sealed partial class ZigEmitter
         return helper + "(" + _typed + ", @ptrCast(" + pointer + "))";
     }
 
+    private static bool Boxed(ParamShape callback) => callback.Scope is CallbackScope.Call or CallbackScope.Copied;
+
     private static string HeldLocal(string callback) => LocalPrefix + ZigNames.Bare(callback) + "_held";
 
     private void Callback(FunctionShape shape, ParamShape item, string name, Dictionary<int, string> names, Draft draft)
@@ -898,15 +904,16 @@ internal sealed partial class ZigEmitter
         TypeId returned = sig.Return;
         bool voidReturn = Node(returned).Kind is TypeKind.Void or TypeKind.NoReturn;
         bool stops = item.Stop.Length > 0;
-        var types = new List<string> { "@TypeOf(" + context + ")" };
+        bool replaced = item.Scope == CallbackScope.Replaced;
+        var types = new List<string> { replaced ? "@typeInfo(@TypeOf(" + context + ")).optional.child" : "@TypeOf(" + context + ")" };
         var parameters = new List<string>();
         var prelude = new List<string>
         {
-            item.Held
+            !Boxed(item)
                 ? "const cd_box: " + contextType + " = @ptrCast(@alignCast(cd_context.?));"
                 : "const cd_box: *" + held + " = @ptrCast(@alignCast(cd_context.?));",
         };
-        var invoked = new List<string> { item.Held ? "cd_box" : "cd_box.value" };
+        var invoked = new List<string> { !Boxed(item) ? "cd_box" : "cd_box.value" };
         var after = new List<string>();
         var emptied = new List<string>();
         for (int i = 0; i < encoded.Length; i++)
@@ -1032,8 +1039,8 @@ internal sealed partial class ZigEmitter
             lines.Add(call + ";");
         }
 
-        draft.Before.Add("const " + contextType + " = @TypeOf(" + context + ");");
-        if (!item.Held)
+        draft.Before.Add("const " + contextType + " = " + types[0] + ";");
+        if (Boxed(item) && shape.Params[item.Context].Callback == item.Index)
         {
             draft.Before.Add("const " + held + " = struct { value: " + contextType + ", sized: u8 = 0 };");
             draft.Before.Add("var " + HeldLocal(name) + " = " + held + "{ .value = " + context + " };");
@@ -1043,7 +1050,7 @@ internal sealed partial class ZigEmitter
         List<string> function = Function("fn call(" + string.Join(", ", parameters) + ") callconv(.c) " + Raw(returned), lines);
         draft.Before.AddRange(function.Select(line => Indent + line));
         draft.Before.Add("};");
-        draft.Arguments.Add("&" + trampoline + ".call");
+        draft.Arguments.Add(replaced ? "if (" + context + " == null) null else &" + trampoline + ".call" : "&" + trampoline + ".call");
     }
 
     private List<string> CallbackResult(TypeId returned, string call, bool stored) =>

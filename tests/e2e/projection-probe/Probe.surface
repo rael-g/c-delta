@@ -20,6 +20,8 @@ class Api
   ColorsCount() -> Result<uint, StatusError>
   CounterNew(int start) -> Counter
   Default(int value, int factor) -> int
+  Defer([Stored] Watch watch) -> void
+  DeferRun(int value) -> int
   DepotLent() -> int
   DepotNative() -> IDepot
   DescSize(in Raw.pr_desc desc) -> int
@@ -27,7 +29,7 @@ class Api
   Dup() -> int
   Each(int count, EachVisit visit) -> int
   Fill(Span<byte> data) -> Span<byte>
-  ForEach(int count, IBody body, IDone done) -> void
+  ForEach(IAllocator allocator, int count, [Stored] Body body, [Stored] Done done) -> void
   GalleryDrive(IGallery gallery) -> int
   GalleryNative() -> IGallery
   GalleryUse(IGallery gallery) -> int
@@ -51,6 +53,7 @@ class Api
   LenderNative() -> ILender
   LenderRead(ILender lender) -> int
   List(ListSink sink) -> void
+  LogValue(int value) -> int
   LoggerDrive(ILogger logger) -> int
   LoggerNative() -> ILogger
   LoggerNativeSum() -> int
@@ -63,6 +66,8 @@ class Api
   Paint(ReadOnlySpan<Color> source, Span<Color> target) -> void
   PaletteSum(in Palette palette) -> int
   PegList() -> PegRefs
+  ForEach(this IPool self, IAllocator allocator, int count, [Stored] Body body, [Stored] Done done) -> void
+  Submit(this IPool self, IAllocator allocator, int job, [Stored] Done done) -> Result<Void, StatusError>
   PoolNative() -> IPool
   PrimesList(Span<int> primes) -> Span<int>
   PrimesListCount() -> uint
@@ -81,6 +86,7 @@ class Api
   RowWritable() -> RowRefs
   Say(Log log) -> void
   Scale(ReadOnlySpan<float> source, Span<float> target, float factor) -> void
+  SetLog(IAllocator allocator, [Stored] Watch watch) -> void
   ShapeDrive(IShape shape) -> int
   ShapeNative() -> IShape
   SheetSum(in Sheet sheet) -> int
@@ -101,7 +107,7 @@ class Api
   Step(int count, out int total) -> Result<Status, StatusError>
   Advance(this ref Stream self, int count) -> int
   StreamOpen(out Stream stream) -> void
-  Submit(int job, IDone done) -> Result<Void, StatusError>
+  Submit(IAllocator allocator, int job, [Stored] Done done) -> Result<Void, StatusError>
   TRead(in T source) -> int
   TellerNative() -> ITeller
   TextBytes(string bytes) -> nuint
@@ -128,10 +134,11 @@ class Api
   VisitVec(VisitVecVisit visit) -> void
   WatchClear(int slot) -> void
   WatchFire(int slot, int value) -> int
-  WatchSet(int slot, IWatch watch) -> void
   Weigh<T>(in T value, nuint size) -> int
 struct Badge
   Dispose() -> void
+delegate Body
+  Invoke(int item) -> void
 struct Box
   Close() -> Result<Void, StatusError>
   Dispose() -> void
@@ -148,6 +155,8 @@ enum Color
 struct Counter
   Dispose() -> void
   CounterNext() -> int
+delegate Done
+  Invoke(JobState state) -> void
 delegate EachVisit
   Invoke(int value) -> bool
 struct Grown
@@ -163,20 +172,18 @@ struct Hold
 struct Holder
   Shape -> IShape
   Tag -> int
+delegate Hook
+  Invoke(int value) -> void
 struct Hub
   HubEmit(int value) -> void
   Dispose() -> void
-  HubOn(IHook hook) -> void
-interface IBody
-  Invoke(int item) -> void
+  HubOn(IAllocator allocator, [Stored] Hook hook) -> void
 interface IDepot
   Label(out string label) -> void
   Take() -> Ticket
   Drop(Ticket ticket) -> void
   Mint() -> Result<Coin, StatusError>
   Melt(Coin coin) -> Result<Void, StatusError>
-interface IDone
-  Invoke(JobState state) -> void
 interface IGallery
   Sum(ReadOnlySpan<IVault> vaults) -> int
   Take() -> Badge
@@ -198,20 +205,15 @@ interface IGrower
   Hold(out Hold @out) -> void
   Make() -> Grown
   Held() -> Hold
-interface IHook
-  Invoke(int value) -> void
 interface ILender
   Lend(out byte* data) -> void
   Borrow(int id, out byte* data) -> Result<Void, StatusError>
 interface ILogger
   Write(int value) -> void
   Flush() -> int
-interface INode
-  Update(ref NodeCtx ctx, int dt) -> int
-  Finish() -> void
 interface IPool
-  Submit(int job, IDone done) -> Result<Void, StatusError>
-  ForEach(int count, IBody body, IDone done) -> void
+  Submit(int job, [Stored] Done done) -> Result<Void, StatusError>
+  ForEach(int count, [Stored] Body body, [Stored] Done done) -> void
 interface IShape
   Area() -> int
   Resize(int factor) -> Result<int, StatusError>
@@ -241,8 +243,6 @@ interface IVault
   Cells(int count) -> Span<Vec>
   Poke(ref byte data) -> void
   Peek(in byte data) -> int
-interface IWatch
-  Invoke(int value) -> int
 struct Item
   Access -> Access
   Any -> Raw.pr_any
@@ -273,10 +273,17 @@ struct Nest
   Pair -> Grown[2]
   Tail -> int
 struct Node
-  WithUser(INode value) -> Node
+  Node(IAllocator allocator)
+  Dispose() -> void
+  Finish -> NodeFinish
   Name -> CString
+  Update -> NodeUpdate
 struct NodeCtx
   Tick -> int
+delegate NodeFinish
+  Invoke() -> void
+delegate NodeUpdate
+  Invoke(ref NodeCtx ctx, int dt) -> int
 struct Palette
   Colors() -> ReadOnlySpan<Color>
   WithColors(ReadOnlySpan<Color> value) -> Palette
@@ -332,6 +339,8 @@ struct Vec
   Y -> float
 delegate VisitVecVisit
   Invoke(ref Vec vec) -> void
+delegate Watch
+  Invoke(int value) -> int
 skip pr_bits: layout
 skip pr_desc: raw pointer
 skip pr_dup_second: duplicate
@@ -345,8 +354,5 @@ skip pr_sink_native_context: raw pointer
 skip pr_sized_edit: ann.size
 skip pr_sized_total: ann.size
 skip pr_source: raw pointer
+skip pr_watch_set: ann.context
 no implementation pr_depot.label: text return
-no implementation pr_pool.submit: callback
-no implementation pr_pool.for_each: callback
-no implementation pr_teller.tell: callback
-no implementation pr_teller.hear: callback

@@ -222,6 +222,10 @@ void pr_hub_on(pr_hub* hub, pr_hook hook, void* user);
 void pr_hub_emit(pr_hub* hub, int32_t value);
 void pr_watch_set(int32_t slot, pr_watch watch, void* user);
 void pr_watch_clear(int32_t slot);
+void pr_defer(pr_watch watch, void* user, int32_t size);
+int32_t pr_defer_run(int32_t value);
+void pr_set_log(pr_watch watch, void* user);
+int32_t pr_log_value(int32_t value);
 int32_t pr_watch_fire(int32_t slot, int32_t value);
 
 typedef struct pr_palette {

@@ -167,13 +167,13 @@ public sealed class CallbackFormsTests
     }
 
     [Fact]
-    public void ASlotThatTakesACallbackIsCalledAndNoStructImplementsItsTable()
+    public void ASlotThatTakesACallbackIsImplemented()
     {
         ProjectionAnalysis analysis = _callbacks.Analyze(_callbacks.Import());
         TableShape pump = analysis.Tables[analysis.TableOf("cv_pump")];
         Assert.Equal(["start", "play"], pump.Slots.Select(slot => slot.Field));
-        Assert.All(pump.Slots, slot => Assert.Equal("callback", slot.ReverseRefusal));
-        Assert.False(pump.Implementable);
+        Assert.All(pump.Slots, slot => Assert.Empty(slot.ReverseRefusal));
+        Assert.True(pump.Implementable);
     }
 
     [Fact]
