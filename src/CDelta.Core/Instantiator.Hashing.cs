@@ -5,6 +5,7 @@ namespace CDelta.Core;
 
 public sealed partial class Instantiator
 {
+    private const string HashCodeMethod = "GetHashCode";
     private const ulong HashStart = 0xcbf29ce484222325;
     private const ulong BytePrime = 0x100000001b3;
     private const ulong FirstMixer = 0xff51afd7ed558ccd;
@@ -157,6 +158,11 @@ public sealed partial class Instantiator
 
         private OperandId Fields(PlaceId place, TypeId type, TypeNode node)
         {
+            if (owner.FindImpl(type, IrTypes.HashOverrideKey) is { } declared)
+            {
+                return CallOverride(declared, place);
+            }
+
             if (owner.FindEquatable(type) is not null)
             {
                 owner.Refuse(DiagnosticCode.CD5008, span);
@@ -172,6 +178,17 @@ public sealed partial class Instantiator
             }
 
             return hash;
+        }
+
+        private OperandId CallOverride((ImplDecl Impl, Dictionary<int, TypeId> Bindings) hashCode, PlaceId place)
+        {
+            FunctionId target = owner.ReachImplMethod(hashCode.Impl, hashCode.Bindings, HashCodeMethod);
+            TypeId receiver = Module.Params[Module.Functions[target.Index].Params.Start].Type;
+            bool mutable = !Module.Types[receiver.Index].Flags.HasFlag(TypeFlags.Const);
+            OperandId address = Emit(receiver, builder.Addr(place, mutable));
+            OperandId code = Emit(owner._builder.Primitive(TypeKind.I32), builder.CallDirect(target, [address]));
+            TypeId unsigned = owner._builder.Primitive(TypeKind.U32);
+            return Widen(Emit(unsigned, builder.Cast(CastKind.IntInt, ArithMode.Wrap, code, unsigned)));
         }
 
         private OperandId Elements(PlaceId place, TypeId element, int length)

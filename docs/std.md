@@ -143,9 +143,10 @@ each concrete type at instantiation ([compiler/ir.md](compiler/ir.md#places-oper
 `EqualityComparer<T>.Default.GetHashCode(obj)` is the hash of [the hashing rule](#hashing), which
 agrees with it: values equal by it hash the same. `EqualityComparer<T>` implements
 `IEqualityComparer<T>`, as in .NET, and is the comparer of `Dictionary<TKey, TValue>` and
-`HashSet<T>`. A type with its own `Equals` has no hash that agrees with it, since there is no
-`GetHashCode` to override, so hashing one, or a struct or optional that holds one, is `CD5008` at
-the instantiation that needs it; a table of such keys takes an `IEqualityComparer<T>`.
+`HashSet<T>`. A struct that overrides `GetHashCode()` is hashed by it, as in .NET. A type with its
+own `Equals` and no such override has no hash that agrees with it, so hashing one, or a struct or
+optional that holds one, is `CD5008` at the instantiation that needs it; a table of such keys takes
+an `IEqualityComparer<T>`.
 
 ### Error sets
 
@@ -1198,6 +1199,7 @@ its formatter receives the empty span.
 | `string`, a span of `byte`, a `char`, a `Rune` | the text itself, without quotes | |
 | enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
 | a record struct | `Name { Member = value, ... }` with the type's `Name` and its public fields and properties in declaration order, as C# writes a record; `Name { }` without any | |
+| a struct, record or not, that overrides `ToString()` | what it returns | |
 | another struct | the full name of its type, as C# writes a struct that does not override `ToString` | |
 | a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
 | a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
@@ -1256,7 +1258,8 @@ returns `(int)(uint)(h ^ (h >> 32))`:
 | an interface value, a delegate, a closure | `combine` of the address of the target and then of the function or table |
 | an optional | `combine(0)` when absent, `combine(1, h(value))` when present |
 | a `[Union]` value | `combine(0)` when it holds no member (D364), else `combine` of its tag, from 1 in declaration order, and `h(value)` |
-| a struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
+| a struct that overrides `GetHashCode()` | the `int` it returns, zero-extended from its 32 bits |
+| another struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
 
 `mix(x)` is
 `x ^= x >> 33; x *= 0xff51afd7ed558ccd; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; x ^= x >> 33`.

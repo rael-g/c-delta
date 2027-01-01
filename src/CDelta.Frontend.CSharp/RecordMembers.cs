@@ -34,6 +34,9 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
     public static bool IsPositional(IPropertySymbol property) =>
         property.DeclaringSyntaxReferences is [{ } reference, ..] && reference.GetSyntax() is ParameterSyntax;
 
+    public static IMethodSymbol? DeclaredOverride(INamedTypeSymbol type, string name) =>
+        type.GetMembers(name).OfType<IMethodSymbol>().FirstOrDefault(method => method is { IsOverride: true, IsImplicitlyDeclared: false, Parameters.Length: 0 });
+
     public bool Owns(FunctionId function) => _texts.ContainsKey(function);
 
     public Body? Lower(FunctionId function, IMethodSymbol member)
@@ -166,6 +169,14 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
             builder.CallStatement(builder.CallDirect(callee, arguments, typeArguments), span);
         }
 
+        if (DeclaredOverride(type, WellKnownMemberNames.ObjectToString) is { } declared)
+        {
+            OperandId text = CallOnSelf(builder, self, declared, span);
+            Call(member, [IrTyper.OfOperand(module, builder.Body, text)], "", text);
+            builder.Return(OperandId.None, span);
+            return body;
+        }
+
         List<ISymbol> shownMembers = [.. type.GetMembers().Where(IsShown)];
         for (int i = 0; i < shownMembers.Count; i++)
         {
@@ -179,6 +190,19 @@ internal sealed class RecordMembers(CSharpFrontend frontend)
         Call(literal, [], shownMembers.Count == 0 ? type.Name + " { }" : " }", null);
         builder.Return(OperandId.None, span);
         return body;
+    }
+
+    private OperandId CallOnSelf(FunctionBuilder builder, LocalId self, IMethodSymbol method, SourceSpan span)
+    {
+        Module module = frontend.Module;
+        Location location = method.Locations.FirstOrDefault() ?? Location.None;
+        FunctionId callee = frontend.Declare(method);
+        TypeId receiver = module.Params[module.Functions[callee.Index].Params.Start].Type;
+        bool mutable = !module.Types[receiver.Index].Flags.HasFlag(TypeFlags.Const);
+        OperandId address = Temporary(builder, receiver, builder.Addr(builder.DerefPlace(self), mutable), span);
+        List<TypeId> typeArguments = [.. TypeMapper.AllTypeParameters(method.ContainingType).Select(parameter => frontend.Types.Map(parameter, location))];
+        TypeId result = frontend.Types.Map(method.ReturnType, location);
+        return Temporary(builder, result, builder.CallDirect(callee, [address], typeArguments), span);
     }
 
     private static bool IsShown(ISymbol member) => member switch

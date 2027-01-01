@@ -1,0 +1,8 @@
+struct Money
+{
+    public override bool Equals(object obj) => false;
+
+    public override int GetHashCode() => 0;
+
+    public bool IsNull() => Equals(null);
+}

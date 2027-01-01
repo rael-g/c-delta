@@ -1197,9 +1197,15 @@ public sealed partial class CSharpFrontend : IBodyProvider
             ? Module.TypeList([.. TypeMapper.AllTypeArguments(type).Select(argument => _types.Map(argument, location).Index)])
             : TypeListId.None;
         DeclareParameterlessConstructor(type);
-        if (RecordMembers.IsRecordStruct(type) && type.Locations.Any(found => found.IsInSource))
+        if (type.Locations.Any(found => found.IsInSource)
+            && (RecordMembers.IsRecordStruct(type) || RecordMembers.DeclaredOverride(type, WellKnownMemberNames.ObjectToString) is not null))
         {
             Records.DeclareText(type, concrete, typeArgs);
+        }
+
+        if (RecordMembers.DeclaredOverride(type, WellKnownMemberNames.ObjectGetHashCode) is { } hashCode)
+        {
+            DeclareHashOverride(concrete, KeyFor(type), hashCode, typeArgs);
         }
 
         foreach (INamedTypeSymbol contract in type.AllInterfaces)
@@ -1229,6 +1235,21 @@ public sealed partial class CSharpFrontend : IBodyProvider
             string key = KeyFor(type) + ":" + IrPrinter.TypeText(Module, interfaceType);
             Builder.DeclareImpl(key, concrete, interfaceType, methods);
         }
+    }
+
+    private void DeclareHashOverride(TypeId concrete, string typeKey, IMethodSymbol hashCode, TypeListId typeArgs)
+    {
+        if (!Module.InterfacesByKey.TryGetValue(IrTypes.HashOverrideKey, out InterfaceId contract))
+        {
+            contract = Builder.DeclareInterface(IrTypes.HashOverrideKey, IrTypes.HashOverrideKey, SourceSpan.None, ["T"]);
+        }
+
+        TypeId interfaceType = Builder.InterfaceType(contract, [concrete]);
+        Builder.DeclareImpl(
+            typeKey + ":" + IrPrinter.TypeText(Module, interfaceType),
+            concrete,
+            interfaceType,
+            [new ImplMethod(Module.Intern(hashCode.Name), Declare(hashCode), typeArgs)]);
     }
 
     private static ISymbol? ImplementationOf(INamedTypeSymbol type, IMethodSymbol member)

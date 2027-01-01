@@ -51,7 +51,9 @@ public sealed partial class Instantiator
         return id;
     }
 
-    private (ImplDecl Impl, Dictionary<int, TypeId> Bindings)? FindEquatable(TypeId type)
+    private (ImplDecl Impl, Dictionary<int, TypeId> Bindings)? FindEquatable(TypeId type) => FindImpl(type, EquatableKey);
+
+    private (ImplDecl Impl, Dictionary<int, TypeId> Bindings)? FindImpl(TypeId type, string contractKey)
     {
         if (_destination.Types[type.Index].Kind != TypeKind.Struct)
         {
@@ -62,7 +64,7 @@ public sealed partial class Instantiator
         foreach (ImplDecl impl in _source.Impls)
         {
             TypeNode contract = _source.Types[impl.Interface.Index];
-            if (_source.Text(_source.Interfaces[contract.A].Key) != EquatableKey || IsGenerated(impl))
+            if (_source.Text(_source.Interfaces[contract.A].Key) != contractKey || IsGenerated(impl))
             {
                 continue;
             }
