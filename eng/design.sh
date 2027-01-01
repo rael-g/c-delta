@@ -214,6 +214,9 @@ def without_generics(text):
 for line in public_api:
     declaration = without_generics(re.sub(r" = -?\d+$", "", line))
     declaration = re.sub(r"\.extension\([^)]*\)", "", declaration)
+    conversion = re.search(r"(\w+)\.(?:implicit|explicit) operator (?:checked )?(?:[\w.]*\.)?(\w+)\(", declaration)
+    if conversion:
+        api_members.add(f"{conversion.group(1)}.{conversion.group(2)}")
     named = re.search(r"([\w.]+)\([^()]*\)\s*(?:where .*)?$", declaration)
     declaration = named.group(1) if named else declaration.split(" ")[-1]
     parts = declaration.split(".")

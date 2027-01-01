@@ -9,6 +9,7 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 public partial struct Instantiator<TProvider>
 {
+    private const string HashCodeMethod = "GetHashCode";
     private const ulong HashStart = 0xcbf29ce484222325;
     private const ulong BytePrime = 0x100000001b3;
     private const ulong FirstMixer = 0xff51afd7ed558ccd;
@@ -263,6 +264,11 @@ public partial struct Instantiator<TProvider>
         TypeId type,
         TypeNode node)
     {
+        if (FindImpl(type, IrTypes.HashOverrideKey) is { } declared)
+        {
+            return CallHashOverride(ref builder, declared, place);
+        }
+
         if (FindEquatable(type).HasValue)
         {
             Refuse(DiagnosticCode.CD5008, span);
@@ -284,6 +290,24 @@ public partial struct Instantiator<TProvider>
         }
 
         return hash;
+    }
+
+    private OperandId CallHashOverride(
+        ref FunctionBuilder builder, FoundImpl hashCode, PlaceId place)
+    {
+        FunctionId target = ReachImplMethod(hashCode.Impl, hashCode.Bindings, HashCodeMethod);
+        TypeId receiver = _destination.Params[
+            _destination.Functions[target.Index].Params.Start].Type;
+        bool mutable =
+            (_destination.Types[receiver.Index].Flags & TypeFlags.Const) == 0;
+        OperandId address = Emit(ref builder, receiver, builder.Addr(place, mutable));
+        Span<OperandId> arguments = [address];
+        RvalueId call = builder.CallDirect(ref _destination, target, arguments);
+        OperandId code = Emit(ref builder, _destination.Primitive(TypeKind.I32), call);
+        TypeId unsigned = _destination.Primitive(TypeKind.U32);
+        OperandId bits = Emit(
+            ref builder, unsigned, builder.Cast(CastKind.IntInt, ArithMode.Wrap, code, unsigned));
+        return Widen(ref builder, bits);
     }
 
     private OperandId HashElements(

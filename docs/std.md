@@ -143,9 +143,10 @@ each concrete type at instantiation ([compiler/ir.md](compiler/ir.md#places-oper
 `EqualityComparer<T>.Default.GetHashCode(obj)` is the hash of [the hashing rule](#hashing), which
 agrees with it: values equal by it hash the same. `EqualityComparer<T>` implements
 `IEqualityComparer<T>`, as in .NET, and is the comparer of `Dictionary<TKey, TValue>` and
-`HashSet<T>`. A type with its own `Equals` has no hash that agrees with it, since there is no
-`GetHashCode` to override, so hashing one, or a struct or optional that holds one, is `CD5008` at
-the instantiation that needs it; a table of such keys takes an `IEqualityComparer<T>`.
+`HashSet<T>`. A struct that overrides `GetHashCode()` is hashed by it, as in .NET. A type with its
+own `Equals` and no such override has no hash that agrees with it, so hashing one, or a struct or
+optional that holds one, is `CD5008` at the instantiation that needs it; a table of such keys takes
+an `IEqualityComparer<T>`.
 
 ### Error sets
 
@@ -449,7 +450,7 @@ public struct Dictionary<TKey, TValue, TComparer> : IDisposable
 {
     public Dictionary(IAllocator allocator, TComparer comparer);
     public int Count { get; }
-    public TValue this[TKey key];
+    public TValue this[TKey key] { get; [AllocationPanic] set; }
     [AllocationPanic] public Result<Void, CollectionError> Add(TKey key, TValue value);
     [AllocationPanic] public bool TryAdd(TKey key, TValue value);
     [AllocationPanic] public ref TValue GetValueRefOrAddDefault(TKey key, out bool exists);
@@ -496,7 +497,7 @@ public struct HashSet<T, TComparer> : IDisposable where TComparer : IEqualityCom
 
 public struct EventHandlers<TDelegate> : IDisposable where TDelegate : Delegate
 {
-    public EventHandlers(IAllocator allocator);
+    [AllocationPanic] public EventHandlers(IAllocator allocator);
     public static implicit operator TDelegate(EventHandlers<TDelegate> handlers);
     public void Dispose();
 }
@@ -515,9 +516,9 @@ or `OutOfMemory`, and `TrimExcess` shrinks through
 present, as `Add` is. `AsSpan()`, which .NET has as `CollectionsMarshal.AsSpan`, gives the items in
 use and is valid until the next call that adds or removes.
 
-The indexer of a `Dictionary` gives the value of a key and its absence is illegal behavior;
-`GetValueRefOrNullRef` and `GetValueRefOrAddDefault` keep the names of .NET's `CollectionsMarshal`,
-and `dict.GetValueRefOrAddDefault(key, out _) = value` inserts or replaces. A `Dictionary` and a
+The indexer of a `Dictionary` gives the value of a key, whose absence is illegal behavior, and
+setting it inserts or replaces, as in .NET. `GetValueRefOrNullRef` and `GetValueRefOrAddDefault`
+keep the names of .NET's `CollectionsMarshal`. A `Dictionary` and a
 `HashSet` enumerate in the order of insertion, and `Remove` moves the last entry into the place of
 the one it removes, so the order is the same on every run and every target. Adding, removing or
 clearing while an enumerator is in use is illegal behavior, found in safe modes by a count the
@@ -1198,13 +1199,13 @@ its formatter receives the empty span.
 | `string`, a span of `byte`, a `char`, a `Rune` | the text itself, without quotes | |
 | enums | the member name, or the number when no member matches; a `[Flags]` enum the names of its set members in declaration order joined by `, `, or the number when bits remain | `D` |
 | a record struct | `Name { Member = value, ... }` with the type's `Name` and its public fields and properties in declaration order, as C# writes a record; `Name { }` without any | |
+| a struct, record or not, that overrides `ToString()` | what it returns | |
 | another struct | the full name of its type, as C# writes a struct that does not override `ToString` | |
 | a tuple | `(value, ...)`, as .NET writes a `ValueTuple` | |
 | a `[Union]` value | the text of the struct it holds, or nothing when it holds none | |
 | an optional | the text of its value, or nothing when it is absent, as .NET writes a null `Nullable<T>` | |
 | a span of another element, an inline array, a fixed buffer | `[value, ...]`, the elements as a collection expression lists them, `[]` when empty | |
-| a pointer | `0x` and the address in lowercase hexadecimal, as many digits as the pointer has nibbles | |
-| a `Result`, an error, an interface value, a delegate, a closure, a function pointer | `CD4004`: a result is handled before it is written, an error by its `Name`, and a value with identity has no text but its address, which a cast to a pointer writes | |
+| a `Result`, an error, an interface value, a delegate, a closure, a function pointer | `CD4004`: a result is handled before it is written, an error by its `Name`, and a value with identity has no text | |
 
 A float without specifier is written as .NET's invariant culture writes it: the shortest digits that
 parse back to the same value, in positional notation when the decimal exponent of its first digit is
@@ -1257,7 +1258,8 @@ returns `(int)(uint)(h ^ (h >> 32))`:
 | an interface value, a delegate, a closure | `combine` of the address of the target and then of the function or table |
 | an optional | `combine(0)` when absent, `combine(1, h(value))` when present |
 | a `[Union]` value | `combine(0)` when it holds no member (D364), else `combine` of its tag, from 1 in declaration order, and `h(value)` |
-| a struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
+| a struct that overrides `GetHashCode()` | the `int` it returns, zero-extended from its 32 bits |
+| another struct, a tuple, an inline array, a fixed buffer | `combine` of `h` of each field in declaration order, or of each element |
 
 `mix(x)` is
 `x ^= x >> 33; x *= 0xff51afd7ed558ccd; x ^= x >> 33; x *= 0xc4ceb9fe1a85ec53; x ^= x >> 33`.

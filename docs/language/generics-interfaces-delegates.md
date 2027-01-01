@@ -42,7 +42,7 @@ call through a constraint is resolved statically.
 
 An interface is a contract: method signatures, static abstract members, and optionally default
 method bodies. Interfaces may extend other interfaces. They declare properties, indexers and static abstract
-operators as in C# (D379, D392), and no events (`CD1006`).
+operators as in C# (D379, D392), and events ([below](#events)).
 
 A struct implements an interface by listing it, as in C#. There are three ways to use one.
 

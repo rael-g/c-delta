@@ -8,6 +8,8 @@ namespace CDelta.Frontend.CSharp.Rules.Checks;
 
 internal sealed class CharRule : SubsetRule
 {
+    private const string RecordSupportPath = "<record-support>";
+
     public override DiagnosticCode Code => DiagnosticCode.CD1031;
 
     public override void Register(AnalysisContext context) =>
@@ -23,7 +25,7 @@ internal sealed class CharRule : SubsetRule
                     DelegateDeclarationSyntax delegateDeclaration => delegateDeclaration.ReturnType,
                     _ => null,
                 };
-                if (type is null || type.IsVar && node.Node is ParameterSyntax)
+                if (type is null || type.IsVar && node.Node is ParameterSyntax || node.Node.SyntaxTree.FilePath == RecordSupportPath)
                 {
                     return;
                 }

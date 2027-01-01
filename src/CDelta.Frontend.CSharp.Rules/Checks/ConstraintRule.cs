@@ -31,6 +31,7 @@ internal sealed class ConstraintRule : SubsetRule
         ClassOrStructConstraintSyntax { RawKind: (int)SyntaxKind.ClassConstraint } => true,
         TypeConstraintSyntax { Type: IdentifierNameSyntax { Identifier.ValueText: NotNull } } => true,
         TypeConstraintSyntax type => model.GetTypeInfo(type.Type).Type is { TypeKind: Microsoft.CodeAnalysis.TypeKind.Class } bound
+            && bound.SpecialType != SpecialType.System_Delegate
             && !(bound.SpecialType == SpecialType.System_Enum && HasStructConstraint((TypeParameterConstraintClauseSyntax)type.Parent!)),
         _ => false,
     };

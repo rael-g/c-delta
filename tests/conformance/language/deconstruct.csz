@@ -1,0 +1,102 @@
+using Std;
+using System;
+
+struct Meters
+{
+    public int Value;
+    public static implicit operator Meters(int value) => new Meters { Value = value };
+}
+
+struct Pair
+{
+    public int A;
+    public int B;
+
+    public void Deconstruct(out int a, out int b)
+    {
+        a = A * 10;
+        b = B * 10;
+    }
+}
+
+struct Box<T>
+{
+    public T First;
+    public T Second;
+
+    public readonly void Deconstruct(out T first, out T second)
+    {
+        first = First;
+        second = Second;
+    }
+}
+
+struct Triple
+{
+    public int V;
+}
+
+static class TripleExtensions
+{
+    public static void Deconstruct(this Triple t, out int a, out int b, out int c)
+    {
+        a = t.V;
+        b = t.V + 1;
+        c = t.V + 2;
+    }
+}
+
+record struct Swapped(int X, int Y)
+{
+    public void Deconstruct(out int x, out int y)
+    {
+        x = Y;
+        y = X;
+    }
+}
+
+static class Program
+{
+    static unsafe int Main()
+    {
+        var p = new Pair { A = 1, B = 2 };
+        var (x, y) = p;
+        (int u, _) = p;
+        Console.WriteLine($"{x} {y} {u}");
+
+        var (q, r, s) = new Triple { V = 7 };
+        var box = new Box<int> { First = 1, Second = 2 };
+        var (first, second) = box;
+        Console.WriteLine($"{q} {r} {s} {first} {second}");
+
+        var (left, right) = new Swapped(1, 2);
+        Console.WriteLine($"{left} {right}");
+
+        (Meters m, int n) = p;
+        Console.WriteLine($"{m.Value} {n}");
+
+        Console.WriteLine($"{(p is (10, 20) ? 1 : 0)} {(box is (1, var other) ? other : 0)}");
+        string shape = p switch
+        {
+            (10, > 100) => "tall",
+            (10, _) => "ten",
+            _ => "other",
+        };
+        Console.WriteLine(shape);
+
+        Pair* pairsMemory = stackalloc Pair[2];
+        var pairs = new Span<Pair>(pairsMemory, 2);
+        pairs[0] = p;
+        pairs[1] = new Pair { A = 3, B = 4 };
+        foreach (var (a, b) in pairs)
+        {
+            Console.Write($"{a}:{b} ");
+        }
+
+        Console.WriteLine();
+        (int, int) copied;
+        copied = ((x, y) = p);
+        Console.WriteLine($"{copied.Item1} {copied.Item2}");
+        return 0;
+    }
+}

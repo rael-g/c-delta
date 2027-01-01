@@ -31,6 +31,8 @@ public static class IrTypes
 
     public const string ComptimeQuotaArgument = "branches";
 
+    public const string HashOverrideKey = "CDelta.HashOverride`1";
+
     public static bool PanicsOnAllocation(Module module, FunctionDecl function) => IsMarked(module, function, AllocationPanicAttribute);
 
     public static bool ReportsCompileErrorsAtCaller(Module module, FunctionDecl function) => IsMarked(module, function, CompileErrorAtCallerAttribute);

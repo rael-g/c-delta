@@ -1,0 +1,142 @@
+using System;
+using System.Runtime.InteropServices;
+using Std;
+
+internal struct Button
+{
+    public event Action<int> Clicked;
+    public event Func<int, int> Asked;
+    public static event Action Reset;
+
+    public Button(EventHandlers<Action<int>> clicked, EventHandlers<Func<int, int>> asked)
+    {
+        Clicked = clicked;
+        Asked = asked;
+    }
+
+    public void Press(int value) => Clicked?.Invoke(value);
+
+    public int Ask(int value) => Asked(value);
+
+    public void Release() => Clicked.Dispose();
+
+    public void ReleaseAsked() => Asked.Dispose();
+
+    public static void Listen(EventHandlers<Action> handlers) => Reset = handlers;
+
+    public static void Fire() => Reset();
+
+    public static void Forget() => Reset.Dispose();
+}
+
+internal struct Ring
+{
+    private Action<int> _other;
+
+    public event Action<int> Rung
+    {
+        add
+        {
+            Console.WriteLine("adding");
+            _other = value;
+        }
+        remove
+        {
+            Console.WriteLine("removing");
+            _other = null;
+        }
+    }
+
+    public void Strike() => _other?.Invoke(7);
+}
+
+internal struct Bell
+{
+    public event Action Rung = Program.Chime;
+
+    public Bell()
+    {
+    }
+
+    public void Ring() => Rung();
+}
+
+internal static class Program
+{
+    private static int Twice(int value) => value * 2;
+
+    private static int Next(int value) => value + 1;
+
+    private static void First(int value) => Console.WriteLine($"{100 + value}");
+
+    private static void Second(int value) => Console.WriteLine($"{200 + value}");
+
+    private static Button Shared;
+
+    private static void Again(int value)
+    {
+        Console.WriteLine($"{300 + value}");
+        Shared.Clicked -= Again;
+        Shared.Clicked += Second;
+    }
+
+    private static void Sound() => Console.WriteLine("bell");
+
+    public static void Chime() => Console.WriteLine("initial");
+
+    private static void Main()
+    {
+        var bell = new Bell();
+        bell.Ring();
+        IAllocator allocator = Heap.C;
+        var button = new Button(new EventHandlers<Action<int>>(allocator), new EventHandlers<Func<int, int>>(allocator));
+        button.Press(0);
+        button.Clicked += First;
+        button.Clicked += Second;
+        button.Clicked += First;
+        button.Press(1);
+        button.Clicked -= First;
+        button.Press(2);
+        button.Clicked -= First;
+        button.Clicked -= First;
+        button.Press(3);
+        Console.WriteLine($"{button.Ask(5)}");
+        button.Asked += Twice;
+        button.Asked += Next;
+        Console.WriteLine($"{button.Ask(5)}");
+        button.Release();
+        button.ReleaseAsked();
+
+        Shared = new Button(new EventHandlers<Action<int>>(allocator), new EventHandlers<Func<int, int>>(allocator));
+        Shared.Clicked += Again;
+        Shared.Clicked += First;
+        Shared.Press(4);
+        Shared.Press(5);
+        Shared.Release();
+        Shared.ReleaseAsked();
+
+        Button.Listen(new EventHandlers<Action>(allocator));
+        Button.Reset += Sound;
+        Button.Reset += static () => Console.WriteLine("lambda");
+        Button.Fire();
+        Button.Forget();
+
+        var ring = new Ring();
+        ring.Rung += First;
+        ring.Strike();
+        ring.Rung -= First;
+        ring.Strike();
+
+        Action<int> plain = First;
+        plain.Dispose();
+        using (var handlers = new EventHandlers<Action<int>>(allocator))
+        {
+            Action<int> all = handlers;
+            all(9);
+        }
+
+        using Action<int> owned = new EventHandlers<Action<int>>(allocator);
+        owned(10);
+        Console.WriteLine("done");
+    }
+}

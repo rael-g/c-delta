@@ -52,7 +52,7 @@ properties, indexers, operators and conversions, are kept as in C# (D379, D392).
 
 | Feature | Status |
 |---|---|
-| `struct`, `readonly struct`, `ref struct`, `record struct`, `readonly record struct` | Kept; a record struct generates its constructor, properties, equality, hash, `with`, `Deconstruct` and text as in C# (D385) |
+| `struct`, `readonly struct`, `ref struct`, `record struct`, `readonly record struct` | Kept; a record struct generates its constructor, properties, equality, hash, `with`, `Deconstruct` and text as in C# (D385). A declared `PrintMembers(System.Text.StringBuilder)` replaces the generated one; that builder exists only for it and takes `Append` of a `string`, a `char` or a value. Beside `using Std;` the name `StringBuilder` is `Std.StringBuilder`, except in a package declaring a `PrintMembers`, which writes `System.Text.StringBuilder` in full |
 | `static class` | Kept: a module of functions and globals, never instantiated |
 | Other `class` declarations | Removed. `CD1001` |
 | Classes deriving from `System.Attribute` | Kept: they exist only as compile-time metadata |
@@ -103,7 +103,8 @@ properties, indexers, operators and conversions, are kept as in C# (D379, D392).
 | Explicit conversion operators, and their `checked` forms | Kept: a cast is written at every use |
 | Implicit conversion operators; operators `true`, `false`, `++`, `--`; compound assignment operators | Kept (D392) |
 | `Deconstruct` methods | Kept (D392) |
-| `abstract`, `virtual`, `override`, `sealed`, `protected`, `base`, `new` as a modifier | Removed. `CD1003` |
+| `override` of `ToString()`, `Equals(object)` and `GetHashCode()` on a struct | Kept: text and hashing use them, and one declared in a record struct replaces the generated one. `Equals(object)` is never called, since a call boxes (`CD1017`), so its body may test its `object` |
+| `abstract`, `virtual`, `sealed`, `protected`, `base`, `new` as a modifier, and any other `override` | Removed. `CD1003` |
 | `public`, `internal`, `private` on types and methods, `file` | Kept: visibility, see [modules-build.md](modules-build.md) |
 | `extern` methods | Kept: C functions, see [c-interop.md](c-interop.md) |
 | `partial` methods with implementations | Kept |
@@ -197,4 +198,4 @@ other site.
 | CS0626 | An `extern` method without `DllImport` is the normal form of an imported C function |
 | CS8524 | Unnamed enum values are handled by `CD2001` according to whether the enum is exhaustive |
 | CS8509 | A switch expression that does not handle every value is `CD2001`, which also accepts a `[Union]` value that covers every member |
-| CS0660, CS0661 | A type declaring `==` and `!=` has no `Equals` or `GetHashCode` to override; there is no object model |
+| CS0660, CS0661 | A type declaring `==` and `!=` need not override `Equals(object)` or `GetHashCode`; there is no object model |

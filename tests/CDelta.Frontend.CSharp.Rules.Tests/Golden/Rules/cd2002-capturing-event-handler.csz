@@ -1,0 +1,15 @@
+using System;
+
+struct Button
+{
+    public event Action Clicked;
+
+    public void Listen(int seen)
+    {
+        Clicked += () => Use(seen);
+        Clicked += static () => { };
+        Clicked -= () => Use(seen);
+    }
+
+    private static void Use(int value) { }
+}

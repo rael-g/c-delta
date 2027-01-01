@@ -179,14 +179,9 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             fields.Add(new FieldDecl(module.Intern(CTables.PrefixField), carried.Form == CTableForm.Object ? builder.Pointer(table, TypeFlags.None) : table, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset));
         }
 
-        foreach (IFieldSymbol field in type.GetMembers().OfType<IFieldSymbol>())
+        foreach (ISymbol member in StoredMembers(type))
         {
-            if (!IsStored(field))
-            {
-                continue;
-            }
-
-            fields.Add(FieldOf(type, field, layout));
+            fields.Add(member is IFieldSymbol field ? FieldOf(type, field, layout) : EventField((IEventSymbol)member));
         }
 
         foreach (IParameterSymbol captured in Primary.Captured(type))
@@ -389,7 +384,14 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
     public static bool HasDefaultBody(IMethodSymbol method) => !method.IsStatic && !method.IsAbstract;
 
     public static bool IsContractMember(IMethodSymbol member) =>
-        member.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.PropertySet or MethodKind.UserDefinedOperator;
+        member.MethodKind is MethodKind.Ordinary or MethodKind.PropertyGet or MethodKind.PropertySet or MethodKind.UserDefinedOperator
+            or MethodKind.EventAdd or MethodKind.EventRemove;
+
+    private static IEnumerable<ISymbol> StoredMembers(INamedTypeSymbol type) =>
+        type.GetMembers().Where(member => member is IFieldSymbol field ? IsStored(field) : member is IEventSymbol { IsStatic: false } declared && Events.IsFieldLike(declared));
+
+    private FieldDecl EventField(IEventSymbol declared) =>
+        new(builder.Module.Intern(declared.Name), Map(declared.Type, declared.Locations[0]), IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset);
 
     private static bool IsStored(IFieldSymbol field) =>
         !field.IsStatic && !field.IsConst && (!field.IsImplicitlyDeclared || field.AssociatedSymbol is IPropertySymbol);
@@ -630,7 +632,7 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
         }
 
         int declared = CTables.PrefixOf(type) is null ? 0 : 1;
-        declared += type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>().Count(IsStored);
+        declared += StoredMembers(type.OriginalDefinition).Count();
         return declared + position;
     }
 
@@ -675,15 +677,17 @@ internal sealed partial class TypeMapper(ModuleBuilder builder, Func<Location, S
             throw new InvalidOperationException("a field is not an element of its tuple");
         }
 
-        int index = CTables.PrefixOf(type) is null ? 0 : 1;
-        foreach (IFieldSymbol candidate in type.OriginalDefinition.GetMembers().OfType<IFieldSymbol>())
-        {
-            if (!IsStored(candidate))
-            {
-                continue;
-            }
+        return StoredIndex(type, field.OriginalDefinition);
+    }
 
-            if (SymbolEqualityComparer.Default.Equals(candidate, field.OriginalDefinition))
+    public int EventFieldIndex(INamedTypeSymbol type, IEventSymbol declared) => StoredIndex(type, declared.OriginalDefinition);
+
+    private static int StoredIndex(INamedTypeSymbol type, ISymbol member)
+    {
+        int index = CTables.PrefixOf(type) is null ? 0 : 1;
+        foreach (ISymbol candidate in StoredMembers(type.OriginalDefinition))
+        {
+            if (SymbolEqualityComparer.Default.Equals(candidate, member))
             {
                 return index;
             }

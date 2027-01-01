@@ -1,0 +1,27 @@
+using System;
+using System.Text;
+using Std;
+
+internal record struct Point(int X, int Y)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("at ").Append(X).Append(',');
+        builder.Append(Y);
+        return true;
+    }
+}
+
+internal record struct Empty(int Hidden)
+{
+    private bool PrintMembers(System.Text.StringBuilder builder) => false;
+}
+
+internal static class Program
+{
+    private static void Main()
+    {
+        Console.WriteLine($"{new Point(1, 2)}");
+        Console.WriteLine($"{new Empty(1)}");
+    }
+}

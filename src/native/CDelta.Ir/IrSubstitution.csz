@@ -43,7 +43,7 @@ public static class IrSubstitution
                 }
 
                 return module.Type(node with { B = module.TypeList(substituted).Index + 1 });
-            case TypeKind.Fn:
+            case TypeKind.Fn or TypeKind.Closure:
                 SigNode sig = module.Sigs[node.A];
                 ReadOnlySpan<int> items = module.TypeLists[sig.Params.Index];
                 Span<int> mapped = new int[items.Length];

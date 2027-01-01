@@ -1,0 +1,15 @@
+struct Money
+{
+    public int Cents;
+
+    public override string ToString() => "money";
+
+    public override int GetHashCode() => Cents;
+
+    public override bool Equals(object obj) => obj is Money other && other.Cents == Cents;
+}
+
+record struct Tag(int Id)
+{
+    public override string ToString() => "tag";
+}

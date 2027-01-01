@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\corelib\CDelta.Corelib.csproj" />
     <Compile Include="**\*.csz" />
+    <Compile Include="..\record-support\StringBuilder.csz" Link="RecordSupport\StringBuilder.csz" CDeltaGenerated="true" />
     <CSource Include="Crypto\**\*.c" />
     <Compile Include="..\..\sdk\CDelta.Sdk\Sdk\GlobalUsings.cs" Link="GlobalUsings.cs" CDeltaGenerated="true" />
   </ItemGroup>

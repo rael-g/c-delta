@@ -20,6 +20,9 @@ internal sealed class InheritanceRule : SubsetRule
 
     public override DiagnosticCode Code => DiagnosticCode.CD1003;
 
+    private static bool IsStructMethod(SyntaxNode node) =>
+        node is MethodDeclarationSyntax { Parent: StructDeclarationSyntax or RecordDeclarationSyntax { RawKind: (int)SyntaxKind.RecordStructDeclaration } };
+
     public override void Register(AnalysisContext context)
     {
         context.RegisterSyntaxNodeAction(node => Report(node, node.Node), SyntaxKind.BaseExpression);
@@ -29,7 +32,7 @@ internal sealed class InheritanceRule : SubsetRule
                 bool inInterface = node.Node.Parent is InterfaceDeclarationSyntax;
                 foreach (SyntaxToken modifier in Syntax.ModifiersOf(node.Node))
                 {
-                    if (!_forbidden.Contains(modifier.Kind()))
+                    if (!_forbidden.Contains(modifier.Kind()) || modifier.IsKind(SyntaxKind.OverrideKeyword) && IsStructMethod(node.Node))
                     {
                         continue;
                     }

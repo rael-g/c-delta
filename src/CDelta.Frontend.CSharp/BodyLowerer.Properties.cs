@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using CDelta.Frontend.CSharp.Rules;
 using CDelta.Ir;
 using Microsoft.CodeAnalysis;
@@ -35,9 +36,13 @@ internal sealed partial class BodyLowerer
             case IFlowCaptureReferenceOperation reference when _targetCaptures.TryGetValue((_cfg, reference.Id), out Target captured):
                 return captured;
             case IPropertyReferenceOperation handled when IsHandleAccessor(handled):
-                return new Target(default, handled, HandleValue(handled.Instance!), null, []);
+                PlaceId handle = HandleValue(handled.Instance!);
+                HoldArguments(handled);
+                return new Target(default, handled, handle, null, []);
             case IPropertyReferenceOperation { Property.SetMethod: { } setter } property when IsAccessorTarget(property):
-                return new Target(default, property, Pin(property.Instance, setter), null, []);
+                PlaceId? receiver = Pin(property.Instance, setter);
+                HoldArguments(property);
+                return new Target(default, property, receiver, null, []);
             case IPropertyReferenceOperation property when IsAccessorTarget(property):
                 IFieldSymbol storage = TypeMapper.BackingFieldOf(property.Property)!;
                 int index = frontend.Types.FieldIndex(property.Property.ContainingType, storage);
@@ -53,6 +58,21 @@ internal sealed partial class BodyLowerer
         int mark = _checked.Count;
         PlaceId found = place();
         return new Target(found, null, null, null, [.. _checked.Skip(mark)]);
+    }
+
+    private void HoldArguments(IPropertyReferenceOperation property)
+    {
+        foreach (IArgumentOperation argument in property.Arguments)
+        {
+            if (argument.Parameter is not { RefKind: RefKind.None })
+            {
+                continue;
+            }
+
+            _held.Remove(argument.Value);
+            SourceSpan span = SpanOf(argument.Value);
+            _held[argument.Value] = _f.LocalPlace(Spill(Snapshot(LowerValue(argument.Value), span), span));
+        }
     }
 
     private PlaceId? Pin(IOperation? instance, IMethodSymbol setter)
@@ -75,10 +95,12 @@ internal sealed partial class BodyLowerer
         return _f.DerefPlace(Spill(Emit(pointer, _f.Addr(place, mutable), span), span));
     }
 
-    private OperandId? CallAccessor(IPropertyReferenceOperation property, IMethodSymbol accessor, OperandId? assigned, PlaceId? receiver)
+    private OperandId? CallAccessor(IPropertyReferenceOperation property, IMethodSymbol accessor, OperandId? assigned, PlaceId? receiver) =>
+        CallAccessor(property, property.Instance, property.Arguments, accessor, assigned, receiver);
+
+    private OperandId? CallAccessor(IOperation member, IOperation? instance, ImmutableArray<IArgumentOperation> arguments, IMethodSymbol accessor, OperandId? assigned, PlaceId? receiver)
     {
-        IOperation? instance = property.Instance;
-        SourceSpan span = SpanOf(property);
+        SourceSpan span = SpanOf(member);
         if (instance is not null && receiver is { } pinned)
         {
             _held[instance] = pinned;
@@ -86,23 +108,23 @@ internal sealed partial class BodyLowerer
 
         try
         {
-            if (ConstrainedParameter(instance, accessor, property.Syntax) is { } parameter)
+            if (ConstrainedParameter(instance, accessor, member.Syntax) is { } parameter)
             {
-                return LowerConstrainedCall(parameter, accessor, instance, property.Arguments, assigned, span);
+                return LowerConstrainedCall(parameter, accessor, instance, arguments, assigned, span);
             }
 
             if (accessor.ContainingType.TypeKind == TypeKind.Interface && TypeMapper.IsUnion(instance?.Type))
             {
-                return LowerUnionCall(instance!, accessor, property.Arguments, assigned, span);
+                return LowerUnionCall(instance!, accessor, arguments, assigned, span);
             }
 
             if (accessor.ContainingType.TypeKind == TypeKind.Interface && instance?.Type is { TypeKind: TypeKind.Interface })
             {
-                return LowerDynCall(instance, accessor, property.Arguments, assigned, property.Syntax, span);
+                return LowerDynCall(instance, accessor, arguments, assigned, member.Syntax, span);
             }
 
-            frontend.Referenced(accessor, property.Syntax.GetLocation());
-            return LowerDirectCall(accessor, instance, property.Arguments, assigned, span);
+            frontend.Referenced(accessor, member.Syntax.GetLocation());
+            return LowerDirectCall(accessor, instance, arguments, assigned, span);
         }
         finally
         {
@@ -111,6 +133,91 @@ internal sealed partial class BodyLowerer
                 _held.Remove(instance);
             }
         }
+    }
+
+    private PlaceId EventPlace(IEventReferenceOperation reference)
+    {
+        IEventSymbol declared = reference.Event;
+        Location location = reference.Syntax.GetLocation();
+        if (declared.IsStatic)
+        {
+            List<TypeId> owner = [.. TypeMapper.AllTypeArguments(declared.ContainingType).Select(argument => frontend.Types.Map(argument, location))];
+            return _f.GlobalPlace(frontend.DeclareEventGlobal(declared), owner.Count > 0 ? owner : null);
+        }
+
+        int index = frontend.Types.EventFieldIndex(declared.ContainingType, declared);
+        return _f.Project(PlaceOf(reference.Instance!), ProjectionKind.Field, index);
+    }
+
+    private void LowerEventAssignment(IEventAssignmentOperation assignment)
+    {
+        var reference = (IEventReferenceOperation)assignment.EventReference;
+        IMethodSymbol accessor = assignment.Adds ? reference.Event.AddMethod! : reference.Event.RemoveMethod!;
+        SourceSpan span = SpanOf(assignment);
+        PlaceId? receiver = Pin(reference.Instance, accessor);
+        OperandId handler = Snapshot(LowerValue(assignment.HandlerValue), span);
+        CallAccessor(reference, reference.Instance, [], accessor, Reconciled(handler, frontend.Types.Map(reference.Event.Type, assignment.Syntax.GetLocation()), span), receiver);
+    }
+
+    private OperandId LowerHandlersConversion(IConversionOperation conversion)
+    {
+        Location location = conversion.Syntax.GetLocation();
+        SourceSpan span = SpanOf(conversion);
+        if (conversion.Type is not INamedTypeSymbol { TypeKind: TypeKind.Delegate } delegateType)
+        {
+            throw new UnsupportedConstructException("the conversion of EventHandlers to a type parameter is not supported yet", location);
+        }
+
+        PlaceId handlers = _f.LocalPlace(Spill(Snapshot(LowerValue(conversion.Operand), span), span));
+        OperandId state = _f.Copy(_f.Project(handlers, ProjectionKind.Field, 0));
+        TypeId context = frontend.Closures.ContextType();
+        OperandId held = Emit(context, _f.Cast(CastKind.PtrPtr, ArithMode.Default, state, context), span);
+        return frontend.Events.MakeHandlers(_f, delegateType, held, CompilationOf(conversion.Syntax), location, span);
+    }
+
+    private Compilation CompilationOf(SyntaxNode syntax) => frontend.ModelOf(syntax.SyntaxTree).Compilation;
+
+    private static IOperation? DisposedDelegate(IInvocationOperation invocation)
+    {
+        if (invocation.TargetMethod is not { Name: nameof(IDisposable.Dispose), Parameters.Length: 0 } || invocation.Instance is not { } instance)
+        {
+            return null;
+        }
+
+        while (instance is IConversionOperation { OperatorMethod: null } conversion)
+        {
+            instance = conversion.Operand;
+        }
+
+        return instance.Type switch
+        {
+            { TypeKind: TypeKind.Delegate } => instance,
+            ITypeParameterSymbol parameter when invocation.TargetMethod.ContainingType.SpecialType == SpecialType.System_Delegate
+                && parameter.ConstraintTypes.Any(constraint => constraint.SpecialType == SpecialType.System_Delegate) => instance,
+            _ => null,
+        };
+    }
+
+    private void LowerDelegateDispose(IOperation disposed, SourceSpan span)
+    {
+        Location location = disposed.Syntax.GetLocation();
+        if (disposed.Type is ITypeParameterSymbol parameter)
+        {
+            var disposable = (IMethodSymbol)CompilationOf(disposed.Syntax).GetSpecialType(SpecialType.System_IDisposable).GetMembers(nameof(IDisposable.Dispose)).Single();
+            LowerConstrainedCall(parameter.Name, disposable, disposed, [], null, span);
+            return;
+        }
+
+        Compilation compilation = CompilationOf(disposed.Syntax);
+        var delegateType = (INamedTypeSymbol)disposed.Type!;
+        OperandId held = Snapshot(LowerValue(disposed), span);
+        if (!frontend.Events.Available(compilation))
+        {
+            return;
+        }
+
+        OperandId marker = frontend.Events.Marker(_f, delegateType, compilation, location, span);
+        frontend.Events.Call(_f, "Dispose", delegateType, [held, marker], compilation, location, span);
     }
 
     private static void AddAssigned(List<OperandId> arguments, OperandId? assigned)

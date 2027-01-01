@@ -1,0 +1,48 @@
+using System;
+using Std;
+using System.Collections.Generic;
+
+internal struct Money : IEquatable<Money>
+{
+    public int Cents;
+
+    public override string ToString() => "money";
+
+    public override int GetHashCode() => Cents / 100;
+
+    public override bool Equals(object obj) => obj is Money other && Equals(other);
+
+    public bool Equals(Money other) => Cents / 100 == other.Cents / 100;
+}
+
+internal record struct Tag(int Id)
+{
+    public override string ToString() => "tag";
+
+    public override int GetHashCode() => 7;
+}
+
+internal struct Box<T>
+{
+    public T Value;
+
+    public override string ToString() => "box";
+}
+
+internal readonly record struct Wrapped(Money Amount, Box<int> Boxed);
+
+internal static class Program
+{
+    private static void Main()
+    {
+        var money = new Money { Cents = 250 };
+        Console.WriteLine($"{money} {money.ToString()} {money.GetHashCode()} {EqualityComparer<Money>.Default.GetHashCode(money)}");
+        Console.WriteLine($"{new Tag(3)} {new Tag(3).GetHashCode()} {EqualityComparer<Tag>.Default.GetHashCode(new Tag(3))}");
+        Console.WriteLine($"{new Box<int>()} {new Wrapped(money, default)}");
+        var seen = new Dictionary<Money, int>(Heap.C);
+        seen[money] = 1;
+        seen[new Money { Cents = 299 }] = 2;
+        Console.WriteLine($"{seen.Count} {seen[money]}");
+        seen.Dispose();
+    }
+}

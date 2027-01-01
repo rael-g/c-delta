@@ -35,7 +35,7 @@ internal sealed class UnionRule : SubsetRule
             operation =>
             {
                 var test = (IIsTypeOperation)operation.Operation;
-                if (IsClosedInput(test.ValueOperand.Type))
+                if (IsClosedInput(test.ValueOperand.Type) && !ObjectRule.IsObjectEquals(operation.ContainingSymbol))
                 {
                     operation.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(Descriptors.For(DiagnosticCode.CD5004), test.Syntax.GetLocation()));
                 }
@@ -45,7 +45,7 @@ internal sealed class UnionRule : SubsetRule
             operation =>
             {
                 var test = (IIsPatternOperation)operation.Operation;
-                if (test.Pattern is IDeclarationPatternOperation or ITypePatternOperation && IsClosedInput(test.Value.Type))
+                if (test.Pattern is IDeclarationPatternOperation or ITypePatternOperation && IsClosedInput(test.Value.Type) && !ObjectRule.IsObjectEquals(operation.ContainingSymbol))
                 {
                     operation.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(Descriptors.For(DiagnosticCode.CD5004), test.Syntax.GetLocation()));
                 }

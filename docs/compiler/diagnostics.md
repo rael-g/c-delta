@@ -161,7 +161,7 @@ A code is never reused for another meaning. A retired code stays in this table m
 | CD5005 | generic instantiation nested too deeply | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#generics) |
 | CD5006 | `Interface<I>` needs an interface that is not a `[Union]` | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#2-as-a-value-dynamic-dispatch) |
 | CD5007 | a delegate cannot be made from an instance method of a struct; use a lambda | [../language/generics-interfaces-delegates.md](../language/generics-interfaces-delegates.md#delegates) |
-| CD5008 | this type defines its own `Equals`, so the std has no hash that agrees with it; give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
+| CD5008 | this type defines its own `Equals` and does not override `GetHashCode`, so the std has no hash that agrees with it; give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
 | CD5009 | the fields of this type overlap, so the std cannot compare or hash it field by field; implement `IEquatable<T>` or give the table an `IEqualityComparer<T>` | [../std.md](../std.md#equality) |
 | CD6001 | the C header could not be read | [frontend-c.md](frontend-c.md#the-translation-unit) |
 | CD6002 | `[Import]` applies only to a `static partial class` | [../language/c-interop.md](../language/c-interop.md#importing-a-header) |
