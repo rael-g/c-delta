@@ -15,13 +15,14 @@ public sealed class ClosureProgramTests
           bias: i32
         }
 
-        fn Gen.AddBias(ctx: ptr<struct Gen.Frame>, x: i32) -> i32 origin source(csharp) @1:2:1 {
+        fn Gen.AddBias(ctx: ptr<struct Gen.Frame>, word: u64, x: i32) -> i32 origin source(csharp) @1:2:1 {
           local %0 ctx: ptr<struct Gen.Frame> param
-          local %1 x: i32 param
-          local %2 r: i32 temp
+          local %1 word: u64 param
+          local %2 x: i32 param
+          local %3 r: i32 temp
         bb0:
-          %2 = binop add default copy (*%0).field(0), copy %1  @1:2:3
-          return copy %2  @1:2:3
+          %3 = binop add default copy (*%0).field(0), copy %2  @1:2:3
+          return copy %3  @1:2:3
         }
 
         fn Gen.Apply(f: closure(i32) -> i32, v: i32) -> i32 origin source(csharp) @1:3:1 {

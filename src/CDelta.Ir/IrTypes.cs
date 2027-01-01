@@ -8,6 +8,9 @@ public static class IrTypes
 
     public const string InterruptKindArgument = "kind";
 
+    /// <summary>The leading parameters of the function of a closure, which receive the two words of its context.</summary>
+    public const int ContextParameters = 2;
+
     public const string AllocationPanicAttribute = "cdelta.AllocationPanic";
 
     public const string FlagsAttribute = "cdelta.Flags";

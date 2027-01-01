@@ -69,7 +69,7 @@ public sealed partial class Instantiator
                 case TypeKind.Dyn:
                     return Combine(Widen(owner.Word(builder, place, 0)), Widen(owner.Word(builder, place, 1)));
                 case TypeKind.Closure:
-                    return Combine(Widen(owner.Word(builder, place, 1)), Widen(owner.Word(builder, place, 0)));
+                    return Combine(Widen(owner.Word(builder, place, 1)), Widen(owner.Word(builder, place, 0)), Bits(owner.ContextWord(builder, place), owner._builder.Primitive(TypeKind.U64)));
                 case TypeKind.Optional:
                     return Optional(place, new TypeId(node.A));
                 case TypeKind.Union:

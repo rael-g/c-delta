@@ -124,7 +124,8 @@ value**: a tag and storage for the largest member, with the largest alignment.
 
 ## Delegates
 
-A delegate type is a **value**: a function pointer and a context pointer, two pointers wide. It is
+A delegate type is a **value**: a function pointer and a context of two words, three words wide,
+the second word of the context 64 bits on every target. It is
 not an object, and it never allocates; a delegate that calls several functions is the one an
 `EventHandlers<T>` of the std converts to, over memory its allocator gives ([Events](#events)).
 

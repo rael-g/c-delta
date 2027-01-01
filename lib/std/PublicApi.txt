@@ -369,6 +369,7 @@ public static CDelta.Result<string, Std.IoError> Std.File.ReadAllText(CDelta.IAl
 public static CDelta.Result<string, Std.TextError> Std.Text.FromUtf8(System.ReadOnlySpan<byte> bytes)
 public static CDelta.Result<string> Std.Fmt.extension(string).Format(System.Span<byte> buffer, ref Std.BufferHandler handler)
 public static Std.CString.implicit operator Std.CString(string constant)
+public static Std.CString.implicit operator string(Std.CString value)
 public static Std.DebugAllocator Std.DebugAllocator.Pages()
 public static Std.File Std.Console.OpenStandardError()
 public static Std.File Std.Console.OpenStandardInput()

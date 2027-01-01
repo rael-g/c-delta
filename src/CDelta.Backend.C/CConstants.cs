@@ -105,7 +105,7 @@ internal static class CConstants
 
                 if (node.Kind == TypeKind.Closure)
                 {
-                    return "{ .fn = 0, .ctx = 0 }";
+                    return "{ .fn = 0, .ctx = 0, .word = 0 }";
                 }
 
                 if (node.Kind == TypeKind.Union)
@@ -171,7 +171,7 @@ internal static class CConstants
                 var self = new ConstId(module.TypeLists[constant.Items.Index][0]);
                 return "{ .self = (void*)" + Spell(module, names, state, self) + ", .table = " + CBackend.TableName((int)constant.Value) + " }";
             case ConstKind.Function when node.Kind == TypeKind.Closure:
-                return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0 }";
+                return "{ .fn = (cd_fn)" + names.Function(new FunctionId((int)constant.Value)) + ", .ctx = 0, .word = 0 }";
             case ConstKind.Null:
                 return node.Kind is TypeKind.Slice or TypeKind.Closure or TypeKind.Dyn && !IrTypes.IsThinDyn(module, node) ? "{ 0 }" : "0";
             default:

@@ -45,7 +45,7 @@ internal sealed class OperatorRule : SubsetRule
             node =>
             {
                 var declaration = (ConversionOperatorDeclarationSyntax)node.Node;
-                if (declaration.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword) && !IsCStringConstantConversion(node, declaration))
+                if (declaration.ImplicitOrExplicitKeyword.IsKind(SyntaxKind.ImplicitKeyword) && !IsCStringConversion(node, declaration))
                 {
                     Report(node, declaration);
                 }
@@ -53,10 +53,10 @@ internal sealed class OperatorRule : SubsetRule
             SyntaxKind.ConversionOperatorDeclaration);
     }
 
-    private static bool IsCStringConstantConversion(SyntaxNodeAnalysisContext node, ConversionOperatorDeclarationSyntax declaration)
+    private static bool IsCStringConversion(SyntaxNodeAnalysisContext node, ConversionOperatorDeclarationSyntax declaration)
     {
         IMethodSymbol? method = node.SemanticModel.GetDeclaredSymbol(declaration);
         return method is { ContainingType: { Name: "CString", ContainingNamespace: { Name: "Std", ContainingNamespace.IsGlobalNamespace: true } }, Parameters.Length: 1 }
-            && method.Parameters[0].Type.SpecialType == SpecialType.System_String;
+            && (method.Parameters[0].Type.SpecialType == SpecialType.System_String || method.ReturnType.SpecialType == SpecialType.System_String);
     }
 }

@@ -5,7 +5,9 @@ using TypeKind = CDelta.Ir.TypeKind;
 
 namespace CDelta.Frontend.CSharp;
 
-internal sealed record FrameInfo(TypeId Type, Dictionary<ISymbol, int> Index, FrameInfo? Enclosing)
+internal sealed record HeldHandle(ISymbol Symbol, TypeId Type, TypeId Slot);
+
+internal sealed record FrameInfo(TypeId Type, Dictionary<ISymbol, int> Index, FrameInfo? Enclosing, HeldHandle? Held = null)
 {
     public const int EnclosingField = 0;
 
@@ -50,7 +52,8 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
             return existing;
         }
 
-        FunctionId id = Declare(lambda, key, location, frame is null ? ContextType() : frontend.Builder.Pointer(frame.Type, TypeFlags.None));
+        TypeId context = frame is null ? ContextType() : frame.Held?.Slot ?? frontend.Builder.Pointer(frame.Type, TypeFlags.None);
+        FunctionId id = Declare(lambda, key, location, context);
         frontend.Builder.SetTypeParams(id, CSharpFrontend.EnclosingTypeParameterNames(lambda));
         _keys.Add(lambda, key);
         _lambdas.Add(lambda, id);
@@ -87,7 +90,7 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
         {
             ParamDecl parameter = module.Params[declaration.Params.Start + i];
             LocalId local = builder.NewLocal(module.Text(parameter.Name), parameter.Type, LocalKind.Param, span);
-            if (i > 0)
+            if (i >= IrTypes.ContextParameters)
             {
                 arguments.Add(builder.Copy(builder.LocalPlace(local)));
             }
@@ -113,7 +116,11 @@ internal sealed class ClosureFunctions(CSharpFrontend frontend)
     private FunctionId Declare(IMethodSymbol method, string key, Location location, TypeId context)
     {
         Module module = frontend.Module;
-        var parameters = new List<ParamDecl> { new(module.Intern("ctx"), context, ParamMode.Value) };
+        var parameters = new List<ParamDecl>
+        {
+            new(module.Intern("ctx"), context, ParamMode.Value),
+            new(module.Intern("word"), frontend.Builder.Primitive(TypeKind.U64), ParamMode.Value),
+        };
         foreach (IParameterSymbol parameter in method.Parameters)
         {
             parameters.Add(new ParamDecl(module.Intern(parameter.Name), frontend.Types.ParameterType(parameter, location), TypeMapper.ModeOf(parameter.RefKind), Attributes: frontend.Builder.ExtendAttributes(IdRange.Empty, frontend.Types.AttributesOf(parameter))));

@@ -703,6 +703,22 @@ internal struct CFunctionWriter
         return text.AsString();
     }
 
+    private string ContextWords(ref Module module, OperandId context)
+    {
+        TypeNode node = module.Types[
+            IrTyper.OfOperand(ref module, ref _body, context).Index];
+        string value = OperandText(ref module, context);
+        if (node.Kind != TypeKind.Struct)
+        {
+            return string.Format(_allocator, $"(void*){value}, 0");
+        }
+
+        List<string> fields = CStructWriter.FieldNames(
+            ref module, module.Structs[node.A]);
+        return string.Format(
+            _allocator, $"(void*){value}.{fields[0]}, {value}.{fields[1]}");
+    }
+
     private string ClosureCallText(ref Module module, Rvalue rvalue)
     {
         var closure = new OperandId(rvalue.CalleeId);
@@ -710,7 +726,7 @@ internal struct CFunctionWriter
         SigNode sig = module.Sigs[module.Types[closureType.Index].A];
         var pointerType = new StringBuilder(_allocator);
         pointerType.Append(CTypes.Spell(ref module, ref _names, sig.Return));
-        pointerType.Append(" (*)(void*");
+        pointerType.Append(" (*)(void*, uint64_t");
         ReadOnlySpan<int> encoded = module.TypeLists[sig.Params.Index];
         foreach (int item in encoded)
         {
@@ -722,7 +738,7 @@ internal struct CFunctionWriter
         pointerType.Append(")");
         string value = OperandText(ref module, closure);
         var text = new StringBuilder(_allocator);
-        text.Append($"(({pointerType.AsString()}){value}.fn)({value}.ctx");
+        text.Append($"(({pointerType.AsString()}){value}.fn)({value}.ctx, {value}.word");
         for (int i = 0; i < rvalue.Args.Count; i++)
         {
             text.Append(", ");
@@ -1009,9 +1025,9 @@ internal struct CFunctionWriter
                 break;
             case RvalueKind.ClosureMake:
                 string closure = _names.Function(new FunctionId(rvalue.CalleeId));
-                string context = OperandText(ref module, rvalue.A);
+                string context = ContextWords(ref module, rvalue.A);
                 Set(destination, string.Format(
-                    _allocator, $"(cd_closure){{ (cd_fn){closure}, (void*){context} }}"));
+                    _allocator, $"(cd_closure){{ (cd_fn){closure}, {context} }}"));
                 break;
             case RvalueKind.UnionMake:
                 string member = OperandText(ref module, rvalue.A);

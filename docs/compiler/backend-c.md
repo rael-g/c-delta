@@ -194,7 +194,7 @@ then the exit code `1`, written by `cd_report_error`. The error name table is al
 | `array<T, N>` | `typedef struct { T e[N]; } cd_T_array_<N>_<T>`, for locals, globals, parameters, returns and fields of structs the backend defines |
 | `array<T, N>` field of an imported struct | the header's `T name[N]`; copying it as a value goes through `__builtin_memcpy` into the wrapper |
 | `fn(sig)` | `R (*)(params)` through a `typedef` |
-| `closure(sig)` | `struct { R (*fn)(void* ctx, params); void* ctx; }` |
+| `closure(sig)` | `struct { R (*fn)(void* ctx, uint64_t word, params); void* ctx; uint64_t word; }` |
 | `dyn<I>` | `struct { void* self; const cd_T_vtable_<I>* vt; }`; the table of an implementation holds one slot per method of `I` (its own and those of the interfaces it extends), then one pointer to the same implementation's table for each interface `I` extends, transitively, which `dyn.up` loads |
 | `optional<T>` | `typedef struct { T value; bool has; } cd_T_optional_<T>`; `payload(0)` is `value` |
 | `result<T, E>` | `typedef struct { T value; uint16_t err; } cd_T_result_<T>`, shared by every error set; `uint16_t` alone when `T` is `void`; `haspayload` is `err == 0`, `err` reads the field |
@@ -275,7 +275,7 @@ if (__builtin_expect(!(i < s.len), 0)) cd_panic_bounds(i, s.len, "Program.csz", 
 
 - Arguments are already temps. Structs are passed and returned by value; `ref`, `out` and `in`
   are pointers.
-- `closure` calls pass the context first. `dyn` calls load the function from the table and pass
+- `closure` calls pass the two words of the context first. `dyn` calls load the function from the table and pass
   `self` first.
 - A call through a function pointer always reaches a function of exactly the pointer's type, since
   any other call is undefined in C: the function of a closure takes `void* ctx` and converts it in

@@ -81,5 +81,6 @@ namespace Streams
         public delegate*<int, int> Plain;
     }
 
+    [CCallback]
     public unsafe delegate void Visit(in Stream item, ref Stream sink);
 }

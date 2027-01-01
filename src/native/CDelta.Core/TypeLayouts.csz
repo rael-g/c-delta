@@ -24,6 +24,9 @@ public struct TypeLayouts
         _inProgress = new HashSet<int>(module.Allocator);
     }
 
+    public static int ContextWordOffset(Target target) =>
+        AlignUp(target.PointerSize * 2, PrimitiveLayout.Alignment(TypeKind.U64, target));
+
     public static int AlignUp(int value, int alignment) =>
         (value + alignment - 1) / alignment * alignment;
 
@@ -40,6 +43,12 @@ public struct TypeLayouts
             case TypeKind.Dyn when IrTypes.IsThinDyn(ref module, node):
                 return new TypeSizes(_target.PointerSize, _target.PointerSize);
             case TypeKind.Closure:
+                int word = PrimitiveLayout.Alignment(TypeKind.U64, _target);
+                int closureAlignment = Math.Max(_target.PointerSize, word);
+                int size = ContextWordOffset(_target)
+                    + PrimitiveLayout.Size(TypeKind.U64, _target);
+                return new TypeSizes(
+                    AlignUp(size, closureAlignment), closureAlignment);
             case TypeKind.Dyn:
                 return new TypeSizes(_target.PointerSize * 2, _target.PointerSize);
             case TypeKind.Slice:

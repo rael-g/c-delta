@@ -23,6 +23,7 @@ public partial struct Instantiator<TProvider>
 {
     private const string ThunkSuffix = "/thunk";
     private const string ContextName = "ctx";
+    private const string WordName = "word";
     private const string ConstructorName = ".ctor";
     private const string UnmatchedMethod =
         "the signature of the method does not match the delegate";
@@ -579,6 +580,12 @@ public partial struct Instantiator<TProvider>
             Type = context,
             Mode = ParamMode.Value,
         });
+        parameters.Add(new ParamDecl
+        {
+            Name = _destination.Intern(WordName),
+            Type = _destination.Primitive(TypeKind.U64),
+            Mode = ParamMode.Value,
+        });
         for (int i = 0; i < expected.Length; i++)
         {
             parameters.Add(new ParamDecl
@@ -619,7 +626,8 @@ public partial struct Instantiator<TProvider>
         for (int i = 0; i < expected.Length; i++)
         {
             TypeId wanted = _destination.Params[method.Params.Start + i].Type;
-            OperandId passed = function.Copy(function.LocalPlace(locals[i + 1]));
+            OperandId passed = function.Copy(
+                function.LocalPlace(locals[i + IrTypes.ContextParameters]));
             if (wanted != expected[i].Type)
             {
                 LocalId converted = function.NewLocal(

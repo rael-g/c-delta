@@ -287,7 +287,7 @@ public sealed class ModuleBuilder(Module module)
 
         FunctionDecl declaration = Module.Functions[function.Index];
         var parameters = new List<SigParam>();
-        for (int i = 1; i < declaration.Params.Count; i++)
+        for (int i = IrTypes.ContextParameters; i < declaration.Params.Count; i++)
         {
             ParamDecl parameter = Module.Params[declaration.Params.Start + i];
             parameters.Add(new SigParam(parameter.Type, parameter.Mode));

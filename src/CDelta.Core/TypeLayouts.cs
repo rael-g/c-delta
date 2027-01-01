@@ -24,6 +24,9 @@ public sealed class TypeLayouts(Module module, Target target)
             case TypeKind.Dyn when IrTypes.IsThinDyn(module, node):
                 return new TypeSizes(target.PointerSize, target.PointerSize);
             case TypeKind.Closure:
+                int word = PrimitiveLayout.Alignment(TypeKind.U64, target);
+                int closureAlignment = Math.Max(target.PointerSize, word);
+                return new TypeSizes(AlignUp(ContextWordOffset(target) + PrimitiveLayout.Size(TypeKind.U64, target), closureAlignment), closureAlignment);
             case TypeKind.Dyn:
                 return new TypeSizes(target.PointerSize * 2, target.PointerSize);
             case TypeKind.Slice:
@@ -53,6 +56,8 @@ public sealed class TypeLayouts(Module module, Target target)
                 return new TypeSizes(PrimitiveLayout.Size(node.Kind, target), PrimitiveLayout.Alignment(node.Kind, target));
         }
     }
+
+    public static int ContextWordOffset(Target target) => AlignUp(target.PointerSize * 2, PrimitiveLayout.Alignment(TypeKind.U64, target));
 
     public TypeSizes OfStruct(StructId id)
     {

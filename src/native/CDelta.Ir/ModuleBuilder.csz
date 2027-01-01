@@ -434,12 +434,14 @@ public static class ModuleBuilder
         }
 
         FunctionDecl declaration = module.Functions[function.Index];
-        int count = declaration.Params.Count > 0 ? declaration.Params.Count - 1 : 0;
+        int count = declaration.Params.Count > IrTypes.ContextParameters
+            ? declaration.Params.Count - IrTypes.ContextParameters
+            : 0;
         Span<SigParam> parameters = new SigParam[count];
-        for (int i = 1; i < declaration.Params.Count; i++)
+        for (int i = IrTypes.ContextParameters; i < declaration.Params.Count; i++)
         {
             ParamDecl parameter = module.Params[declaration.Params.Start + i];
-            parameters[i - 1] = new SigParam(parameter.Type, parameter.Mode);
+            parameters[i - IrTypes.ContextParameters] = new SigParam(parameter.Type, parameter.Mode);
         }
 
         return module.ClosureType(module.Signature(

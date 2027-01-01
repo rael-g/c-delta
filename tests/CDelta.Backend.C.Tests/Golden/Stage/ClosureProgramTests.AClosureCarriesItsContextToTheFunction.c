@@ -70,7 +70,7 @@ typedef struct cd_T_Gen_Frame cd_T_Gen_Frame;
 
 typedef void (*cd_fn)(void);
 typedef union { cd_fn fn; const void* up; } cd_slot;
-typedef struct { cd_fn fn; void* ctx; } cd_closure;
+typedef struct { cd_fn fn; void* ctx; uint64_t word; } cd_closure;
 
 struct cd_T_Gen_Frame
 {
@@ -81,12 +81,12 @@ _Static_assert(sizeof(cd_T_Gen_Frame) == 4, "layout of Gen.Frame");
 _Static_assert(_Alignof(cd_T_Gen_Frame) == 4, "layout of Gen.Frame");
 _Static_assert(offsetof(cd_T_Gen_Frame, bias) == 0, "layout of Gen.Frame.bias");
 
-static int32_t cd_Gen_AddBias(void*, int32_t);
+static int32_t cd_Gen_AddBias(void*, uint64_t, int32_t);
 static int32_t cd_Gen_Apply(cd_closure, int32_t);
 static int32_t cd_Gen_Main(void);
 int main(int, char**);
 
-static int32_t cd_Gen_AddBias(void* cd_context, int32_t x)
+static int32_t cd_Gen_AddBias(void* cd_context, uint64_t word CD_UNUSED, int32_t x)
 {
     cd_T_Gen_Frame* ctx = (cd_T_Gen_Frame*)cd_context;
     int32_t r;
@@ -102,7 +102,7 @@ static int32_t cd_Gen_Apply(cd_closure f, int32_t v)
     t3 = (f).fn == 0;
     t4 = !t3;
     if (__builtin_expect(!(t4), 0)) cd_panic((const uint8_t*)"null call", 9, "Closures.cs", 3);
-    r = ((int32_t (*)(void*, int32_t))f.fn)(f.ctx, v);
+    r = ((int32_t (*)(void*, uint64_t, int32_t))f.fn)(f.ctx, f.word, v);
     return r;
 }
 
@@ -114,7 +114,7 @@ static int32_t cd_Gen_Main(void)
     int32_t r;
     frame = (cd_T_Gen_Frame){ .bias = ((int32_t)40) };
     p = &frame;
-    c = (cd_closure){ (cd_fn)cd_Gen_AddBias, (void*)p };
+    c = (cd_closure){ (cd_fn)cd_Gen_AddBias, (void*)p, 0 };
     r = cd_Gen_Apply(c, ((int32_t)2));
     return r;
 }

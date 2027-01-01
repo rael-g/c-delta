@@ -96,13 +96,13 @@ namespace Orbit
         internal static void FindingFnTrampoline(void* context, Imports.C.orbit_severity arg1, byte* arg2, byte* arg3)
         {
             FindingFn callback = Unsafe.AsRef<FindingFn>(context);
-            callback((Severity)arg1, Api.ToText((byte*)arg2), Api.ToOptionalText((byte*)arg3));
+            callback((Severity)arg1, *(CString*)&arg2, arg3 == null ? null : (CString?)*(CString*)&arg3);
         }
 
         internal static int UnitFnTrampoline(void* context, byte* arg1)
         {
             UnitFn callback = Unsafe.AsRef<UnitFn>(context);
-            return (int)(callback(Api.ToText((byte*)arg1)) ? 0 : 1);
+            return (int)(callback(*(CString*)&arg1) ? 0 : 1);
         }
 
         public static Result<Imports.C.orbit_schedule_owner, StatusError> ScheduleCreate(Limits? limits, IJournal journal)
@@ -186,6 +186,11 @@ namespace Orbit
             }
         }
 
+        internal static Result<T, E> ToResult<T, E>(T value) where E : struct, Enum
+        {
+            return value;
+        }
+
         private struct TextView
         {
             public byte* Pointer;
@@ -201,21 +206,6 @@ namespace Orbit
 
             var view = new TextView { Pointer = pointer, Length = Unsafe.BitCast<nint, CString>((nint)pointer).AsSpan().Length };
             return *(string*)&view;
-        }
-
-        internal static string? ToOptionalText(byte* pointer)
-        {
-            if (pointer == null)
-            {
-                return null;
-            }
-
-            return ToText(pointer);
-        }
-
-        internal static Result<T, E> ToResult<T, E>(T value) where E : struct, Enum
-        {
-            return value;
         }
     }
 
@@ -300,7 +290,8 @@ namespace Orbit
         }
     }
 
-    public unsafe delegate void FindingFn(Severity severity, string subject, string? detail);
+    [CCallback]
+    public unsafe delegate void FindingFn(Severity severity, CString subject, CString? detail);
 
     [CTable(typeof(DoneFnEntry), CTableForm.Context, typeof(DoneFnBridge))]
     public unsafe interface IDoneFn
@@ -355,7 +346,7 @@ namespace Orbit
     [CTable(typeof(SinkFnEntry), CTableForm.Context, typeof(SinkFnBridge))]
     public unsafe interface ISinkFn
     {
-        void Invoke(Severity severity, string line);
+        void Invoke(Severity severity, CString line);
     }
 
     [CTable(typeof(Imports.C.orbit_ticket), CTableForm.Self, typeof(TicketBridge))]
@@ -919,7 +910,7 @@ namespace Orbit
             return (SinkFnEntry*)Unsafe.BitCast<ISinkFn, TableBits>(value).Table;
         }
 
-        public static void Invoke(ISinkFn cdSelf, Severity severity, string line)
+        public static void Invoke(ISinkFn cdSelf, Severity severity, CString line)
         {
             RawTable(cdSelf)->direct(RawSelf(cdSelf), severity, line);
         }
@@ -933,7 +924,7 @@ namespace Orbit
     public unsafe struct SinkFnEntry
     {
         public delegate*<void*, Imports.C.orbit_severity, byte*, void> invoke;
-        public delegate*<void*, Severity, string, void> direct;
+        public delegate*<void*, Severity, CString, void> direct;
     }
 
     public static unsafe class SinkFnSlots<T> where T : struct, ISinkFn
@@ -941,10 +932,10 @@ namespace Orbit
         internal static void invoke(void* context, Imports.C.orbit_severity arg1, byte* arg2)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(context);
-            cdThis.Invoke((Severity)arg1, Api.ToText((byte*)arg2));
+            cdThis.Invoke((Severity)arg1, *(CString*)&arg2);
         }
 
-        internal static void direct(void* self, Severity severity, string line)
+        internal static void direct(void* self, Severity severity, CString line)
         {
             ref T cdThis = ref Unsafe.AsRef<T>(self);
             cdThis.Invoke(severity, line);
@@ -1071,7 +1062,8 @@ namespace Orbit
         }
     }
 
-    public unsafe delegate bool UnitFn(string name);
+    [CCallback]
+    public unsafe delegate bool UnitFn(CString name);
 
     public enum ValueKind : uint
     {

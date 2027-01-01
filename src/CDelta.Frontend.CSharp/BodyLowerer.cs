@@ -58,6 +58,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private FrameInfo? _outerFrame;
     private LocalId _frameLocal = LocalId.None;
     private LocalId _ctxLocal = LocalId.None;
+    private LocalId _wordLocal = LocalId.None;
     private const string EnclosingName = "enclosing";
     private bool _prologueDone;
     private readonly List<ISymbol> _frameSymbols = [];
@@ -93,11 +94,10 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         SourceSpan methodSpan = frontend.SpanOf(location);
         if (region is null && method.MethodKind is MethodKind.AnonymousFunction or MethodKind.LocalFunction)
         {
-            TypeId contextType = frontend.Closures.TryOuter(method, out FrameInfo outer)
-                ? _builder.Pointer(outer.Type, TypeFlags.None)
-                : frontend.Closures.ContextType();
-            _outerFrame = frontend.Closures.TryOuter(method, out outer) ? outer : null;
+            _outerFrame = frontend.Closures.TryOuter(method, out FrameInfo outer) ? outer : null;
+            TypeId contextType = _outerFrame is null ? frontend.Closures.ContextType() : _outerFrame.Held?.Slot ?? _builder.Pointer(_outerFrame.Type, TypeFlags.None);
             _ctxLocal = _f.NewLocal("ctx", contextType, LocalKind.Param, methodSpan);
+            _wordLocal = _f.NewLocal("word", _builder.Primitive(TypeKind.U64), LocalKind.Param, methodSpan);
         }
         else if (region is null && CSharpFrontend.HasThis(method))
         {
@@ -297,6 +297,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (!_prologueDone)
         {
             _prologueDone = true;
+            WriteHeldPrologue(frontend.SpanOf(method.Locations[0]));
             WriteFramePrologue(frontend.SpanOf(method.Locations[0]));
             if (RunsInstanceInitializers())
             {
@@ -2550,7 +2551,7 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         IMethodSymbol definition = target.OriginalDefinition;
         RegisterLocalFunction(definition, location);
         FunctionId function = frontend.Closures.Lambda(definition, string.Empty, location, null!);
-        var arguments = new List<OperandId> { ContextFor(definition, span, location) };
+        List<OperandId> arguments = DirectContext(ContextFor(definition, span, location), span);
         arguments.AddRange(invocation.Arguments.Select(argument => LowerArgument(argument, span)));
         RvalueId call = _f.CallDirect(function, arguments, NestedArguments(definition, target.TypeArguments, location));
         TypeId returnType = CallReturnType(target);
@@ -2627,8 +2628,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
     private FunctionId LambdaFunction(IFlowAnonymousFunctionOperation flow, Location location, out FrameInfo? frame)
     {
         IMethodSymbol lambda = flow.Symbol;
-        frame = CapturedFrame(flow.Syntax);
         string key = frontend.KeyOf(method) + "/lambda" + _lambdaCount++;
+        frame = CapturedFrame(flow.Syntax, lambda, key);
         return frontend.Closures.Lambda(lambda, key, location, _cfg.GetAnonymousFunctionControlFlowGraph(flow), frame);
     }
 
@@ -2704,8 +2705,13 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
                 && !symbol.DeclaringSyntaxReferences.Any(reference => nested.Span.Contains(reference.Span)));
     }
 
-    private FrameInfo? CapturedFrame(SyntaxNode syntax)
+    private FrameInfo? CapturedFrame(SyntaxNode syntax, IMethodSymbol nested, string key)
     {
+        if (HandleCaptures.Held(_model, syntax) is { } held)
+        {
+            return frontend.Closures.TryOuter(nested, out FrameInfo known) ? known : HandleFrame(held, key, nested.Locations[0]);
+        }
+
         DataFlowAnalysis analysis = _model.AnalyzeDataFlow(syntax)!;
         ISymbol[] referenced = [.. analysis.ReadInside.Concat(analysis.WrittenInside)];
         if (_ownFrame is not null && referenced.Any(_ownFrame.Index.ContainsKey))
@@ -2723,8 +2729,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return;
         }
 
-        FrameInfo? frame = CapturedFrame(localFunction.DeclaringSyntaxReferences[0].GetSyntax());
         string key = frontend.KeyOf(method) + "/" + localFunction.Name;
+        FrameInfo? frame = CapturedFrame(localFunction.DeclaringSyntaxReferences[0].GetSyntax(), localFunction, key);
         frontend.Closures.Lambda(localFunction, key, location, _cfg.GetLocalFunctionControlFlowGraph(localFunction), frame);
     }
 
@@ -2733,6 +2739,11 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         if (!frontend.Closures.TryOuter(nested, out FrameInfo frame))
         {
             return _f.Const(_builder.NullConstant(frontend.Closures.ContextType()));
+        }
+
+        if (frame.Held is { } held)
+        {
+            return _f.Copy(CapturedPlace(held.Symbol) ?? _f.LocalPlace(held.Symbol is ILocalSymbol local ? LocalOf(local, span) : _locals[held.Symbol]));
         }
 
         if (ReferenceEquals(_ownFrame, frame))
@@ -2747,6 +2758,56 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
         }
 
         throw new UnsupportedConstructException("a nested function is reached from outside the function that owns its captured variables", location);
+    }
+
+    private List<OperandId> DirectContext(OperandId context, SourceSpan span)
+    {
+        TypeId type = OperandType(context);
+        if (_module.Types[type.Index].Kind != TypeKind.Struct)
+        {
+            return [context, _f.Const(_builder.IntConstant(_builder.Primitive(TypeKind.U64), 0))];
+        }
+
+        LocalId held = Spill(context, span);
+        return
+        [
+            _f.Copy(_f.Project(_f.LocalPlace(held), ProjectionKind.Field, SlotField)),
+            _f.Copy(_f.Project(_f.LocalPlace(held), ProjectionKind.Field, GenerationField)),
+        ];
+    }
+
+    private FrameInfo HandleFrame(ISymbol symbol, string key, Location location)
+    {
+        ITypeSymbol type = symbol is ILocalSymbol local ? local.Type : ((IParameterSymbol)symbol).Type;
+        TypeId handle = frontend.Types.Map(type, location);
+        TypeId slot = _builder.Pointer(frontend.Types.Map(((INamedTypeSymbol)type).TypeArguments[0], location), TypeFlags.Nullable | TypeFlags.Many);
+        string name = key + "/handle";
+        var field = new FieldDecl(_module.Intern(symbol.Name), handle, IdRange.Empty, FieldDecl.NoBits, FieldDecl.NoOffset, FieldDecl.NoBitOffset);
+        StructId frameStruct = _builder.DeclareStruct(name, name, frontend.SpanOf(location), Origin.FromSource(_module.Intern("csharp")), [field], StructLayoutKind.C, 0, 0, []);
+        IReadOnlyList<string> generic = CSharpFrontend.EnclosingTypeParameterNames(method);
+        if (generic.Count > 0)
+        {
+            _builder.SetStructTypeParams(frameStruct, generic);
+        }
+
+        TypeId frame = _builder.StructType(frameStruct, [.. generic.Select(_builder.ParamType)]);
+        var index = new Dictionary<ISymbol, int>(SymbolEqualityComparer.Default) { [symbol] = 0 };
+        return new FrameInfo(frame, index, null, new HeldHandle(symbol, handle, slot));
+    }
+
+    private void WriteHeldPrologue(SourceSpan span)
+    {
+        if (_outerFrame?.Held is not { } held)
+        {
+            return;
+        }
+
+        LocalId handle = NewTemp(held.Type);
+        _f.Assign(_f.LocalPlace(handle), _f.Aggregate(held.Type, [_f.Copy(_f.LocalPlace(_ctxLocal)), _f.Copy(_f.LocalPlace(_wordLocal))]), span);
+        LocalId frame = NewTemp(_outerFrame.Type);
+        _f.Assign(_f.LocalPlace(frame), _f.Aggregate(_outerFrame.Type, [_f.Copy(_f.LocalPlace(handle))]), span);
+        _ctxLocal = NewTemp(_builder.Pointer(_outerFrame.Type, TypeFlags.None));
+        _f.Assign(_f.LocalPlace(_ctxLocal), _f.Addr(_f.LocalPlace(frame), true), span);
     }
 
     private (FrameInfo Frame, LocalId Pointer)? Walk(Func<FrameInfo, bool> wanted, SourceSpan span)
@@ -2806,7 +2867,8 @@ internal sealed partial class BodyLowerer(CSharpFrontend frontend, IMethodSymbol
             return;
         }
 
-        foreach (SyntaxNode nested in body.DescendantNodes().Where(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax && !IsInlinedLambda(node)))
+        foreach (SyntaxNode nested in body.DescendantNodes().Where(node => node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax && !IsInlinedLambda(node)
+            && HandleCaptures.Held(_model, node) is null))
         {
             foreach (ISymbol symbol in CapturedBy(nested))
             {

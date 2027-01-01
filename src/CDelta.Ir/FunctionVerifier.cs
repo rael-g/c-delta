@@ -802,6 +802,21 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
         return sig.Return;
     }
 
+    private bool TakesContext(FunctionDecl function, int[] typeArgs, TypeId context)
+    {
+        Dictionary<int, TypeId> bindings = IrSubstitution.Bind(module, function, typeArgs);
+        TypeId first = IrSubstitution.Apply(module, module.Params[function.Params.Start].Type, bindings);
+        TypeId second = IrSubstitution.Apply(module, module.Params[function.Params.Start + 1].Type, bindings);
+        TypeNode node = module.Types[context.Index];
+        if (node.Kind != TypeKind.Struct)
+        {
+            return first == context && KindOf(second) == TypeKind.U64;
+        }
+
+        return module.Structs[node.A].Fields.Count == IrTypes.ContextParameters
+            && IrSubstitution.FieldType(module, node, 0) == first && IrSubstitution.FieldType(module, node, 1) == second;
+    }
+
     private TypeId ClosureMakeType(Body body, Rvalue r)
     {
         TypeId context = OperandType(body, r.A);
@@ -819,10 +834,9 @@ internal sealed class FunctionVerifier(Module module, ModuleStage stage, Functio
             return TypeId.None;
         }
 
-        if (function.Params.Count == 0 || context.IsNone
-            || IrSubstitution.Apply(module, module.Params[function.Params.Start].Type, IrSubstitution.Bind(module, function, typeArgs)) != context)
+        if (function.Params.Count < IrTypes.ContextParameters || context.IsNone || !TakesContext(function, typeArgs, context))
         {
-            Fail("closure.make needs a function whose first parameter has the type of the context");
+            Fail("closure.make needs a function whose first two parameters have the types of the context's words");
             return TypeId.None;
         }
 

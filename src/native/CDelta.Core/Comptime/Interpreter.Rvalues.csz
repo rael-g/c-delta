@@ -117,11 +117,7 @@ public partial struct Instantiator<TProvider>
                 return ReadTag(ref m, ref body, frame, rvalue, span);
             case RvalueKind.ClosureMake:
             {
-                Value context = ReadOperand(ref m, ref body, frame, rvalue.A, span)
-                    .Try();
-                return MakePair(
-                    Number((UInt128)(rvalue.CalleeId + 1), _target.PointerSize),
-                    context);
+                return MakeClosure(ref m, ref body, frame, rvalue, span);
             }
             case RvalueKind.DynMake:
             {
@@ -170,6 +166,12 @@ public partial struct Instantiator<TProvider>
                     0,
                     closure.Part(
                         _allocator, _target.PointerSize, _target.PointerSize));
+                arguments.Insert(
+                    1,
+                    closure.Part(
+                        _allocator,
+                        TypeLayouts.ContextWordOffset(_target),
+                        sizeof(ulong)));
                 FunctionId target = Callable(ref m, closure, 0, span).Try();
                 return CallFunction(ref m, target, arguments.AsSpan(), span);
             }
@@ -199,6 +201,37 @@ public partial struct Instantiator<TProvider>
             default:
                 return m.Raise(DiagnosticCode.CD4010, NotAtComptime, span);
         }
+    }
+
+    private Result<Value, Trap> MakeClosure(
+        ref Machine m,
+        ref Body body,
+        Span<int> frame,
+        Rvalue rvalue,
+        SourceSpan span)
+    {
+        TypeId type = IrTyper.OfOperand(ref _destination, ref body, rvalue.A);
+        Value context = ReadOperand(ref m, ref body, frame, rvalue.A, span).Try();
+        int offset = TypeLayouts.ContextWordOffset(_target);
+        Value closure = Value.Zero(_allocator, offset + sizeof(ulong));
+        closure.Put(
+            0, Number((UInt128)(rvalue.CalleeId + 1), _target.PointerSize));
+        if (_destination.Types[type.Index].Kind == TypeKind.Struct)
+        {
+            closure.Put(
+                _target.PointerSize,
+                context.Part(_allocator, 0, _target.PointerSize));
+            closure.Put(
+                offset,
+                context.Part(
+                    _allocator, offset - _target.PointerSize, sizeof(ulong)));
+        }
+        else
+        {
+            closure.Put(_target.PointerSize, context);
+        }
+
+        return closure;
     }
 
     private Value MakePair(Value first, Value second)

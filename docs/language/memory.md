@@ -157,7 +157,8 @@ other target the blocks go to a cache that keeps their generations for later poo
 
 A lambda that captures a handle may be stored, as it captures one variable that is not written
 after the capture ([generics-interfaces-delegates.md](generics-interfaces-delegates.md#lambdas-and-closures)).
-A delegate of CΔ holds both words of the handle in its context.
+A delegate of CΔ is a function pointer and a context of two words, and holds both words of the
+handle in its context, so it never allocates.
 
 ## Uninitialized memory
 

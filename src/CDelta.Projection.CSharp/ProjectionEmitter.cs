@@ -17,6 +17,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     protected const string ValueResultName = "ToResult";
     protected const string ContextLocal = "context";
     protected const string CallbackLocal = "callback";
+    private const string CallbackAttribute = "[CCallback]";
     protected const string ArgumentPrefix = "arg";
     protected const string TypeParameter = "T";
     protected const string OutPrefix = "cdOut";
@@ -1208,8 +1209,9 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
             }
             else if (role.Role == CallbackParamRole.Text)
             {
-                signature.Visible.Add("string" + (role.Optional ? "?" : string.Empty) + " " + declared);
-                signature.Invoked.Add(ApiName + "." + TextHelper(role.Optional) + "((byte*)" + argument + ")");
+                string text = "*(CString*)&" + argument;
+                signature.Visible.Add("CString" + (role.Optional ? "?" : string.Empty) + " " + declared);
+                signature.Invoked.Add(role.Optional ? argument + " == null ? null : (CString?)" + text : text);
             }
             else if (role.Role == CallbackParamRole.StructRef)
             {
@@ -1420,6 +1422,7 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
         string declared = generic ? name + "<" + TypedTableMark + TypeParameter + ">" : name;
         var block = new ProjectionTypeBlock("delegate", Spelled(name, item));
         block.Source.Add(Indent + Access + " unsafe delegate " + signature.ReturnType + " " + declared + "(" + string.Join(", ", signature.Visible) + ")" + (generic ? TypedTableConstraint : string.Empty) + ";");
+        block.Source.Insert(0, Indent + CallbackAttribute);
         block.SurfaceLines.Add("Invoke(" + string.Join(", ", signature.Visible) + ") -> " + signature.ReturnType);
         _blocks.Add(block);
         string call = CallbackLocal + "(" + string.Join(", ", signature.Invoked) + ")";

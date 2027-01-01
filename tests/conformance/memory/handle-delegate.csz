@@ -1,0 +1,67 @@
+using System;
+using Std;
+
+[Handled]
+public struct Enemy
+{
+    public int Health;
+    public void TakeDamage(int amount) => Health -= amount;
+}
+
+record struct Button(Action<int> Press);
+
+public static class Program
+{
+    static Action<int> Hit(Handle<Enemy> enemy) => amount => enemy.TakeDamage(amount);
+
+    static Func<int> Watch(Handle<Enemy> enemy)
+    {
+        int Read() => enemy.Health;
+        return Read;
+    }
+
+    static Func<int> Nested(Handle<Enemy> enemy)
+    {
+        Func<Func<int>> outer = () => () => enemy.Health;
+        return outer();
+    }
+
+    static int Local(Handle<Enemy> enemy)
+    {
+        int Read() => enemy.Health + 1;
+        return Read();
+    }
+
+    public static void Main()
+    {
+        using var enemies = new Pool<Enemy>(Heap.General);
+        Handle<Enemy> boss = enemies.Add(new Enemy { Health = 500 });
+        Handle<Enemy> minion = enemies.Add(new Enemy { Health = 50 });
+        var buttons = new List<Button>(Heap.General);
+        Defer(() => buttons.Dispose());
+        buttons.Add(new Button(Hit(boss)));
+        buttons.Add(new Button(Hit(minion)));
+        for (int i = 0; i < 2; i++)
+        {
+            Handle<Enemy> each = i == 0 ? boss : minion;
+            buttons.Add(new Button(amount => each.Health += amount));
+        }
+
+        Func<int> watch = Watch(boss);
+        Func<int> nested = Nested(minion);
+        foreach (var button in buttons)
+        {
+            button.Press(10);
+        }
+
+        Console.WriteLine($"{boss.Health} {minion.Health} {watch()} {nested()} {Local(boss)}");
+        var first = new Button(Hit(boss));
+        var same = new Button(Hit(boss));
+        var other = new Button(Hit(minion));
+        Console.WriteLine($"{first == same} {first == other}");
+        enemies.Remove(boss);
+        Handle<Enemy> reused = enemies.Add(new Enemy { Health = 1 });
+        var fresh = new Button(Hit(reused));
+        Console.WriteLine($"{first == fresh} {enemies.Contains(reused)}");
+    }
+}
