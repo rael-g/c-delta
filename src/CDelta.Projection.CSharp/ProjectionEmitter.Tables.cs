@@ -349,7 +349,6 @@ internal partial class ProjectionEmitter
             }
         }
 
-        lines.AddRange(EmptiedExtras(shape));
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
@@ -369,8 +368,6 @@ internal partial class ProjectionEmitter
 
         return lines;
     }
-
-    protected virtual IEnumerable<string> EmptiedExtras(FunctionShape shape) => [];
 
     protected static string Emptied(ParamShape item) => item.Text && !item.Optional ? "\"\"" : "default";
 

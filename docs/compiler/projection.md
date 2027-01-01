@@ -378,7 +378,8 @@ that takes `IAllocator allocator` first, for the cell, as any projected function
 keeps. The extension method returns the delegate over the cell, and its caller calls `Dispose` on
 it once C no longer uses the callback (D393); calling the interface method there is `CD2017`. In C# the method of `<Name>Base` takes the delegate, which the trampoline makes over the
 pair, and the method of `<Name>Table` takes the delegate and keeps its `GCHandle` as the scope
-says. In Zig the slot takes `<Callback>`, a `struct { context, function }` with
+says: with `scope: owner` or `scope: kept` whose `key` is no owner, the `<Name>Table` holds it, is
+`IDisposable`, and its `Dispose` frees it; a `kept` with a release is refused as `ann.context`. In Zig the slot takes `<Callback>`, a `struct { context, function }` with
 `invoke`, for both sides.
 
 A table of the form `self`, `object` or `context field` lives in the one place ahead of the

@@ -542,7 +542,7 @@ static unsafe class Program
     {
         IKeeper keeper = Api.KeeperNew();
         WeakReference refused = Refused(keeper);
-        (WeakReference accepted, KeptCallback kept, int[] total) = Accepted(keeper);
+        (WeakReference accepted, int[] total) = Accepted(keeper);
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -552,34 +552,25 @@ static unsafe class Program
             return 121;
         }
 
-        KeptCallback same = kept;
-        kept.Dispose();
-        (WeakReference next, KeptCallback nextKept, int[] _) = Accepted(keeper);
-        same.Dispose();
-        kept.Dispose();
+        ((IDisposable)keeper).Dispose();
+        ((IDisposable)keeper).Dispose();
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
-        if (!next.IsAlive)
+        if (accepted.IsAlive)
         {
             return 129;
         }
 
-        nextKept.Dispose();
-        nextKept.Dispose();
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        keeper.Maybe(_ => { }, out KeptCallback absent);
-        absent.Dispose();
-        absent.Dispose();
+        keeper.Maybe(_ => { });
+        ((IDisposable)keeper).Dispose();
         PassDesc pass = default;
         PassDesc recorded = default;
         recorded.Record = value => value + 10;
         int unrecorded = Api.PassRun(pass);
         int ran = Api.PassRun(recorded);
         recorded.Dispose();
-        return accepted.IsAlive ? 122 : unrecorded != 5 ? 123 : ran == 11 ? 0 : 130;
+        return unrecorded != 5 ? 123 : ran == 11 ? 0 : 130;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -589,7 +580,7 @@ static unsafe class Program
         CbSeq listener = bytes => total[0] += bytes[0];
         try
         {
-            keeper.Keep(listener, 0, out _);
+            keeper.Keep(listener, 0);
         }
         catch (StatusException)
         {
@@ -600,12 +591,12 @@ static unsafe class Program
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static (WeakReference, KeptCallback, int[]) Accepted(IKeeper keeper)
+    static (WeakReference, int[]) Accepted(IKeeper keeper)
     {
         int[] total = new int[1];
         CbSeq listener = bytes => total[0] += bytes[0];
-        keeper.Keep(listener, 1, out KeptCallback kept);
-        return (new WeakReference(listener), kept, total);
+        keeper.Keep(listener, 1);
+        return (new WeakReference(listener), total);
     }
 
     static int Failed()

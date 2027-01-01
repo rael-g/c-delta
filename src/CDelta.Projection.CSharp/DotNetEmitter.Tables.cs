@@ -80,7 +80,6 @@ internal sealed partial class DotNetEmitter
             }
         }
 
-        lines.AddRange(EmptiedExtras(shape));
         if (shape.Return == ReturnRole.Typed)
         {
             lines.Add("return ref Unsafe.NullRef<" + ReturnedType(shape) + ">();");
@@ -136,7 +135,8 @@ internal sealed partial class DotNetEmitter
         List<string> lines = block.Source;
         string member = Indent + Indent;
         string body = member + Indent;
-        lines.Add(Indent + Access + " sealed unsafe class " + name + " : " + table.InterfaceName);
+        bool holds = table.Slots.Exists(KeepsInTable);
+        lines.Add(Indent + Access + " sealed unsafe class " + name + " : " + table.InterfaceName + (holds ? ", IDisposable" : string.Empty));
         lines.Add(Indent + "{");
         if (table.Form is TableForm.Self or TableForm.ContextField or TableForm.Context)
         {
@@ -151,6 +151,11 @@ internal sealed partial class DotNetEmitter
         if (table.Form == TableForm.Object)
         {
             lines.Add(member + "internal readonly void* " + SelfField + ";");
+        }
+
+        if (holds)
+        {
+            lines.Add(member + "private readonly System.Collections.Generic.List<nint> " + TableHeldField + " = new();");
         }
 
         lines.Add(string.Empty);
@@ -202,6 +207,23 @@ internal sealed partial class DotNetEmitter
             }
 
             lines.AddRange(forward.Body.Select(line => line.Length == 0 ? string.Empty : body + line));
+            lines.Add(member + "}");
+        }
+
+        if (holds)
+        {
+            lines.Add(string.Empty);
+            lines.Add(member + "public void Dispose()");
+            lines.Add(member + "{");
+            lines.Add(body + "lock (" + TableHeldField + ")");
+            lines.Add(body + "{");
+            lines.Add(body + Indent + "foreach (nint handle in " + TableHeldField + ")");
+            lines.Add(body + Indent + "{");
+            lines.Add(body + Indent + Indent + KeptName + ".Free(handle);");
+            lines.Add(body + Indent + "}");
+            lines.Add(string.Empty);
+            lines.Add(body + Indent + TableHeldField + ".Clear();");
+            lines.Add(body + "}");
             lines.Add(member + "}");
         }
 

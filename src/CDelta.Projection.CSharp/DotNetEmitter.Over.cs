@@ -13,7 +13,7 @@ internal sealed partial class DotNetEmitter
     private const string PassedPin = "cdPinned";
 
     internal static bool CanPassBackCallback(ParamShape item) =>
-        item is { Scope: CallbackScope.Call, TypedTableCallbackParams: 0 }
+        item is { Scope: not CallbackScope.Copied, TypedTableCallbackParams: 0 }
         && Enumerable.Range(0, item.CallbackParams!.Count)
             .Where(i => i != item.ContextIndex)
             .Select(i => item.CallbackParams![i])
