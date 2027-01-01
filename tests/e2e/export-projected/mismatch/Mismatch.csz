@@ -1,0 +1,20 @@
+using System;
+using Contract;
+
+[Import("contract.h", IncludeDirs = [".."], Only = ["pj_"], Project = "Contract")]
+static unsafe partial class C { }
+
+static class Mismatch
+{
+    [Export("pj_largest")]
+    public static int Largest(ReadOnlySpan<int> items) => 0;
+
+    [Export("pj_name")]
+    public static ReadOnlySpan<byte> Name() => "x"u8;
+
+    private static class Hidden
+    {
+        [Export("pj_each")]
+        public static void Each(EachVisit visit) => visit(1);
+    }
+}

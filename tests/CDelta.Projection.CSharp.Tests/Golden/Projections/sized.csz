@@ -52,6 +52,12 @@ namespace Sized
             }
         }
 
+        internal static Imports.C.sz_head CdSizedHead(Imports.C.sz_head value)
+        {
+            value.size = checked((uint)sizeof(Imports.C.sz_head));
+            return value;
+        }
+
         public static ref readonly Hooked HookedGet()
         {
             Imports.C.sz_hooked* raw = Imports.C.sz_hooked_get();

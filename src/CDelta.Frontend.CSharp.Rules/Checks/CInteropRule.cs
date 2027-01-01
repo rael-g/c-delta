@@ -1,3 +1,4 @@
+using GeneratedFiles = CDelta.Diagnostics.GeneratedFiles;
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -32,7 +33,8 @@ internal sealed class CInteropRule : SubsetRule
             {
                 foreach (ConcurrentBag<ExportSite> sites in names.Values)
                 {
-                    ExportSite[] ordered = [.. sites.OrderBy(site => site.Place.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(site => site.Place.SourceSpan.Start)];
+                    ExportSite[] written = [.. sites];
+                    ExportSite[] ordered = [.. (written.Any(site => IsBridge(site.Place)) ? written.Where(site => IsBridge(site.Place)) : written).OrderBy(site => site.Place.SourceTree?.FilePath, StringComparer.Ordinal).ThenBy(site => site.Place.SourceSpan.Start)];
                     foreach (ExportSite site in ordered.Skip(1).Where(site => !IsWeakPair(ordered[0], site, ordered.Length)))
                     {
                         end.ReportDiagnostic(Create(DiagnosticCode.CD6005, site.Place));
@@ -224,9 +226,26 @@ internal sealed class CInteropRule : SubsetRule
             return;
         }
 
-        string name = export.ConstructorArguments.Length == 1 && export.ConstructorArguments[0].Value is string given ? given : method.Name;
+        string name = ExportName(method);
         names.GetOrAdd(name, _ => []).Add(new ExportSite(declaration.Identifier.GetLocation(), IsWeak(method), SignatureOf(method)));
     }
+
+    private static string ExportName(IMethodSymbol method) =>
+        ExportOf(method) is { ConstructorArguments.Length: 1 } export && export.ConstructorArguments[0].Value is string given ? given : method.Name;
+
+    private static bool IsBridge(Location place) =>
+        place.SourceTree?.FilePath.EndsWith(GeneratedFiles.ExportsSuffix, StringComparison.Ordinal) ?? false;
+
+    private static bool ImplementsImport(INamespaceOrTypeSymbol scope, string name) =>
+        scope.GetMembers().OfType<INamespaceOrTypeSymbol>().Any(member => ImplementsImport(member, name))
+        || scope is INamedTypeSymbol type && Syntax.HasAttribute(type, "CDelta.ImportAttribute")
+            && type.GetMembers().OfType<IMethodSymbol>().Any(method => CNameOf(method) == name);
+
+    private static string CNameOf(IMethodSymbol method) =>
+        method.GetAttributes().FirstOrDefault(attribute => attribute.AttributeClass?.ToDisplayString() == "CDelta.CNameAttribute") is { ConstructorArguments.Length: 1 } attributed
+            && attributed.ConstructorArguments[0].Value is string given
+            ? given
+            : method.Name;
 
     private static void CollectExportedDeclaration(SymbolAnalysisContext context, ConcurrentDictionary<string, ConcurrentBag<ExportSite>> names)
     {
@@ -257,7 +276,8 @@ internal sealed class CInteropRule : SubsetRule
             return;
         }
 
-        if (!IsCType(method.ReturnType) || method.Parameters.Any(parameter => !IsCType(parameter.Type)))
+        if ((!IsCType(method.ReturnType) || method.Parameters.Any(parameter => !IsCType(parameter.Type)))
+            && !ImplementsImport(context.Compilation.Assembly.GlobalNamespace, ExportName(method)))
         {
             context.ReportDiagnostic(Create(DiagnosticCode.CD6004, declaration.Identifier.GetLocation()));
         }

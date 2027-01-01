@@ -47,7 +47,8 @@ internal partial class ProjectionEmitter(ProjectionAnalysis analysis, Projection
     public ProjectionOutput Run()
     {
         Emit();
-        return new ProjectionOutput(Source(), Surface());
+        string exports = EmitExports();
+        return new ProjectionOutput(Source(), Surface(), exports);
     }
 
     protected virtual void Emit()

@@ -6,6 +6,7 @@ using CDelta.Frontend.C;
 using CDelta.Frontend.CSharp;
 using CDelta.Frontend.CSharp.Rules;
 using CDelta.Ir;
+using CDelta.Projection;
 using CDelta.Toolchain;
 
 namespace CDelta.Driver;
@@ -286,8 +287,10 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         _read.UnionWith(std.Select(source => source.FullPath));
 
         var importedModules = new Dictionary<string, Module>(StringComparer.Ordinal);
+        var exports = new Dictionary<string, List<ExportTemplates>>(StringComparer.Ordinal);
+        var exportNotes = new Dictionary<(string Package, string Name), string>();
         ProjectPlan? imported = plan is null ? null : WithInheritedC(plan, plan.Dependencies ?? []);
-        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, _typeUses, _imports, Language(options, target), _read, diagnostics)))
+        if (!_times.Measure(Stage.Imports, () => ImportC(used, sources, toolchain, target, packageName, intermediate, includeDirectories, imported, importedModules, _surfaces, exports, _typeUses, _imports, Language(options, target), _read, diagnostics)))
         {
             return null;
         }
@@ -313,16 +316,25 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             ProjectPlan visible = WithInheritedC(dependency, plan!.Dependencies!);
             List<SourceInput> own = _times.Measure(Stage.Load, () => ReadPackageSources(dependency.Sources, dependency.Directory, dependency.PackageName + "/", options.Overlays, diagnostics));
             string owned = Path.Combine(intermediate, PackagesDirectory, dependency.PackageName);
-            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), _typeUses, _imports, null, _read, diagnostics)))
+            if (diagnostics.HasError || !_times.Measure(Stage.Imports, () => ImportC(used, own, toolchain, target, dependency.PackageName, owned, includeDirectories, visible, importedModules, new Dictionary<string, string>(), exports, _typeUses, _imports, null, _read, diagnostics)))
             {
                 return null;
             }
 
             string[] references = [.. packages.Where(package => package.Name == LibraryLocator.StdPackage).Select(package => package.Name), .. dependency.References ?? []];
             var built = new HookedPackage(dependency.PackageName, own, Reachable(packages, references), dependency, owned, dependency.PackageName + "/", dependency.Directory, corelib, symbols, hooked with { PackageRoot = dependency.Directory }, importedModules, used, options.DumpEveryStage);
-            if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages, Verdicts())) is not { } added || (!options.GenerateOnly && !CheckDependency(built, added, diagnostics, messages)))
+            if (_times.Measure(Stage.Hooks, () => Generate(built, options.Session, diagnostics, messages, Verdicts())) is not { } added)
             {
                 return null;
+            }
+
+            if (!options.GenerateOnly)
+            {
+                _times.Measure(Stage.Bind, () => Bridge(exports, dependency.PackageName, own, owned, corelib, symbols, built.Dependencies, exportNotes));
+                if (!CheckDependency(built, added, diagnostics, messages))
+                {
+                    return null;
+                }
             }
 
             includeDirectories.AddRange(dependency.IncludeDirectories);
@@ -342,6 +354,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         _read.Add(corelib);
+        _times.Measure(Stage.Bind, () => Bridge(exports, packageName, sources, intermediate, corelib, symbols, packages, exportNotes));
         CSharpFrontend frontend = _times.Measure(Stage.Bind, () => (options.Session ?? new BindingSession()).Bind(CheckedRole, sources, corelib, packageName, symbols, SubsetAnalyzers.Create(), packages, diagnostics, Verdicts()));
         frontend.ImportedDeclarations = importedModules;
         (IReadOnlyList<string> reported, bool rejected) = frontend.Report(plan?.NoWarn ?? [], plan?.WarningsAsErrors ?? []);
@@ -393,7 +406,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             return null;
         }
 
-        Dictionary<string, ImplementedDeclaration> implemented = ImportImplementations.Check(frontend.Module, importedModules, diagnostics);
+        Dictionary<string, ImplementedDeclaration> implemented = ImportImplementations.Check(frontend.Module, importedModules, exportNotes, diagnostics);
         if (diagnostics.HasError)
         {
             return null;
@@ -1155,6 +1168,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         ProjectPlan? plan,
         Dictionary<string, Module> modules,
         Dictionary<string, string> surfaces,
+        Dictionary<string, List<ExportTemplates>> exports,
         List<ProjectedTypeUse> typeUses,
         List<ImportDeclaration> imports,
         LanguageRequest? language,
@@ -1214,6 +1228,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
             }
 
             AddProjections(declarations, cached, stubs, sources, surfaces);
+            exports[packageName] = Templates(declarations, cached);
             ImportProjection.CollectTypes(declarations, optionFiles, modules[packageName], typeUses);
             return true;
         }
@@ -1242,6 +1257,7 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         AddProjections(declarations, written, stubs, sources, surfaces);
+        exports[packageName] = Templates(declarations, written);
         if (language is not null)
         {
             List<CImportResult> others = ReadOtherTargets(language, read, requests, options, diagnostics);
@@ -1321,6 +1337,23 @@ public sealed partial class BuildPipeline(IProcessRunner runner, Func<string, st
         }
 
         return results;
+    }
+
+    private static List<ExportTemplates> Templates(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts) =>
+        [.. ImportProjection.Projected(declarations).Select(declaration => ExportTemplates.Read(texts[declaration.Project + ImportProjection.ExportsExtension]))];
+
+    private static bool Bridge(
+        Dictionary<string, List<ExportTemplates>> exports,
+        string packageName,
+        List<SourceInput> sources,
+        string intermediate,
+        string corelib,
+        IReadOnlyList<string> symbols,
+        IReadOnlyList<SourcePackage> dependencies,
+        Dictionary<(string Package, string Name), string> notes)
+    {
+        ExportBridges.Add(sources, exports.GetValueOrDefault(packageName) ?? [], Path.Combine(intermediate, "imports"), corelib, packageName, symbols, dependencies, notes);
+        return true;
     }
 
     private static void AddProjections(List<ImportDeclaration> declarations, IReadOnlyDictionary<string, string> texts, string directory, List<SourceInput> sources, Dictionary<string, string> surfaces)

@@ -5,7 +5,7 @@ namespace CDelta.Projection;
 public sealed class ProjectionAnalysis(Module module, ProjectionOptions options, string projectNamespace)
 {
     private const string LentSuffix = "Handle";
-    private const string CallbackRefusal = "callback";
+    public const string CallbackRefusal = "callback";
 
     public Module Module { get; } = module;
 
@@ -29,6 +29,8 @@ public sealed class ProjectionAnalysis(Module module, ProjectionOptions options,
     public List<TableShape> ElementTables { get; } = [];
 
     public List<FunctionShape> Functions { get; } = [];
+    /// <summary>Each function as an export written with the projected signature receives it; the refusal says why it cannot be.</summary>
+    public List<FunctionShape> Exports { get; } = [];
 
     public List<Refusal> Refusals { get; } = [];
 

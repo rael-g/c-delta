@@ -44,6 +44,17 @@ namespace Forms
             callback(arg0);
         }
 
+        internal static EachValueEach EachValueEachOver(delegate*<int, void*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (int value) => ((delegate*<int, void*, void>)CallbackCells.First(cdPair))(value, (void*)CallbackCells.Second(cdPair));
+        }
+
         public static void EachValue(int first, int last, EachValueEach each)
         {
             Imports.C.each_value(first, last, &Api.EachValueEachTrampoline, Unsafe.AsPointer(ref each));
@@ -61,10 +72,32 @@ namespace Forms
             return raw;
         }
 
+        internal static ScanLaterCb ScanLaterCbOver(delegate*<void*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return () => ((delegate*<void*, void>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair));
+        }
+
         internal static int VisitAllVisitTrampoline(void* context, int arg1)
         {
             VisitAllVisit callback = Unsafe.AsRef<VisitAllVisit>(context);
             return (int)(callback(arg1) ? 0 : 1);
+        }
+
+        internal static VisitAllVisit VisitAllVisitOver(delegate*<void*, int, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (int value) => ((delegate*<void*, int, int>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair), value) == 0;
         }
 
         public static int VisitAll(int first, int last, VisitAllVisit visit)
@@ -91,6 +124,9 @@ namespace Forms
 
     [CCallback]
     public unsafe delegate void NamesFn(Span<CString> names);
+
+    [CCallback]
+    public unsafe delegate void ScanLaterCb();
 
     public enum TagKind : uint
     {

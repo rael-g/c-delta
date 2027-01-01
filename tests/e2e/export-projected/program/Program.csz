@@ -1,0 +1,88 @@
+using System;
+using Std;
+using Plugin;
+
+[Import("plugin.h", IncludeDirs = ["."], Only = ["pl_"], Project = "Plugin")]
+static unsafe partial class C { }
+
+struct Data
+{
+    public int Value;
+}
+
+static unsafe class Exports
+{
+    private static Data _thing;
+
+    [Export("pl_thing_make")]
+    public static Thing MakeThing(int value)
+    {
+        _thing.Value = value;
+        return new Thing { Handle = (C.pl_thing*)Unsafe.AsPointer(ref _thing) };
+    }
+
+    [Export("pl_thing_free")]
+    public static void FreeThing(Thing thing)
+    {
+        _thing.Value = 0;
+    }
+
+    [Export("pl_thing_value")]
+    public static int ThingValue(Thing thing) => _thing.Value + 1;
+
+    [Export("pl_sum")]
+    public static Result<int, StatusError> Sum(ReadOnlySpan<int> items)
+    {
+        int total = 0;
+        foreach (int item in items)
+        {
+            total += item;
+        }
+
+        return items.Length == 0 ? StatusError.PlBad : total;
+    }
+
+    [Export("pl_watch")]
+    public static void Watch(WatchChanged changed)
+    {
+        changed.Invoke(4);
+        changed.Invoke(5);
+    }
+
+    [Export("pl_walk")]
+    public static void Walk(WalkVisit visit)
+    {
+        visit(2);
+        visit(3);
+    }
+
+    [Export("pl_on_failure")]
+    public static void OnFailure(OnFailureFailed failed)
+    {
+        if (failed != null)
+        {
+            failed(7);
+        }
+    }
+
+    [Export("pl_load")]
+    public static void Load(LoadDone done) => done(11);
+
+    [Export("pl_log")]
+    public static int Log(CString message)
+    {
+        string text = message;
+        return text.Bytes.Length;
+    }
+
+    [Export("pl_first_byte")]
+    public static int FirstByte(in byte value) => value;
+
+    [Export("pl_thing_open")]
+    public static Result<Thing, StatusError> OpenThing(int value) => MakeThing(value);
+}
+
+static class Program
+{
+    static int Main() => Api.Drive() != 0 ? 0 : 1;
+}

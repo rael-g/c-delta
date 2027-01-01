@@ -12,11 +12,13 @@ internal static class ImportProjection
     public const string SourceExtension = SourceFiles.Extension;
     public const string SurfaceExtension = ".surface";
 
+    public const string ExportsExtension = ".exports";
+
     public static IEnumerable<ImportDeclaration> Projected(IEnumerable<ImportDeclaration> declarations) =>
         declarations.Where(declaration => !string.IsNullOrEmpty(declaration.Project));
 
     public static IEnumerable<string> FileNames(IEnumerable<ImportDeclaration> declarations) =>
-        Projected(declarations).SelectMany(declaration => new[] { declaration.Project + SourceExtension, declaration.Project + SurfaceExtension });
+        Projected(declarations).SelectMany(declaration => new[] { declaration.Project + SourceExtension, declaration.Project + SurfaceExtension, declaration.Project + ExportsExtension });
 
     public static bool CarryOneImportEach(IReadOnlyList<ImportDeclaration> declarations, DiagnosticBag diagnostics)
     {
@@ -103,6 +105,7 @@ internal static class ImportProjection
             ProjectionOutput output = ProjectionWriter.Write(analysis, new ProjectionWriterOptions(raw, declaration.IsPublic ? ProjectionAccessibility.Public : ProjectionAccessibility.Internal));
             written[declaration.Project + SourceExtension] = output.Source;
             written[declaration.Project + SurfaceExtension] = output.Surface;
+            written[declaration.Project + ExportsExtension] = output.Exports;
         }
 
         return true;

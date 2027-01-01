@@ -14,6 +14,17 @@ namespace Texts
             callback(*(CString*)&arg0, arg1 == null ? null : (CString?)*(CString*)&arg1, arg2);
         }
 
+        internal static EachSink EachSinkOver(delegate*<byte*, byte*, int, void*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (CString message, CString? tag, int level) => ((delegate*<byte*, byte*, int, void*, void>)CallbackCells.First(cdPair))((byte*)Unsafe.BitCast<CString, nint>(message), tag.HasValue ? (byte*)Unsafe.BitCast<CString, nint>(tag.Value) : null, level, (void*)CallbackCells.Second(cdPair));
+        }
+
         public static int Each(EachSink sink)
         {
             int raw = Imports.C.text_each(&Api.EachSinkTrampoline, Unsafe.AsPointer(ref sink));

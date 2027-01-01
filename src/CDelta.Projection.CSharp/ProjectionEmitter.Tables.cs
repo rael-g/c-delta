@@ -595,9 +595,18 @@ internal partial class ProjectionEmitter
         _blocks.Add(block);
     }
 
-    protected List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward, string? named = null, Func<string, string>? receiving = null, string? invoked = null)
+    protected List<string> SlotFunction(TableShape table, SlotShape slot, ProjectionMember forward, string? named = null, Func<string, string>? receiving = null, string? invoked = null) =>
+        Trampoline(
+            slot.Shape,
+            forward,
+            named ?? Identifier(slot.Field),
+            objectParameter => receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");",
+            invoked ?? ThisLocal + "." + slot.Method,
+            slot.Field + " of " + table.InterfaceName + " cannot be implemented by a CΔ type").Lines;
+
+    /// <summary>The function C calls, which converts what C passes, calls <paramref name="invoked"/> and converts back.</summary>
+    protected (List<string> Lines, bool Supported) Trampoline(FunctionShape shape, ProjectionMember forward, string named, Func<string, string> receiving, string invoked, string unsupportedMessage)
     {
-        FunctionShape shape = slot.Shape;
         int folded = FoldedOut(shape);
         var parameters = new List<string>();
         var arguments = new List<string>();
@@ -705,17 +714,17 @@ internal partial class ProjectionEmitter
         string rawReturn = Raw(shape.RawReturn);
         var lines = new List<string>
         {
-            Indent + Indent + "internal static " + rawReturn + " " + (named ?? Identifier(slot.Field)) + "(" + string.Join(", ", parameters) + ")",
+            Indent + Indent + "internal static " + rawReturn + " " + named + "(" + string.Join(", ", parameters) + ")",
             Indent + Indent + "{",
         };
         if (unsupported)
         {
-            lines.Add(Indent + Indent + Indent + "throw Intrinsics.Panic(\"" + slot.Field + " of " + table.InterfaceName + " cannot be implemented by a CΔ type\"u8);");
+            lines.Add(Indent + Indent + Indent + "throw Intrinsics.Panic(\"" + unsupportedMessage + "\"u8);");
             lines.Add(Indent + Indent + "}");
-            return lines;
+            return (lines, false);
         }
 
-        if (shape.OptionalReceiver is { } receiver)
+        foreach (ParamShape receiver in shape.Params.Where(item => item.Role == ParamRole.Object && item.Optional || item.FailsWhenNull))
         {
             string fallback = _module.Types[shape.RawReturn.Index].Kind is TypeKind.Void or TypeKind.NoReturn
                 ? "return;"
@@ -723,7 +732,7 @@ internal partial class ProjectionEmitter
             lines.AddRange(WrittenWhenAbsent(Identifier(receiver.Name), [.. emptied, fallback]).Select(line => Indent + Indent + Indent + line));
         }
 
-        string received = receiving?.Invoke(objectParameter) ?? "ref T " + ThisLocal + " = ref Unsafe.AsRef<T>(" + objectParameter + ");";
+        string received = receiving(objectParameter);
         if (received.Length > 0)
         {
             lines.Add(Indent + Indent + Indent + received);
@@ -734,7 +743,7 @@ internal partial class ProjectionEmitter
             lines.Add(Indent + Indent + Indent + line);
         }
 
-        string call = (invoked ?? ThisLocal + "." + slot.Method) + "(" + string.Join(", ", arguments) + ")";
+        string call = invoked + "(" + string.Join(", ", arguments) + ")";
         var body = new List<string>();
         if (shape.Return == ReturnRole.Status)
         {
@@ -774,7 +783,7 @@ internal partial class ProjectionEmitter
         }
 
         lines.Add(Indent + Indent + "}");
-        return lines;
+        return (lines, true);
     }
 
     protected static IEnumerable<string> Guarded(ParamShape item, string pointer, string store) =>

@@ -7,14 +7,19 @@ namespace CDelta.Driver;
 
 internal static class ImportImplementations
 {
-    public static Dictionary<string, ImplementedDeclaration> Check(Module module, IReadOnlyDictionary<string, Module> imported, DiagnosticBag diagnostics)
+    public static Dictionary<string, ImplementedDeclaration> Check(
+        Module module,
+        IReadOnlyDictionary<string, Module> imported,
+        IReadOnlyDictionary<(string Package, string Name), string> projected,
+        DiagnosticBag diagnostics)
     {
         var implemented = new Dictionary<string, ImplementedDeclaration>(StringComparer.Ordinal);
         foreach (FunctionDecl function in module.Functions.Where(function => function.Linkage == LinkageKind.Export && !function.ExportName.IsNone))
         {
             int package = module.PackageOf(module.Text(function.Key));
             string name = module.Text(function.ExportName);
-            if (!imported.TryGetValue(package == 0 ? module.Name : module.Packages[package], out Module? declaring)
+            string owner = package == 0 ? module.Name : module.Packages[package];
+            if (!imported.TryGetValue(owner, out Module? declaring)
                 || !declaring.FunctionsByKey.TryGetValue(name, out FunctionId id)
                 || declaring.Functions[id.Index].Origin.Kind != OriginKind.CHeader)
             {
@@ -29,7 +34,8 @@ internal static class ImportImplementations
             }
 
             string path = function.Span.IsNone ? Location.Tool : module.Sources[function.Span.File.Index].FullPath;
-            string difference = name + " is declared " + Signature(declaring, declared, false) + ", exported " + Signature(module, function, false);
+            string difference = name + " is declared " + Signature(declaring, declared, false) + ", exported " + Signature(module, function, false)
+                + (projected.TryGetValue((owner, name), out string? note) ? "; " + note : string.Empty);
             diagnostics.Add(DiagnosticCode.CD6023, new Location(path, function.Span.Line, function.Span.Column), new Note(null, difference));
         }
 
@@ -81,7 +87,7 @@ internal static class ImportImplementations
                 OpaqueDecl opaque = module.Opaques[node.A];
                 return Named(module, opaque.Origin, opaque.Name);
             default:
-                return IrTypes.Name(binding ? Bound(node.Kind) : node.Kind);
+                return node.Kind < TypeKind.Ptr ? IrTypes.Name(binding ? Bound(node.Kind) : node.Kind) : IrPrinter.TypeText(module, type);
         }
     }
 
