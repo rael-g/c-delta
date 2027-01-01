@@ -358,17 +358,19 @@ namespace Orbit
             }
         }
 
-        extension(Imports.C.orbit_schedule_owner self)
+        extension(ref Imports.C.orbit_schedule_owner self)
         {
-            public ISchedule Ref()
+            public ISchedule Ref
             {
-                return ScheduleBridge.FromRaw(self.@ref);
-            }
+                get
+                {
+                    return ScheduleBridge.FromRaw(self.@ref);
+                }
 
-            public Imports.C.orbit_schedule_owner WithRef(ISchedule value)
-            {
-                self.@ref = (Imports.C.orbit_schedule*)ScheduleBridge.RawSelf(value);
-                return self;
+                set
+                {
+                    self.@ref = (Imports.C.orbit_schedule*)ScheduleBridge.RawSelf(value);
+                }
             }
         }
 
@@ -911,16 +913,17 @@ namespace Orbit
 
         private int _strict;
 
-        public bool Strict()
+        public bool Strict
         {
-            return _strict != 0;
-        }
+            get
+            {
+                return _strict != 0;
+            }
 
-        public Limits WithStrict(bool value)
-        {
-            Limits copy = this;
-            copy._strict = checked((int)(value ? 1 : 0));
-            return copy;
+            set
+            {
+                _strict = checked((int)(value ? 1 : 0));
+            }
         }
 
         public Channel Channels;
@@ -942,43 +945,50 @@ namespace Orbit
     {
         private byte* _kind;
 
-        public readonly string Kind()
+        public string Kind
         {
-            return Api.ToText(_kind);
+            get
+            {
+                return Api.ToText(_kind);
+            }
         }
 
         private byte** _protocols;
 
-        public readonly string?[] Protocols()
+        public string?[] Protocols
         {
-            string?[] texts = new string?[_protocols == null ? 0 : (int)_protocol_count];
-            for (int i = 0; i < texts.Length; i++)
+            get
             {
-                texts[i] = Api.ToOptionalText(_protocols[i]);
+                string?[] texts = new string?[_protocols == null ? 0 : (int)_protocol_count];
+                for (int i = 0; i < texts.Length; i++)
+                {
+                    texts[i] = Api.ToOptionalText(_protocols[i]);
+                }
+                
+                return texts;
             }
-
-            return texts;
         }
 
         private nuint _protocol_count;
 
         private Port* _ports;
 
-        public ReadOnlySpan<Port> Ports()
+        public ReadOnlySpan<Port> Ports
         {
-            return new ReadOnlySpan<Port>(_ports, (int)_port_count);
-        }
-
-        public Module WithPorts(ReadOnlySpan<Port> value)
-        {
-            Module copy = this;
-            fixed (Port* pin = value)
+            get
             {
-                copy._ports = pin;
+                return new ReadOnlySpan<Port>(_ports, (int)_port_count);
             }
 
-            copy._port_count = checked((nuint)value.Length);
-            return copy;
+            set
+            {
+                fixed (Port* pin = value)
+                {
+                    _ports = pin;
+                }
+
+                _port_count = checked((nuint)value.Length);
+            }
         }
 
         private nuint _port_count;
@@ -1074,9 +1084,12 @@ namespace Orbit
     {
         private byte* _key;
 
-        public readonly string Key()
+        public string Key
         {
-            return Api.ToText(_key);
+            get
+            {
+                return Api.ToText(_key);
+            }
         }
 
         public ValueKind Kind;
@@ -1087,21 +1100,22 @@ namespace Orbit
     {
         private Option* _entries;
 
-        public ReadOnlySpan<Option> Entries()
+        public ReadOnlySpan<Option> Entries
         {
-            return new ReadOnlySpan<Option>(_entries, (int)_count);
-        }
-
-        public Options WithEntries(ReadOnlySpan<Option> value)
-        {
-            Options copy = this;
-            fixed (Option* pin = value)
+            get
             {
-                copy._entries = pin;
+                return new ReadOnlySpan<Option>(_entries, (int)_count);
             }
 
-            copy._count = checked((nuint)value.Length);
-            return copy;
+            set
+            {
+                fixed (Option* pin = value)
+                {
+                    _entries = pin;
+                }
+
+                _count = checked((nuint)value.Length);
+            }
         }
 
         private nuint _count;
@@ -1114,30 +1128,37 @@ namespace Orbit
     {
         private byte* _name;
 
-        public readonly string Name()
+        public string Name
         {
-            return Api.ToText(_name);
+            get
+            {
+                return Api.ToText(_name);
+            }
         }
 
         private byte* _protocol;
 
-        public readonly string Protocol()
+        public string Protocol
         {
-            return Api.ToText(_protocol);
+            get
+            {
+                return Api.ToText(_protocol);
+            }
         }
 
         private int _required;
 
-        public bool Required()
+        public bool Required
         {
-            return _required != 0;
-        }
+            get
+            {
+                return _required != 0;
+            }
 
-        public Port WithRequired(bool value)
-        {
-            Port copy = this;
-            copy._required = checked((int)(value ? 1 : 0));
-            return copy;
+            set
+            {
+                _required = checked((int)(value ? 1 : 0));
+            }
         }
     }
 

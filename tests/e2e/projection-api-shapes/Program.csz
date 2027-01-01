@@ -94,13 +94,14 @@ static unsafe class Program
         numbers[1] = 2;
         numbers[2] = 3;
         List list = default;
-        list = list.WithItems(numbers).WithOn(true);
-        if (!list.On() || list.Items().Length != 3 || Api.Sum(in list) != 6)
+        list.Items = numbers;
+        list.On = true;
+        if (!list.On || list.Items.Length != 3 || Api.Sum(in list) != 6)
         {
             return 12;
         }
 
-        list = list.WithOn(false);
+        list.On = false;
         if (Api.Sum(in list) != -6)
         {
             return 13;

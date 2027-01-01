@@ -165,8 +165,7 @@ struct Group
   Group(IAllocator allocator)
   Dispose() -> void
   Boot -> GroupBoot
-  Handlers() -> ReadOnlySpan<Handler>
-  WithHandlers(ReadOnlySpan<Handler> value) -> Group
+  Handlers -> ReadOnlySpan<Handler>
   Name -> CString
 delegate GroupBoot
   Invoke() -> int
@@ -263,14 +262,12 @@ struct Item
   Access -> Access
   Any -> Raw.pr_any
   Color -> Color
-  Enabled() -> bool
-  WithEnabled(bool value) -> Item
+  Enabled -> bool
   Name -> CString
   Note -> CString
   Score -> delegate*<int, int>
   Slots -> int[4]
-  Values() -> ReadOnlySpan<int>
-  WithValues(ReadOnlySpan<int> value) -> Item
+  Values -> ReadOnlySpan<int>
 enum JobState
   Done = 0
   Cancelled = 1
@@ -301,8 +298,7 @@ delegate NodeFinish
 delegate NodeUpdate
   Invoke(ref NodeCtx ctx, int dt) -> int
 struct Palette
-  Colors() -> ReadOnlySpan<Color>
-  WithColors(ReadOnlySpan<Color> value) -> Palette
+  Colors -> ReadOnlySpan<Color>
 struct Peg
   Key -> int
 struct PegRefs

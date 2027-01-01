@@ -17,8 +17,7 @@ struct Group
   Group(IAllocator allocator)
   Dispose() -> void
   Boot -> GroupBoot
-  Handlers() -> ReadOnlySpan<Handler>
-  WithHandlers(ReadOnlySpan<Handler> value) -> Group
+  Handlers -> ReadOnlySpan<Handler>
   Name -> CString
 delegate GroupBoot
   Invoke() -> int

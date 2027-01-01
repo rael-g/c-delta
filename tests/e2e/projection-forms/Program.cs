@@ -329,13 +329,13 @@ static unsafe class Program
     static int Links()
     {
         Api.LinksFill(out Links filled);
-        if (filled.First().Left != 1 || filled.Second().Right != 4 || !Unsafe.IsNullRef(in filled.Maybe()) || filled.Payload<int>() != 5)
+        if (filled.First.Left != 1 || filled.Second.Right != 4 || !Unsafe.IsNullRef(in filled.Maybe) || filled.Payload<int>() != 5)
         {
             return 110;
         }
 
-        string?[] files = filled.Files();
-        if (filled.Window != 7 || filled.Cols()[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
+        string?[] files = filled.Files;
+        if (filled.Window != 7 || filled.Cols[1] != 2 || files.Length != 2 || files[1] != "cde" || Api.LinksSum(in filled) != 5375041)
         {
             return 111;
         }
@@ -349,8 +349,11 @@ static unsafe class Program
         byte* text = stackalloc byte[3] { (byte)'x', (byte)'y', 0 };
         byte** written = &text;
         Links links = default;
-        links = links.WithFirst(ref first).WithSecond(ref second).WithMaybe(ref maybe).WithPayload(ref payload);
-        links = links.WithCols(new Span<nint>(cols, 1));
+        links.SetFirst(ref first);
+        links.SetSecond(ref second);
+        links.SetMaybe(ref maybe);
+        links.SetPayload(ref payload);
+        links.Cols = new Span<nint>(cols, 1);
         links.Window = 6;
         ref global::Raw.fm_links raw = ref Unsafe.As<Links, global::Raw.fm_links>(ref links);
         raw.files = written;
@@ -383,8 +386,8 @@ static unsafe class Program
         batch.Head = Api.CmdMain();
         fixed (CmdRef* pinned = cmds)
         {
-            batch = batch.WithItems(new ReadOnlySpan<CmdRef>(pinned, 2));
-            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items()[0].Handle != owned.Handle)
+            batch.Items = new ReadOnlySpan<CmdRef>(pinned, 2);
+            if (Api.CmdSum(cmds) != 49 || Api.BatchSum(in batch) != 949 || batch.Items[0].Handle != owned.Handle)
             {
                 return 118;
             }
@@ -717,12 +720,12 @@ static unsafe class Program
     static unsafe int Palettes()
     {
         Api.PaletteFill(out Palette filled);
-        if (filled.Moods().Length != 3 || filled.Moods()[2] != Mood.Wild || filled.Pairs().Length != 2 || filled.Pairs()[1].Left != 3)
+        if (filled.Moods.Length != 3 || filled.Moods[2] != Mood.Wild || filled.Pairs.Length != 2 || filled.Pairs[1].Left != 3)
         {
             return 124;
         }
 
-        filled.Pairs()[1].Left = 7;
+        filled.Pairs[1].Left = 7;
         if (Api.PaletteSum(in filled) != 3228)
         {
             return 125;
@@ -737,8 +740,10 @@ static unsafe class Program
         pairs[2] = default;
         pairs[2].Left = 5;
         Palette empty = default;
-        Palette built = empty.WithMoods(new ReadOnlySpan<Mood>(moods, 2)).WithPairs(new ReadOnlySpan<Pair>(pairs, 3));
-        if (empty.Moods().Length != 0 || built.Moods().Length != 2 || Api.PaletteSum(in built) != 2315)
+        Palette built = empty;
+        built.Moods = new Span<Mood>(moods, 2);
+        built.Pairs = new Span<Pair>(pairs, 3);
+        if (empty.Moods.Length != 0 || built.Moods.Length != 2 || Api.PaletteSum(in built) != 2315)
         {
             return 126;
         }
@@ -1150,8 +1155,8 @@ static unsafe class Program
         Group group = default;
         fixed (Key* pinned = keys)
         {
-            group = group.WithItems(new ReadOnlySpan<Key>(pinned, 2));
-            if (Api.GroupSum(group) != 56 || group.Items()[0].KeyId() != 5)
+            group.Items = new ReadOnlySpan<Key>(pinned, 2);
+            if (Api.GroupSum(group) != 56 || group.Items[0].KeyId() != 5)
             {
                 return 82;
             }

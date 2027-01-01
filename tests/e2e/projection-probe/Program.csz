@@ -381,14 +381,16 @@ static unsafe class Program
     {
         Item item = default;
         Api.ItemFill(out item);
-        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled() || item.Values().Length != 2 || item.Values()[1] != 20 || item.Slots[3] != 4)
+        if (item.Color != Color.Blue || item.Access != Access.All || !item.Enabled || item.Values.Length != 2 || item.Values[1] != 20 || item.Slots[3] != 4)
         {
             return 22;
         }
 
         int* values = stackalloc int[1];
         values[0] = 100;
-        Item changed = item.WithValues(new ReadOnlySpan<int>(values, 1)).WithEnabled(false);
+        Item changed = item;
+        changed.Values = new ReadOnlySpan<int>(values, 1);
+        changed.Enabled = false;
         if (Api.ItemTotal(in item) != 2 * 40 || Api.ItemTotal(in changed) != -2 * 110 || !Labelled(in item))
         {
             return 23;
@@ -446,9 +448,9 @@ static unsafe class Program
         Color* painted = stackalloc Color[2];
         Api.Paint(new ReadOnlySpan<Color>(colors, 2), new Span<Color>(painted, 2));
         Palette palette = default;
-        palette = palette.WithColors(new ReadOnlySpan<Color>(painted, 2));
+        palette.Colors = new ReadOnlySpan<Color>(painted, 2);
         Tinter tinter = default;
-        if (painted[0] != Color.Green || painted[1] != Color.Blue || palette.Colors()[1] != Color.Blue
+        if (painted[0] != Color.Green || painted[1] != Color.Blue || palette.Colors[1] != Color.Blue
             || Api.PaletteSum(in palette) != 3 || Api.TintDrive(Interface<ITinter>.Of(ref tinter)) != 1)
         {
             return 39;
@@ -553,7 +555,8 @@ static unsafe class Program
         handlers[0].Signal = "first";
         handlers[0].On = value => Heard += value;
         handlers[1].On = Twice;
-        Group wired = group.WithHandlers(new ReadOnlySpan<Handler>(handlers, 2));
+        Group wired = group;
+        wired.Handlers = new ReadOnlySpan<Handler>(handlers, 2);
         int booted = Api.GroupEmit(in wired, 10);
         group.Dispose();
         return booted == 5 && Heard == 30 ? 0 : 1;

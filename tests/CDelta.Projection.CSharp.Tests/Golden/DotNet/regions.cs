@@ -51,16 +51,17 @@ namespace Regions
 
         private Node* _next;
 
-        public ref Node Next()
+        public ref Node Next
         {
-            return ref Unsafe.AsRef<Node>(_next);
+            get
+            {
+                return ref Unsafe.AsRef<Node>(_next);
+            }
         }
 
-        public Node WithNext(ref Node value)
+        public void SetNext(ref Node value)
         {
-            Node copy = this;
-            copy._next = (Node*)Unsafe.AsPointer(ref value);
-            return copy;
+            _next = (Node*)Unsafe.AsPointer(ref value);
         }
     }
 }

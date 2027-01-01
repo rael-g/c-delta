@@ -238,9 +238,12 @@ namespace Contexts
     {
         private byte* _name;
 
-        public readonly string Name()
+        public string Name
         {
-            return Api.ToText(_name);
+            get
+            {
+                return Api.ToText(_name);
+            }
         }
 
         private delegate* unmanaged[Cdecl]<void*, Imports.C.node_ctx*, int, int> _update;
@@ -335,30 +338,34 @@ namespace Contexts
     {
         private byte* _name;
 
-        public readonly string Name()
+        public string Name
         {
-            return Api.ToText(_name);
+            get
+            {
+                return Api.ToText(_name);
+            }
         }
 
         private void* _user;
 
         private Handler* _handlers;
 
-        public ReadOnlySpan<Handler> Handlers()
+        public ReadOnlySpan<Handler> Handlers
         {
-            return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
-        }
-
-        public Group WithHandlers(ReadOnlySpan<Handler> value)
-        {
-            Group copy = this;
-            fixed (Handler* pin = value)
+            get
             {
-                copy._handlers = pin;
+                return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
             }
 
-            copy._handler_count = checked((int)value.Length);
-            return copy;
+            set
+            {
+                fixed (Handler* pin = value)
+                {
+                    _handlers = pin;
+                }
+
+                _handler_count = checked((int)value.Length);
+            }
         }
 
         private int _handler_count;
@@ -418,9 +425,12 @@ namespace Contexts
     {
         private byte* _signal;
 
-        public readonly string Signal()
+        public string Signal
         {
-            return Api.ToText(_signal);
+            get
+            {
+                return Api.ToText(_signal);
+            }
         }
 
         public delegate* unmanaged[Cdecl]<nint, int, void> On;

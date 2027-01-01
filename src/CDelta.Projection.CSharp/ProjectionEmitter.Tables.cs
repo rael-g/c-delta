@@ -77,7 +77,7 @@ internal partial class ProjectionEmitter
             string raw = Raw(group.Key);
             var text = new StringBuilder();
             var surface = new List<string>();
-            text.Append(Indent).Append(Indent).Append("extension(").Append(raw).Append(" self)\n").Append(Indent).Append(Indent).Append("{\n");
+            text.Append(Indent).Append(Indent).Append("extension(ref ").Append(raw).Append(" self)\n").Append(Indent).Append(Indent).Append("{\n");
             bool first = true;
             foreach (TableField field in group)
             {
@@ -91,17 +91,27 @@ internal partial class ProjectionEmitter
                 }
 
                 first = false;
-                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(table.InterfaceName).Append(' ').Append(name).Append("()\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return ").Append(table.BridgeName).Append(".FromRaw(self.").Append(member).Append(");\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("public ").Append(raw).Append(" With").Append(name).Append('(').Append(table.InterfaceName).Append(" value)\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("{\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("self.").Append(member).Append(" = (").Append(pointer).Append(')').Append(table.BridgeName).Append(".RawSelf(value);\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append(Indent).Append("return self;\n");
-                text.Append(Indent).Append(Indent).Append(Indent).Append("}\n");
-                surface.Add(name + "(this " + raw + " value) -> " + table.InterfaceName);
-                surface.Add("With" + name + "(this " + raw + " value, " + table.InterfaceName + " value) -> " + raw);
+                var property = new List<string>
+                {
+                    "public " + table.InterfaceName + " " + name,
+                    "{",
+                    Indent + "get",
+                    Indent + "{",
+                    Indent + Indent + "return " + table.BridgeName + ".FromRaw(self." + member + ");",
+                    Indent + "}",
+                    string.Empty,
+                    Indent + "set",
+                    Indent + "{",
+                    Indent + Indent + "self." + member + " = (" + pointer + ")" + table.BridgeName + ".RawSelf(value);",
+                    Indent + "}",
+                    "}",
+                };
+                foreach (string line in property)
+                {
+                    text.Append(line.Length == 0 ? string.Empty : Indent + Indent + Indent + line).Append('\n');
+                }
+
+                surface.Add(name + "(ref " + raw + ") -> " + table.InterfaceName);
             }
 
             text.Append(Indent).Append(Indent).Append("}");

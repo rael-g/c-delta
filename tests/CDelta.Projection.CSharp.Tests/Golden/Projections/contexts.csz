@@ -196,21 +196,22 @@ namespace Contexts
 
         private Handler* _handlers;
 
-        public ReadOnlySpan<Handler> Handlers()
+        public ReadOnlySpan<Handler> Handlers
         {
-            return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
-        }
-
-        public Group WithHandlers(ReadOnlySpan<Handler> value)
-        {
-            Group copy = this;
-            fixed (Handler* pin = value)
+            get
             {
-                copy._handlers = pin;
+                return new ReadOnlySpan<Handler>(_handlers, (int)_handler_count);
             }
 
-            copy._handler_count = checked((int)value.Length);
-            return copy;
+            set
+            {
+                fixed (Handler* pin = value)
+                {
+                    _handlers = pin;
+                }
+
+                _handler_count = checked((int)value.Length);
+            }
         }
 
         private int _handler_count;

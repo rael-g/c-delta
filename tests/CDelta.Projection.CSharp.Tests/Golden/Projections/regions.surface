@@ -7,8 +7,8 @@ struct Box
   Y -> int
 struct Node
   Id -> int
-  Next() -> ref Node
-  WithNext(ref Node value) -> Node
+  Next -> ref Node
+  SetNext(ref Node value) -> void
 skip region_free: raw pointer
 skip region_keep: ann.kept
 skip region_write: raw pointer

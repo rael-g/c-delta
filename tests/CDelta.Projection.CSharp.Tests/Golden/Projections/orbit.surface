@@ -56,8 +56,7 @@ class Api
   Watch(this ISchedule self, IAllocator allocator, [Stored] SinkFn sink) -> SinkFn
   ScheduleCreate(Limits? limits, IJournal journal) -> Result<Imports.C.orbit_schedule_owner, StatusError>
   Dispose(this Imports.C.orbit_schedule_owner value) -> void
-  Ref(this Imports.C.orbit_schedule_owner value) -> ISchedule
-  WithRef(this Imports.C.orbit_schedule_owner value, ISchedule value) -> Imports.C.orbit_schedule_owner
+  Ref(ref Imports.C.orbit_schedule_owner) -> ISchedule
   ScheduleRegister(ISchedule schedule, ReadOnlySpan<Module> modules) -> Result<Void, StatusError>
   StatusName(Status status) -> string
   OnDone(this ITicket self, IAllocator allocator, [Stored] DoneFn done) -> void
@@ -100,8 +99,7 @@ interface ITicket
 struct Limits
   Channels -> Channel
   SlackRatio -> float
-  Strict() -> bool
-  WithStrict(bool value) -> Limits
+  Strict -> bool
   StructSize -> nuint
   UnitCapacity -> uint
 struct Module
@@ -110,10 +108,8 @@ struct Module
   Boot -> ModuleBoot
   Halt -> ModuleHalt
   Kind -> CString
-  Ports() -> ReadOnlySpan<Port>
-  WithPorts(ReadOnlySpan<Port> value) -> Module
-  Protocols() -> ReadOnlySpan<CString>
-  WithProtocols(ReadOnlySpan<CString> value) -> Module
+  Ports -> ReadOnlySpan<Port>
+  Protocols -> ReadOnlySpan<CString>
 delegate ModuleBoot
   Invoke(in Options options) -> Result<Void, StatusError>
 delegate ModuleHalt
@@ -123,13 +119,11 @@ struct Option
   Kind -> ValueKind
   Value -> Imports.C.orbit_value
 struct Options
-  Entries() -> ReadOnlySpan<Option>
-  WithEntries(ReadOnlySpan<Option> value) -> Options
+  Entries -> ReadOnlySpan<Option>
 struct Port
   Name -> CString
   Protocol -> CString
-  Required() -> bool
-  WithRequired(bool value) -> Port
+  Required -> bool
 enum Severity
   Trace = 0
   Notice = 1

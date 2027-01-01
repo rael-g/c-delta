@@ -11,11 +11,9 @@ struct Item
   Name -> CString
 struct List
   First -> Item
-  Items() -> ReadOnlySpan<int>
-  WithItems(ReadOnlySpan<int> value) -> List
+  Items -> ReadOnlySpan<int>
   Label -> byte[8]
-  Visible() -> bool
-  WithVisible(bool value) -> List
+  Visible -> bool
 enum Mode
   A = 0
   B = 1
