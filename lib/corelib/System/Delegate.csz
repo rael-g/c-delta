@@ -3,7 +3,7 @@ namespace System;
 /// <summary>The base type of delegates.</summary>
 public abstract class Delegate : IDisposable
 {
-    /// <summary>Frees the handlers of an <c>EventHandlers</c> delegate and does nothing for any other.</summary>
+    /// <summary>Frees the handlers of an <c>EventHandlers</c> delegate or the cell of the delegate of a kept C callback, and does nothing for any other.</summary>
     public void Dispose()
     {
     }

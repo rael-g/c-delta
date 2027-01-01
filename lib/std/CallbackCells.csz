@@ -11,13 +11,6 @@ public unsafe struct CallbackHeader
     internal delegate*<void*, void> _release;
 }
 
-internal struct DelegateWords
-{
-    public nint Function;
-    public nint Address;
-    public ulong Generation;
-}
-
 internal struct ContextWords
 {
     public nint First;
@@ -111,12 +104,12 @@ public static unsafe class CallbackCells
     public static bool Release<TDelegate>(TDelegate value)
     {
         ref DelegateWords words = ref Unsafe.As<TDelegate, DelegateWords>(ref value);
-        if (words.Generation != CellMark)
+        if (words.Word != CellMark)
         {
             return false;
         }
 
-        Free((void*)words.Address);
+        Free((void*)words.Context);
         return true;
     }
 

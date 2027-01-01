@@ -625,8 +625,8 @@ static unsafe class Program
 
         keeper.Fire();
         var maybe = keeper.Maybe(allocator, (bytes) => Heard += bytes[0]);
-        CallbackCells.Release(kept);
-        CallbackCells.Release(maybe);
+        kept.Dispose();
+        maybe.Dispose();
         if (debug.LiveCount != 0)
         {
             return 123;
@@ -885,7 +885,7 @@ static unsafe class Program
 
         var listening = host.Listen(allocator, (tab) => Seen = tab.Value(5));
         host.Fire();
-        CallbackCells.Release(listening);
+        listening.Dispose();
         if (debug.LiveCount != 0)
         {
             return 34;
