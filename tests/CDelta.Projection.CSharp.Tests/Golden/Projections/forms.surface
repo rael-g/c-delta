@@ -11,6 +11,8 @@ delegate EachValueEach
   Invoke(int value) -> void
 delegate NamesFn
   Invoke(Span<CString> names) -> void
+delegate ScanLaterCb
+  Invoke() -> void
 enum TagKind
   None = 0
   Config = 7

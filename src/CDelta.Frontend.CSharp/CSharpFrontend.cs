@@ -9,6 +9,7 @@ using Microsoft.CodeAnalysis.Operations;
 using Microsoft.CodeAnalysis.Text;
 using DiagnosticBag = CDelta.Diagnostics.DiagnosticBag;
 using DiagnosticCode = CDelta.Diagnostics.DiagnosticCode;
+using GeneratedFiles = CDelta.Diagnostics.GeneratedFiles;
 using Note = CDelta.Diagnostics.Note;
 using TypeKind = CDelta.Ir.TypeKind;
 
@@ -957,8 +958,38 @@ public sealed partial class CSharpFrontend : IBodyProvider
 
     private IEnumerable<IMethodSymbol> ExportCandidates() =>
         MethodsOfAssembly()
-            .Where(m => ExportAttributeOf(m) is not null)
+            .Where(m => ExportAttributeOf(m) is not null && !IsBridged(m))
             .OrderBy(m => m.GetDocumentationCommentId(), StringComparer.Ordinal);
+
+    private HashSet<(IAssemblySymbol, string)>? _bridged;
+
+    /// <summary>Whether a generated function takes the C name of an export, which then keeps no symbol of its own.</summary>
+    private bool IsBridged(IMethodSymbol method) =>
+        !InBridge(method) && (_bridged ??= BridgedNames()).Contains((method.ContainingAssembly, ExportNameOf(method)));
+
+    private static bool InBridge(ISymbol symbol) =>
+        symbol.Locations.FirstOrDefault()?.SourceTree?.FilePath.EndsWith(GeneratedFiles.ExportsSuffix, StringComparison.Ordinal) ?? false;
+
+    private HashSet<(IAssemblySymbol, string)> BridgedNames()
+    {
+        var names = new HashSet<(IAssemblySymbol, string)>();
+        foreach (CSharpCompilation compilation in _compilations)
+        {
+            foreach (SyntaxTree tree in compilation.SyntaxTrees.Where(tree => tree.FilePath.EndsWith(GeneratedFiles.ExportsSuffix, StringComparison.Ordinal)))
+            {
+                SemanticModel model = compilation.GetSemanticModel(tree);
+                foreach (MethodDeclarationSyntax declaration in tree.GetRoot().DescendantNodes().OfType<MethodDeclarationSyntax>())
+                {
+                    if (model.GetDeclaredSymbol(declaration) is IMethodSymbol method && ExportAttributeOf(method) is not null)
+                    {
+                        names.Add((compilation.Assembly, ExportNameOf(method)));
+                    }
+                }
+            }
+        }
+
+        return names;
+    }
 
     private static AttributeData? ExportAttributeOf(ISymbol symbol) =>
         symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == ExportType);
@@ -1362,7 +1393,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
         Origin origin = CompilationFactory.IsRecordSupport(method) ? Origin.Synthetic : Origin.FromSource(module.Intern(Language));
         LinkageKind linkage = LinkageKind.Internal;
         string? exportName = null;
-        if (ExportAttributeOf(method) is not null)
+        if (ExportAttributeOf(method) is not null && !IsBridged(method))
         {
             linkage = LinkageKind.Export;
             exportName = ExportNameOf(method);
@@ -1457,7 +1488,7 @@ public sealed partial class CSharpFrontend : IBodyProvider
             module.Functions[id.Index] = module.Functions[id.Index] with { ExportWeak = true };
         }
 
-        if (SectionOf(method) is { } methodSection)
+        if (!(ExportAttributeOf(method) is not null && IsBridged(method)) && SectionOf(method) is { } methodSection)
         {
             module.Functions[id.Index] = module.Functions[id.Index] with { Section = module.Intern(methodSection) };
         }

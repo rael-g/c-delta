@@ -36,6 +36,17 @@ namespace Streams
             callback(in Unsafe.AsRef<Stream>(arg0), ref Unsafe.AsRef<Stream>(arg1));
         }
 
+        internal static Visit VisitOver(delegate*<Imports.C.stream*, Imports.C.stream*, void*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (in Stream item, ref Stream sink) => ((delegate*<Imports.C.stream*, Imports.C.stream*, void*, void>)CallbackCells.First(cdPair))((Imports.C.stream*)Unsafe.AsPointer(in item), (Imports.C.stream*)Unsafe.AsPointer(ref sink), (void*)CallbackCells.Second(cdPair));
+        }
+
         public static void Each(Visit visit)
         {
             Imports.C.stream_each(&Api.VisitTrampoline, Unsafe.AsPointer(ref visit));

@@ -1,0 +1,33 @@
+using System;
+using Contract;
+
+[Import("contract.h", IncludeDirs = ["."], Only = ["pj_"], Project = "Contract")]
+static unsafe partial class C { }
+
+static class Plugin
+{
+    [Export("pj_largest")]
+    public static Result<int, StatusError> Largest(ReadOnlySpan<int> items)
+    {
+        if (items.Length == 0)
+        {
+            return StatusError.PjEmpty;
+        }
+
+        int largest = items[0];
+        foreach (int item in items)
+        {
+            largest = item > largest ? item : largest;
+        }
+
+        return largest;
+    }
+
+    [Export("pj_each")]
+    [Weak]
+    public static void Each(EachVisit visit)
+    {
+        visit(1);
+        visit(2);
+    }
+}

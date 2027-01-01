@@ -28,6 +28,7 @@ internal partial class ProjectionEmitter
     private string _returnedChain = string.Empty;
     private bool _allocates;
     private bool _signatureOnly;
+    private bool _exportSignature;
 
     private List<ParamShape> SharingContext(FunctionShape shape, int context) =>
         [.. shape.Params.Where(item => item.Role == ParamRole.Callback && item.Context == context)];
@@ -55,6 +56,12 @@ internal partial class ProjectionEmitter
         string delegateName = EmitDelegateType(shape, item);
         string stored = item.Scope != CallbackScope.Call ? StoredModifier : string.Empty;
         visible.Add(stored + Spelled(delegateName, item) + " " + local);
+        if (_exportSignature)
+        {
+            args.Add(local);
+            return;
+        }
+
         string trampoline;
         if (Direct(shape, item))
         {

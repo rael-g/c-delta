@@ -42,6 +42,21 @@ namespace Mapped
             Mine.Vec2 callbackResult = callback(); return *(Imports.C.vec2*)&callbackResult;
         }
 
+        internal static PickCb PickCbOver(delegate*<void*, Imports.C.vec2> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return () =>
+            {
+                Imports.C.vec2 cdResult = ((delegate*<void*, Imports.C.vec2>)CallbackCells.First(cdPair))((void*)CallbackCells.Second(cdPair));
+                return *(Mine.Vec2*)&cdResult;
+            };
+        }
+
         public static Mine.Vec2 Pick(PickCb cb)
         {
             Imports.C.vec2 raw = Imports.C.vec_pick(&Api.PickCbTrampoline, Unsafe.AsPointer(ref cb));
@@ -77,6 +92,17 @@ namespace Mapped
         {
             VisitCb callback = Unsafe.AsRef<VisitCb>(context);
             return callback(*(Mine.Vec2*)&arg0);
+        }
+
+        internal static VisitCb VisitCbOver(delegate*<Imports.C.vec2, void*, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (Mine.Vec2 v) => ((delegate*<Imports.C.vec2, void*, int>)CallbackCells.First(cdPair))(*(Imports.C.vec2*)&v, (void*)CallbackCells.Second(cdPair));
         }
 
         public static int Visit(VisitCb cb)

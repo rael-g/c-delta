@@ -29,6 +29,17 @@ namespace Kept
             callback(arg0);
         }
 
+        internal static Hook HookOver(delegate*<int, void*, void> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (int value) => ((delegate*<int, void*, void>)CallbackCells.First(cdPair))(value, (void*)CallbackCells.Second(cdPair));
+        }
+
         public static Hub HubNew()
         {
             Imports.C.kept_hub* raw = Imports.C.kept_hub_new();
@@ -58,19 +69,30 @@ namespace Kept
             return new Hub { Handle = raw, _callbacks = cdCell1 };
         }
 
+        internal static Watch WatchOver(delegate*<int, void*, int> function, void* context)
+        {
+            if (function == null)
+            {
+                return null;
+            }
+
+            Handle<CallbackHeader> cdPair = CallbackCells.Pair((void*)function, context);
+            return (int value) => ((delegate*<int, void*, int>)CallbackCells.First(cdPair))(value, (void*)CallbackCells.Second(cdPair));
+        }
+
         internal static int HubWatchWatchCellWatchTrampoline(int arg0, void* context)
         {
             Watch callback = Unsafe.AsRef<HubWatchWatchCell>(context).Watch;
             return callback(arg0);
         }
 
+        internal static void* LogWatchCellHeld;
+
         internal static int LogWatchCellWatchTrampoline(int arg0, void* context)
         {
             Watch callback = Unsafe.AsRef<LogWatchCell>(context).Watch;
             return callback(arg0);
         }
-
-        internal static void* LogWatchCellHeld;
 
         [AllocationPanic]
         public static void Log(IAllocator allocator, [Stored] Watch watch)

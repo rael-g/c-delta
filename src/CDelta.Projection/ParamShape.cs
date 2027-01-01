@@ -48,6 +48,7 @@ public struct ParamShape
     public int LentUntil;
     public bool Sized;
     public bool View;
+    public bool FailsWhenNull;
 
     public readonly bool PointerOut => TypedOut || StructOut;
 

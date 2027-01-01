@@ -78,6 +78,7 @@ public static class ProjectionAnalyzer
             FindCallbackStatuses();
             HoldCallbacks();
             RefuseSkippedTypes();
+            FindExports();
             RefuseDuplicates();
             analysis.Constants.AddRange(_constants);
             AddAnnotationEnums();
@@ -2336,6 +2337,7 @@ public static class ProjectionAnalyzer
                 shape.Receiver = receiver;
                 item.Role = ParamRole.Receiver;
                 item.Owner = receiver;
+                item.Optional = set.Has("ann.optional");
                 return null;
             }
 
@@ -2927,6 +2929,30 @@ public static class ProjectionAnalyzer
             }
 
             return members;
+        }
+
+        private void FindExports()
+        {
+            foreach (FunctionShape shape in analysis.Functions)
+            {
+                FunctionShape export = shape with { Receiver = FunctionShape.None, Params = [.. shape.Params.Select(AsExported)] };
+                OverBytes(export.Params);
+                export.ReturnBytes = export.Return == ReturnRole.Typed;
+                export.Refusal = shape.Refusal.Length > 0 ? shape.Refusal : ReverseRefusal(export, string.Empty, string.Empty);
+                analysis.Exports.Add(export);
+            }
+        }
+
+        private static ParamShape AsExported(ParamShape item)
+        {
+            if (item.Role == ParamRole.Receiver)
+            {
+                item.Role = ParamRole.Plain;
+                item.FailsWhenNull = item.Optional;
+                item.Optional = false;
+            }
+
+            return item;
         }
 
         private void FindCallbackStatuses()

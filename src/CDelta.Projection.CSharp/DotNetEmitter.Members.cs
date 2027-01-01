@@ -35,6 +35,8 @@ internal sealed partial class DotNetEmitter
         return name;
     }
 
+    protected override string EmitExports() => string.Empty;
+
     private string EmitDelegate(FunctionShape shape, ParamShape item)
     {
         string name = CallbackName(shape, item);

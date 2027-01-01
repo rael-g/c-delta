@@ -5,6 +5,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CDelta.Driver" />
     <InternalsVisibleTo Include="cdelta-editor" />
     <InternalsVisibleTo Include="CDelta.Frontend.CSharp.Tests" />
     <InternalsVisibleTo Include="CDelta.Frontend.CSharp.Rules.Tests" />
